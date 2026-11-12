@@ -1,0 +1,82 @@
+#!/usr/bin/env ruby
+# bin/netanalyzer — cross-platform launcher
+# Works on Linux, macOS, Windows (native + WSL)
+# sudo NOT required — root check is done inside modules that need it
+
+# ── 1. Load path — MUST be first ──────────────────────────
+# Find lib/ relative to this file, works regardless of cwd
+$LOAD_PATH.unshift File.expand_path('../lib', __dir__)
+
+# ── 2. rbenv fix for sudo (Linux/macOS) ───────────────────
+if (sudo_user = ENV['SUDO_USER']) && File.directory?("/home/#{sudo_user}/.rbenv")
+  rbenv_root      = "/home/#{sudo_user}/.rbenv"
+  ENV['RBENV_ROOT'] = rbenv_root
+  ENV['PATH']       = "#{rbenv_root}/shims:#{rbenv_root}/bin:#{ENV['PATH']}"
+  # Add gems installed under that user's rbenv
+  Dir.glob("#{rbenv_root}/versions/*/lib/ruby/gems/*/gems/*/lib").each do |p|
+    $LOAD_PATH.unshift(p) unless $LOAD_PATH.include?(p)
+  end
+end
+
+# ── 3. Bundler (optional — graceful fallback) ──────────────
+begin
+  require 'bundler/setup'
+rescue LoadError
+  # bundler not installed — continue without it
+end
+
+# ── 4. Auto-install missing gems (first-run UX) ───────────
+GEM_REQUIRES = {
+  'thor'           => 'thor',
+  'colorize'       => 'colorize',
+  'terminal-table' => 'terminal-table'
+}.freeze
+
+GEM_REQUIRES.each do |gem_name, require_name|
+  begin
+    require require_name
+  rescue LoadError
+    STDERR.puts "Installing missing gem: #{gem_name}..."
+    system("gem install #{gem_name} --no-document -q")
+    Gem.clear_paths
+    require require_name
+  end
+end
+
+# ── 5. WSL detection ──────────────────────────────────────
+WSL = File.exist?('/proc/version') &&
+      File.read('/proc/version').downcase.include?('microsoft') rescue false
+
+# ── 6. Platform helpers ───────────────────────────────────
+module Platform
+  def self.windows? = RUBY_PLATFORM =~ /mswin|mingw|cygwin/
+  def self.macos?   = RUBY_PLATFORM =~ /darwin/
+  def self.linux?   = RUBY_PLATFORM =~ /linux/
+  def self.wsl?     = WSL
+
+  # True root check — cross-platform
+  def self.root?
+    return Process.uid == 0 unless windows?
+    require 'win32/security' rescue nil
+    defined?(Win32::Security) ? Win32::Security.elevated? : false
+  end
+end
+
+# ── 7. Load the app ───────────────────────────────────────
+require 'network_analyzer'
+
+# ── 8. Start CLI ──────────────────────────────────────────
+begin
+  NetworkAnalyzer::CLI.start(ARGV)
+rescue LoadError => e
+  puts "Missing dependency: #{e.message}"
+  puts "Run: bundle install"
+  exit 1
+rescue Interrupt
+  puts "\nInterrupted."
+  exit 0
+rescue => e
+  puts "Fatal error: #{e.message}"
+  puts e.backtrace.first(3).join("\n") if ENV['DEBUG']
+  exit 1
+end

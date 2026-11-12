@@ -1,0 +1,31 @@
+# Gemfile
+
+source 'https://rubygems.org'
+
+# CLI & output
+gem 'thor'
+gem 'colorize'
+gem 'terminal-table'
+gem 'observer'
+
+# Web dashboard
+gem 'sinatra'
+gem 'sinatra-contrib'
+gem 'faye-websocket'
+gem 'thin'
+
+# Async
+gem 'async', '~> 2.6'
+
+group :development do
+  gem 'rake',  '~> 13.0'
+  gem 'rspec', '~> 3.12'
+end
+
+group :optional do
+  gem 'packetfu', '~> 1.1'
+  gem 'pcaprub',  '~> 0.13'
+  gem 'rumale',   '~> 0.26'
+end
+gem "rackup", "~> 2.3"
+gem "puma", "~> 7.2"

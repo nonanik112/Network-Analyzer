@@ -1,0 +1,65 @@
+#!/bin/bash
+# bin/netanalyzer-wsl (WSL özel wrapper)
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_PATH="$(dirname "$SCRIPT_DIR")/lib"
+
+# WSL kontrolü
+if ! grep -q Microsoft /proc/version 2>/dev/null; then
+    echo "This wrapper is optimized for WSL"
+fi
+
+# rbenv varsa koru
+if [ -d "$HOME/.rbenv" ]; then
+    export RBENV_ROOT="$HOME/.rbenv"
+    export PATH="$RBENV_ROOT/shims:$RBENV_ROOT/bin:$PATH"
+    
+    # sudo ile çalışırken orijinal kullanıcının rbenv'ini kullan
+    if [ "$EUID" -eq 0 ] && [ -n "$SUDO_USER" ]; then
+        SUDO_HOME=$(eval echo "~$SUDO_USER")
+        if [ -d "$SUDO_HOME/.rbenv" ]; then
+            export RBENV_ROOT="$SUDO_HOME/.rbenv"
+            export PATH="$RBENV_ROOT/shims:$RBENV_ROOT/bin:$PATH"
+        fi
+    fi
+fi
+
+# Ruby bul
+RUBY_CMD=$(command -v ruby || echo "/usr/bin/ruby")
+
+if [ ! -x "$RUBY_CMD" ]; then
+    echo "Ruby not found. Install: sudo apt-get install ruby-full"
+    exit 1
+fi
+
+# Root gerektiren modüller için kontrol
+NEED_ROOT=0
+for arg in "$@"; do
+    case $arg in
+        --stealth|--raw|--promisc)
+            NEED_ROOT=1
+            ;;
+    esac
+done
+
+if [ "$NEED_ROOT" -eq 1 ] && [ "$EUID" -ne 0 ]; then
+    echo "Root required for this scan mode"
+    echo "Re-running with sudo..."
+    exec sudo -E "$0" "$@"
+fi
+
+# WSL network interface auto-detect
+if [ -z "$NETWORK_INTERFACE" ]; then
+    # WSL'de genellikle eth0 yerine farklı isimler olabilir
+    for iface in eth0 eth1 wlan0 wifi0; do
+        if ip link show "$iface" 2>/dev/null | grep -q "state UP"; then
+            export NETWORK_INTERFACE="$iface"
+            break
+        fi
+    done
+fi
+
+# Çalıştır
+exec "$RUBY_CMD" -I "$LIB_PATH" "$SCRIPT_DIR/netanalyzer" "$@"

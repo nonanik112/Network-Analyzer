@@ -1,0 +1,276 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    async (2.36.0)
+      console (~> 1.29)
+      fiber-annotation
+      io-event (~> 1.11)
+      metrics (~> 0.12)
+      traces (~> 0.18)
+    base64 (0.3.0)
+    colorize (1.1.0)
+    console (1.34.3)
+      fiber-annotation
+      fiber-local (~> 1.1)
+      json
+    daemons (1.4.1)
+    diff-lcs (1.6.2)
+    eventmachine (1.2.7)
+    faye-websocket (0.12.0)
+      eventmachine (>= 0.12.0)
+      websocket-driver (>= 0.8.0)
+    fiber-annotation (0.2.0)
+    fiber-local (1.1.0)
+      fiber-storage
+    fiber-storage (1.0.1)
+    io-event (1.14.3)
+    json (2.18.1)
+    lbfgsb (0.6.0)
+      numo-narray (>= 0.9.1)
+    logger (1.7.0)
+    metrics (0.15.0)
+    mmh3 (1.2.0)
+    multi_json (1.19.1)
+    mustermann (3.0.4)
+      ruby2_keywords (~> 0.0.1)
+    nio4r (2.7.5)
+    numo-narray (0.9.2.1)
+    observer (0.1.2)
+    packetfu (1.1.13)
+      pcaprub
+    pcaprub (0.13.3)
+    puma (7.2.0)
+      nio4r (~> 2.0)
+    rack (3.2.5)
+    rack-protection (4.2.1)
+      base64 (>= 0.1.0)
+      logger (>= 1.6.0)
+      rack (>= 3.0.0, < 4)
+    rack-session (2.1.1)
+      base64 (>= 0.1.0)
+      rack (>= 3.0.0)
+    rackup (2.3.1)
+      rack (>= 3)
+    rake (13.3.1)
+    rspec (3.13.2)
+      rspec-core (~> 3.13.0)
+      rspec-expectations (~> 3.13.0)
+      rspec-mocks (~> 3.13.0)
+    rspec-core (3.13.6)
+      rspec-support (~> 3.13.0)
+    rspec-expectations (3.13.5)
+      diff-lcs (>= 1.2.0, < 2.0)
+      rspec-support (~> 3.13.0)
+    rspec-mocks (3.13.8)
+      diff-lcs (>= 1.2.0, < 2.0)
+      rspec-support (~> 3.13.0)
+    rspec-support (3.13.7)
+    ruby2_keywords (0.0.5)
+    rumale (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-clustering (~> 0.29.0)
+      rumale-core (~> 0.29.0)
+      rumale-decomposition (~> 0.29.0)
+      rumale-ensemble (~> 0.29.0)
+      rumale-evaluation_measure (~> 0.29.0)
+      rumale-feature_extraction (~> 0.29.0)
+      rumale-kernel_approximation (~> 0.29.0)
+      rumale-kernel_machine (~> 0.29.0)
+      rumale-linear_model (~> 0.29.0)
+      rumale-manifold (~> 0.29.0)
+      rumale-metric_learning (~> 0.29.0)
+      rumale-model_selection (~> 0.29.0)
+      rumale-naive_bayes (~> 0.29.0)
+      rumale-nearest_neighbors (~> 0.29.0)
+      rumale-neural_network (~> 0.29.0)
+      rumale-pipeline (~> 0.29.0)
+      rumale-preprocessing (~> 0.29.0)
+      rumale-tree (~> 0.29.0)
+    rumale-clustering (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-core (0.29.0)
+      numo-narray (>= 0.9.1)
+    rumale-decomposition (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-ensemble (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+      rumale-linear_model (~> 0.29.0)
+      rumale-model_selection (~> 0.29.0)
+      rumale-preprocessing (~> 0.29.0)
+      rumale-tree (~> 0.29.0)
+    rumale-evaluation_measure (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-feature_extraction (0.29.0)
+      mmh3 (~> 1.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-kernel_approximation (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-kernel_machine (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-linear_model (0.29.0)
+      lbfgsb (>= 0.3.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-manifold (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+      rumale-decomposition (~> 0.29.0)
+    rumale-metric_learning (0.29.0)
+      lbfgsb (>= 0.3.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+      rumale-decomposition (~> 0.29.0)
+    rumale-model_selection (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+      rumale-evaluation_measure (~> 0.29.0)
+      rumale-preprocessing (~> 0.29.0)
+    rumale-naive_bayes (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-nearest_neighbors (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-neural_network (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-pipeline (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-preprocessing (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    rumale-tree (0.29.0)
+      numo-narray (>= 0.9.1)
+      rumale-core (~> 0.29.0)
+    sinatra (4.2.1)
+      logger (>= 1.6.0)
+      mustermann (~> 3.0)
+      rack (>= 3.0.0, < 4)
+      rack-protection (= 4.2.1)
+      rack-session (>= 2.0.0, < 3)
+      tilt (~> 2.0)
+    sinatra-contrib (4.2.1)
+      multi_json (>= 0.0.2)
+      mustermann (~> 3.0)
+      rack-protection (= 4.2.1)
+      sinatra (= 4.2.1)
+      tilt (~> 2.0)
+    terminal-table (4.0.0)
+      unicode-display_width (>= 1.1.1, < 4)
+    thin (2.0.1)
+      daemons (~> 1.0, >= 1.0.9)
+      eventmachine (~> 1.0, >= 1.0.4)
+      logger
+      rack (>= 1, < 4)
+    thor (1.5.0)
+    tilt (2.7.0)
+    traces (0.18.2)
+    unicode-display_width (3.2.0)
+      unicode-emoji (~> 4.1)
+    unicode-emoji (4.2.0)
+    websocket-driver (0.8.0)
+      base64
+      websocket-extensions (>= 0.1.0)
+    websocket-extensions (0.1.5)
+
+PLATFORMS
+  ruby
+  x64-mingw-ucrt
+  x86_64-linux
+
+DEPENDENCIES
+  async (~> 2.6)
+  colorize
+  faye-websocket
+  observer
+  packetfu (~> 1.1)
+  pcaprub (~> 0.13)
+  puma (~> 7.2)
+  rackup (~> 2.3)
+  rake (~> 13.0)
+  rspec (~> 3.12)
+  rumale (~> 0.26)
+  sinatra
+  sinatra-contrib
+  terminal-table
+  thin
+  thor
+
+CHECKSUMS
+  async (2.36.0) sha256=090623f4c65706664355c9efa6c7bfb86771a513e65cd681c51cb27747530550
+  base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
+  colorize (1.1.0) sha256=30b5237f0603f6662ab8d1fc2bd4a96142b806c6415d79e45ef5fdc6a0cfc837
+  console (1.34.3) sha256=869fbd74697efc4c606f102d2812b0b008e4e7fd738a91c591e8577140ec0dcc
+  daemons (1.4.1) sha256=8fc76d76faec669feb5e455d72f35bd4c46dc6735e28c420afb822fac1fa9a1d
+  diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
+  eventmachine (1.2.7) sha256=994016e42aa041477ba9cff45cbe50de2047f25dd418eba003e84f0d16560972
+  faye-websocket (0.12.0) sha256=ad9f7dfcd0306d0a13baeee450729657661129af15bb5f38716c242484ab42e1
+  fiber-annotation (0.2.0) sha256=7abfadf1d119f508867d4103bf231c0354d019cc39a5738945dec2edadaf6c03
+  fiber-local (1.1.0) sha256=c885f94f210fb9b05737de65d511136ea602e00c5105953748aa0f8793489f06
+  fiber-storage (1.0.1) sha256=f48e5b6d8b0be96dac486332b55cee82240057065dc761c1ea692b2e719240e1
+  io-event (1.14.3) sha256=c15cbbdd3b1cbf65bb87153a4c5bbc6d7dc07a357f6154601d5290f39ab2ac06
+  json (2.18.1) sha256=fe112755501b8d0466b5ada6cf50c8c3f41e897fa128ac5d263ec09eedc9f986
+  lbfgsb (0.6.0) sha256=8d604c9c7ca181e10a0cd23a8d925fd0e53c7d74b6a42497b7ceae03d72d21d7
+  logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
+  metrics (0.15.0) sha256=61ded5bac95118e995b1bc9ed4a5f19bc9814928a312a85b200abbdac9039072
+  mmh3 (1.2.0) sha256=ecbba0cfdf490d097ab5cb576f74c96a201ae6a5de61395ab383e5530b2bd207
+  multi_json (1.19.1) sha256=7aefeff8f2c854bf739931a238e4aea64592845e0c0395c8a7d2eea7fdd631b7
+  mustermann (3.0.4) sha256=85fadcb6b3c6493a8b511b42426f904b7f27b282835502233dd154daab13aa22
+  nio4r (2.7.5) sha256=6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1
+  numo-narray (0.9.2.1) sha256=eed76b47eebe1288ffd878b387f1882f4863d8e6ab5dd61453768139e14adceb
+  observer (0.1.2) sha256=d8a3107131ba661138d748e7be3dbafc0d82e732fffba9fccb3d7829880950ac
+  packetfu (1.1.13) sha256=94a247b056617d6b6db8b682b21e8ad5193d745e8506a335149de0ee78c2f79a
+  pcaprub (0.13.3) sha256=7b1cb817c20d5c8a0959fac0e930e756d156be533f238e35ab43075decb9e629
+  puma (7.2.0) sha256=bf8ef4ab514a4e6d4554cb4326b2004eba5036ae05cf765cfe51aba9706a72a8
+  rack (3.2.5) sha256=4cbd0974c0b79f7a139b4812004a62e4c60b145cba76422e288ee670601ed6d3
+  rack-protection (4.2.1) sha256=cf6e2842df8c55f5e4d1a4be015e603e19e9bc3a7178bae58949ccbb58558bac
+  rack-session (2.1.1) sha256=0b6dc07dea7e4b583f58a48e8b806d4c9f1c6c9214ebc202ec94562cbea2e4e9
+  rackup (2.3.1) sha256=6c79c26753778e90983761d677a48937ee3192b3ffef6bc963c0950f94688868
+  rake (13.3.1) sha256=8c9e89d09f66a26a01264e7e3480ec0607f0c497a861ef16063604b1b08eb19c
+  rspec (3.13.2) sha256=206284a08ad798e61f86d7ca3e376718d52c0bc944626b2349266f239f820587
+  rspec-core (3.13.6) sha256=a8823c6411667b60a8bca135364351dda34cd55e44ff94c4be4633b37d828b2d
+  rspec-expectations (3.13.5) sha256=33a4d3a1d95060aea4c94e9f237030a8f9eae5615e9bd85718fe3a09e4b58836
+  rspec-mocks (3.13.8) sha256=086ad3d3d17533f4237643de0b5c42f04b66348c28bf6b9c2d3f4a3b01af1d47
+  rspec-support (3.13.7) sha256=0640e5570872aafefd79867901deeeeb40b0c9875a36b983d85f54fb7381c47c
+  ruby2_keywords (0.0.5) sha256=ffd13740c573b7301cf7a2e61fc857b2a8e3d3aff32545d6f8300d8bae10e3ef
+  rumale (0.29.0) sha256=6d27fb480eb2b0af8a7a9f7291e5049eb783eb4c2a47835c4e828e22cd569cf5
+  rumale-clustering (0.29.0) sha256=be359892f4a5bd6fcb64f360372e6cd05af313715a2d590852755f08b394005c
+  rumale-core (0.29.0) sha256=d33c1854dbde01325118ff569948ea2110a7a1244390a65d81682c1961113a1e
+  rumale-decomposition (0.29.0) sha256=99afb9cda556a0a1d415cedc40a1e29abefa28f62e55146cfda10dc24a8c32cd
+  rumale-ensemble (0.29.0) sha256=10c204833ddc5bd1cf2bb149987f63b0b46b1381faf5a7381b3e9484cd2d36de
+  rumale-evaluation_measure (0.29.0) sha256=8616ee3f27365d4844bd64a175d319f571de06973bc5f71201d598ebfb15c649
+  rumale-feature_extraction (0.29.0) sha256=686e00a56728bc00ebaf19adff7ea7c38e8e8fc6953c052ed4911723a8b3c3f9
+  rumale-kernel_approximation (0.29.0) sha256=d35c0b5f5f7defffdf92363e60a832cd7e26491f08406ce2bc3e498c58614e90
+  rumale-kernel_machine (0.29.0) sha256=c6d0fb46a09316b784c8bb500a0e9b54e29a2344ad2559ae8282b0f9f78f8229
+  rumale-linear_model (0.29.0) sha256=d49b8e20e37c88e1706124c83b0f6fa029744124bbb1304ccbddd58cf33a4f6b
+  rumale-manifold (0.29.0) sha256=b83c999a22149604296d100722bfe285251aaaaa513dca74b5ed343f4a04c078
+  rumale-metric_learning (0.29.0) sha256=5ae4fd0997b67bc528446b9ece113c3cefbdbd4e12231f23c87b885198456386
+  rumale-model_selection (0.29.0) sha256=a930cbe65b28855986cb11a7bdd5a1656590b649ce39edda0516169055c431f9
+  rumale-naive_bayes (0.29.0) sha256=d027f6481fbf14392da78c6681392ecef2cf62b2141aed9979d4ed3f97fde0ad
+  rumale-nearest_neighbors (0.29.0) sha256=657cdf2f0b747069877e6bfe8aaf744eb4c4948a2847d3223dfee3ae48330a44
+  rumale-neural_network (0.29.0) sha256=03d6d9600e4af7e627a224b2a88ec0bde9c96c40f92e0c2e4b7b82f52e6c4d26
+  rumale-pipeline (0.29.0) sha256=3e10dd11ecdfb4cabe08f118f9dde59ed8087d65a2dc1bf43454a61a0812d4e2
+  rumale-preprocessing (0.29.0) sha256=3ba79e061af65ec4a46a6f001bb34f18fecb274c7737fa306ad6648831e7cd3d
+  rumale-tree (0.29.0) sha256=90073c651eaed9618737f3b511acc3e5330fd383b662c36aedb84a89c8e896ff
+  sinatra (4.2.1) sha256=b7aeb9b11d046b552972ade834f1f9be98b185fa8444480688e3627625377080
+  sinatra-contrib (4.2.1) sha256=10d091c944d268aa910c618ea40a3c3ebe0533e6e32990d84af92235a3d26b4a
+  terminal-table (4.0.0) sha256=f504793203f8251b2ea7c7068333053f0beeea26093ec9962e62ea79f94301d2
+  thin (2.0.1) sha256=5bbde5648377f5c3864b5da7cd89a23b5c2d8d8bb9435719f6db49644bcdade9
+  thor (1.5.0) sha256=e3a9e55fe857e44859ce104a84675ab6e8cd59c650a49106a05f55f136425e73
+  tilt (2.7.0) sha256=0d5b9ba69f6a36490c64b0eee9f6e9aad517e20dcc848800a06eb116f08c6ab3
+  traces (0.18.2) sha256=80f1649cb4daace1d7174b81f3b3b7427af0b93047759ba349960cb8f315e214
+  unicode-display_width (3.2.0) sha256=0cdd96b5681a5949cdbc2c55e7b420facae74c4aaf9a9815eee1087cb1853c42
+  unicode-emoji (4.2.0) sha256=519e69150f75652e40bf736106cfbc8f0f73aa3fb6a65afe62fefa7f80b0f80f
+  websocket-driver (0.8.0) sha256=ed0dba4b943c22f17f9a734817e808bc84cdce6a7e22045f5315aa57676d4962
+  websocket-extensions (0.1.5) sha256=1c6ba63092cda343eb53fc657110c71c754c56484aad42578495227d717a8241
+
+BUNDLED WITH
+  4.0.7
