@@ -1,0 +1,7 @@
+# Çalışma zamanı denetim kayıtları / yerel loglar
+log/
+*.log
+
+# Editör / işletim sistemi
+.DS_Store
+Thumbs.db

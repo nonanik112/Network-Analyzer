@@ -54,6 +54,35 @@ module NetworkAnalyzer
     def probe_filesystem(target)
       # Cowrie gibi honeypot'lar sahte dosya sistemi sunar
       # /proc/cpuinfo içeriği gerçekçi mi?
+      { suspicious: false }
+    end
+
+    def grab_service_banners(target)
+      { suspicious: false, banners: [] }
+    end
+
+    def test_protocol_compliance(target)
+      { suspicious: false }
+    end
+
+    def analyze_tcp_ip_stack(target)
+      { suspicious: false }
+    end
+
+    def calculate_honeypot_score(indicators)
+      0.0
+    end
+
+    def identify_honeypot_type(indicators)
+      :unknown
+    end
+
+    def calculate_variance(samples)
+      0.0
+    end
+
+    def ping_with_precision(target)
+      0.0
     end
   end
 end

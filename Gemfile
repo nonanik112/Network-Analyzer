@@ -26,6 +26,7 @@ group :optional do
   gem 'packetfu', '~> 1.1'
   gem 'pcaprub',  '~> 0.13'
   gem 'rumale',   '~> 0.26'
+  gem 'net-ssh',  '~> 7.3'
 end
 gem "rackup", "~> 2.3"
 gem "puma", "~> 7.2"

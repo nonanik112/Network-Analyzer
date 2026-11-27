@@ -216,10 +216,25 @@ module NetworkAnalyzer
       DeviceScanner.scan(subnet)
     end
 
-    # YENİ: Hızlı bandwidth örneği
+    # Hızlı bandwidth örneği
     def sample_bandwidth
-      # Gerçek implementasyonda /proc/net/dev parse edilir
-      { rx: rand(100000..5000000), tx: rand(50000..2000000) }
+      # /proc/net/dev parse edilir (Linux)
+      if File.exist?('/proc/net/dev')
+        lines = File.readlines('/proc/net/dev')
+        rx_total = 0
+        tx_total = 0
+        lines.each do |line|
+          next unless line.include?(':')
+          parts = line.split(':')[1].split
+          rx_total += parts[0].to_i
+          tx_total += parts[8].to_i
+        end
+        { rx: rx_total, tx: tx_total }
+      else
+        { rx: 0, tx: 0 }
+      end
+    rescue
+      { rx: 0, tx: 0 }
     end
 
     # YENİ: Aktif bağlantı sayısı

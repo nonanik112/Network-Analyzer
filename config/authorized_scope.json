@@ -1,0 +1,21 @@
+{
+  "engagement": "local-development-verification",
+  "operator": "local-operator",
+  "authorized_at": "2026-11-26T00:00:00+03:00",
+  "expires_at": "",
+  "targets": [
+    "127.0.0.1",
+    "::1",
+    "92.45.62.51"
+  ],
+  "allowed_actions": [
+    "scan",
+    "vuln",
+    "flood",
+    "exploit",
+    "pivot",
+    "impact",
+    "compliance"
+  ],
+  "note": "127.0.0.1/::1 yerel doğrulama; 92.45.62.51 operatör tarafından 2026-11-27'de yetkili hedef olarak doğrulandı. Diğer dış hedefler fail-closed reddedilir."
+}

@@ -306,19 +306,30 @@ module NetworkAnalyzer
 
     def check_requirements!
       # Check for tcpdump
-      @has_tcpdump = system('which tcpdump > /dev/null 2>&1')
-      @has_tshark  = system('which tshark > /dev/null 2>&1')
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        @has_tcpdump = system('where tcpdump > NUL 2>&1')
+        @has_tshark  = system('where tshark > NUL 2>&1')
+        install_hint  = 'Install Npcap/WinPcap (https://npcap.com)'
+      else
+        @has_tcpdump = system('which tcpdump > /dev/null 2>&1')
+        @has_tshark  = system('which tshark > /dev/null 2>&1')
+        install_hint  = 'Install with: sudo apt install tcpdump'
+      end
 
       unless @has_tcpdump || @has_tshark
         if @dashboard
           puts "  Warning: tcpdump not found — packet capture disabled.".colorize(:yellow)
-          puts "  Install with: sudo apt install tcpdump".colorize(:yellow)
+          puts "  #{install_hint}".colorize(:yellow)
           @capture_disabled = true
           return
         else
-          puts "  tcpdump not found. Install: sudo apt install tcpdump".colorize(:red)
+          puts "  tcpdump not found. #{install_hint}".colorize(:red)
           exit 1
         end
+      end
+
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        return
       end
 
       unless Process.uid == 0
@@ -361,17 +372,30 @@ module NetworkAnalyzer
     end
 
     def detect_local_subnet
-      out = `ip addr show 2>/dev/null | grep 'inet ' | grep -v '127.0' | head -1`
-      m   = out.match(/inet ([\d.]+)\/(\d+)/)
-      return '192.168.1.0/24' unless m
-      net = IPAddr.new("#{m[1]}/#{m[2].to_i}").mask(m[2].to_i)
-      "#{net}/#{m[2]}"
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        out = `powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.IPAddress -ne '127.0.0.1'} | Select-Object -First 1).IPAddress" 2>NUL`
+        ip  = out.strip.lines.first.to_s.strip
+        return '192.168.1.0/24' if ip.empty?
+        "#{ip.sub(/\.\d+$/, '.0')}/24"
+      else
+        out = `ip addr show 2>/dev/null | grep 'inet ' | grep -v '127.0' | head -1`
+        m   = out.match(/inet ([\d.]+)\/(\d+)/)
+        return '192.168.1.0/24' unless m
+        net = IPAddr.new("#{m[1]}/#{m[2].to_i}").mask(m[2].to_i)
+        "#{net}/#{m[2]}"
+      end
     rescue
       '192.168.1.0/24'
     end
 
     def detect_gateway
-      `ip route 2>/dev/null | grep default | awk '{print $3}' | head -1`.strip rescue ''
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        `powershell -NoProfile -Command "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).NextHop" 2>NUL`.strip
+      else
+        `ip route 2>/dev/null | grep default | awk '{print $3}' | head -1`.strip
+      end
+    rescue
+      ''
     end
 
     def local_ip?(ip)

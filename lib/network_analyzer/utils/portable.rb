@@ -22,8 +22,13 @@ module NetworkAnalyzer
     end
     
     def self.libpcap_available?
-      system('which tcpdump > /dev/null 2>&1') || 
-      system('which tshark > /dev/null 2>&1')
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        system('where tcpdump > NUL 2>&1') ||
+          system('where tshark > NUL 2>&1')
+      else
+        system('which tcpdump > /dev/null 2>&1') ||
+          system('which tshark > /dev/null 2>&1')
+      end
     end
   end
 end

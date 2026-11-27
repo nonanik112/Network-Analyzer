@@ -433,18 +433,25 @@
           <div class="tab" data-tab="network"><span class="icon">🌐</span> Network</div>
           <div class="tab" data-tab="devices"><span class="icon">💻</span> Devices</div>
           <div class="tab" data-tab="vulnerability"><span class="icon">🐛</span> Vuln</div>
+          <div class="tab" data-tab="nessus"><span class="icon">🛡</span> Nessus-like</div>
+          <div class="tab" data-tab="assets"><span class="icon">🖥</span> Assets</div>
+          <div class="tab" data-tab="findings"><span class="icon">🔎</span> Findings</div>
+          <div class="tab" data-tab="compliance"><span class="icon">✅</span> Compliance</div>
           <div class="tab" data-tab="payload"><span class="icon">💣</span> Payload</div>
           <div class="tab" data-tab="auxiliary"><span class="icon">🔧</span> Aux</div>
           <div class="tab" data-tab="exploit"><span class="icon">⚔</span> Exploit</div>
-          <div class="tab" data-tab="flood"><span class="icon">💥</span> DDoS</div>
+          <div class="tab" data-tab="flood"><span class="icon">💥</span> DDoS / Flood</div>
           <div class="tab" data-tab="remote"><span class="icon">🌍</span> Remote</div>
-          <div class="tab" data-tab="ping"><span class="icon">◎</span> Ping</div>
+          <div class="tab" data-tab="ping"><span class="icon">◎</span> Ping / ICMP</div>
           <div class="tab" data-tab="ports"><span class="icon">◻</span> Ports</div>
           <div class="tab" data-tab="http"><span class="icon">🔒</span> HTTP</div>
           <div class="tab" data-tab="traceroute"><span class="icon">◉</span> Trace</div>
           <div class="tab" data-tab="stress"><span class="icon">▲</span> Stress</div>
-          <div class="tab" data-tab="dns"><span class="icon">◈</span> DNS</div>
+          <div class="tab" data-tab="dns"><span class="icon">◈</span> DNS / DNS Flood</div>
           <div class="tab" data-tab="security"><span class="icon">🛡</span> Security</div>
+          <div class="tab" data-tab="malware"><span class="icon">🦠</span> Malware / IOC</div>
+          <div class="tab" data-tab="dr"><span class="icon">♻</span> DR / Resilience</div>
+          <div class="tab" data-tab="impact"><span class="icon">🎯</span> Impact Verify</div>
           <div class="tab" data-tab="terminal"><span class="icon">⌨</span> Terminal</div>
           <div class="tab" data-tab="tools"><span class="icon">🔧</span> Tools</div>
           <div class="tab" data-tab="logs"><span class="icon">📋</span> Logs</div>
@@ -537,7 +544,9 @@
           <div class="g2">
             <div class="p s2">
               <div class="pt">
-                <span class="ico">📡</span> Packet Capture 
+                <span class="ico">📡</span> Packet Capture
+                <span id="iface-count" style="margin-left:10px;font-size:9px;color:var(--td)">-- arayüz</span>
+                <span id="cap-status" style="margin-left:10px;font-size:9px;color:var(--w)">BAĞLANIYOR</span>
                 <span style="margin-left:auto;display:flex;gap:10px">
                   <button class="btn bg" onclick="window.startCapture()">▶ Start</button>
                   <button class="btn br" onclick="window.stopCapture()">■ Stop</button>
@@ -546,13 +555,11 @@
               </div>
               <div class="pb" style="padding:0">
                 <div style="display:flex;gap:10px;padding:12px;border-bottom:1px solid var(--b);background:var(--bg3)">
-                  <input type="text" placeholder="Filter: tcp, udp, 192.168.1.1, port 80..." id="pkt-filter" style="flex:1;margin:0">
-                  <select id="pkt-interface" style="width:150px">
+                  <input type="text" placeholder="BPF filter: tcp / udp / host 192.168.1.1 / port 80" id="pkt-filter" style="flex:1;margin:0">
+                  <select id="pkt-interface" style="width:200px">
                     <option value="">Auto-detect</option>
-                    <option value="eth0">eth0</option>
-                    <option value="wlan0">wlan0</option>
-                    <option value="en0">en0</option>
                   </select>
+                  <button class="btn bo" onclick="window.loadInterfaces()" title="Sistem arayüzlerini yenile" style="padding:6px 10px;font-size:10px">🔄</button>
                 </div>
                 <div style="display:grid;grid-template-columns:80px 120px 120px 60px 60px 80px 1fr;gap:10px;padding:10px;border-bottom:2px solid var(--b);background:var(--bg3);font-weight:700;font-size:10px">
                   <div>Time</div><div>Source</div><div>Destination</div><div>Proto</div><div>Len</div><div>Port</div><div>Info</div>
@@ -584,7 +591,7 @@
         <div class="page" id="p-nmap">
           <div class="g2">
             <div class="p">
-              <div class="pt"><span class="ico">🔍</span> Nmap Scanner</div>
+              <div class="pt"><span class="ico">🔍</span> Nmap — Gerçek Binary Tarama</div>
               <div class="pb">
                 <div class="dangerbox">⚠ Only scan networks you own or have permission to test!</div>
                 
@@ -614,6 +621,40 @@
                     </select>
                     <span class="or">or</span>
                     <input id="nmap-target" type="text" placeholder="192.168.1.1, 192.168.1.0/24, 10.0.0.1-50">
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Scan Technique</label>
+                  <select id="nmap-technique" onchange="window.updateNmapTechnique()">
+                    <optgroup label="TCP / UDP / SCTP">
+                      <option value="syn">SYN Scan (-sS)</option>
+                      <option value="connect">TCP Connect Scan (-sT)</option>
+                      <option value="udp">UDP Scan (-sU)</option>
+                      <option value="sctp_init">SCTP INIT Scan (-sY)</option>
+                    </optgroup>
+                    <optgroup label="TCP flags / firewall">
+                      <option value="null">NULL Scan (-sN)</option>
+                      <option value="fin">FIN Scan (-sF)</option>
+                      <option value="xmas">XMAS Scan (-sX)</option>
+                      <option value="ack">ACK Scan (-sA)</option>
+                      <option value="window">Window Scan (-sW)</option>
+                      <option value="maimon">Maimon Scan (-sM)</option>
+                      <option value="custom">Custom TCP Flags (--scanflags)</option>
+                    </optgroup>
+                    <optgroup label="Advanced / discovery">
+                      <option value="sctp_cookie">SCTP COOKIE ECHO (-sZ)</option>
+                      <option value="idle">Idle Scan (-sI, zombie)</option>
+                      <option value="protocol">IP Protocol Scan (-sO)</option>
+                      <option value="ftp_bounce">FTP Bounce (-b, deprecated)</option>
+                      <option value="ping">Ping Sweep / Host Discovery (-sn)</option>
+                      <option value="list">List Scan (-sL, paket yok)</option>
+                    </optgroup>
+                  </select>
+                  <pre id="nmap-technique-info" class="out" style="min-height:44px;margin-top:6px;white-space:pre-wrap;color:var(--td)">Teknik seçildiğinde Nmap Reference Guide özeti burada gösterilir.</pre>
+                  <div class="field" id="nmap-extra-field" style="display:none">
+                    <label id="nmap-extra-label">Parametre</label>
+                    <input type="text" id="nmap-extra-value" autocomplete="off">
                   </div>
                 </div>
                 
@@ -648,26 +689,99 @@
                   <label>Scan Options</label>
                   <div class="nmap-options">
                     <div class="nmap-option">
+                      <input type="checkbox" id="nmap-host-discovery" checked>
+                      <label for="nmap-host-discovery">Host Discovery</label>
+                    </div>
+                    <div class="nmap-option">
                       <input type="checkbox" id="nmap-os" checked>
-                      <label for="nmap-os">OS Detection</label>
+                      <label for="nmap-os">OS Detection (-O)</label>
+                    </div>
+                    <div class="nmap-option">
+                      <input type="checkbox" id="nmap-service" checked>
+                      <label for="nmap-service">Service Version</label>
                     </div>
                     <div class="nmap-option">
                       <input type="checkbox" id="nmap-scripts" checked>
-                      <label for="nmap-scripts">Script Scan</label>
+                      <label for="nmap-scripts">NSE Scripts (-sC)</label>
                     </div>
                     <div class="nmap-option">
-                      <input type="checkbox" id="nmap-service">
-                      <label for="nmap-service">Service Version</label>
+                      <input type="checkbox" id="nmap-audit" checked>
+                      <label for="nmap-audit">Vuln NSE (--script=vuln)</label>
+                    </div>
+                    <div class="nmap-option">
+                      <input type="checkbox" id="nmap-traceroute" checked>
+                      <label for="nmap-traceroute">Traceroute</label>
+                    </div>
+                    <div class="nmap-option">
+                      <input type="checkbox" id="nmap-reason" checked>
+                      <label for="nmap-reason">--reason</label>
                     </div>
                   </div>
                 </div>
-                
+
+                <div class="field">
+                  <label>Ek Protokoller (Nmap: UDP / SCTP bir TCP tekniğiyle birleştirilebilir)</label>
+                  <div class="nmap-options">
+                    <div class="nmap-option"><input type="checkbox" id="nmap-combine-udp"><label for="nmap-combine-udp">UDP (-sU)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-combine-sctp"><label for="nmap-combine-sctp">SCTP INIT (-sY)</label></div>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Host Discovery Probları (-P* birleştirilebilir; üstteki kutu kapalıysa -Pn)</label>
+                  <div class="nmap-options">
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-syn"><label for="nmap-disc-syn">TCP SYN Ping (-PS)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-ack"><label for="nmap-disc-ack">TCP ACK Ping (-PA)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-udp"><label for="nmap-disc-udp">UDP Ping (-PU)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-sctp"><label for="nmap-disc-sctp">SCTP INIT Ping (-PY)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-icmp-echo"><label for="nmap-disc-icmp-echo">ICMP Echo (-PE)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-icmp-ts"><label for="nmap-disc-icmp-ts">ICMP Timestamp (-PP)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-icmp-mask"><label for="nmap-disc-icmp-mask">ICMP Mask (-PM)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-proto"><label for="nmap-disc-proto">IP Protocol Ping (-PO)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-ping-only"><label for="nmap-disc-ping-only">Sadece keşif (-sn)</label></div>
+                    <div class="nmap-option"><input type="checkbox" id="nmap-disc-no-arp"><label for="nmap-disc-no-arp">ARP ping kapalı</label></div>
+                  </div>
+                  <div style="font-size:10px;color:var(--td);margin-top:6px;line-height:1.6">
+                    TCP/SCTP: <input type="text" id="nmap-discovery-ports" value="80,443" style="width:110px">
+                    UDP: <input type="text" id="nmap-discovery-udp-ports" value="40125" style="width:90px">
+                    Protokol: <input type="text" id="nmap-discovery-protocols" value="1,2,4" style="width:90px">
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Timing / Hız</label>
+                  <div class="row" style="gap:8px;flex-wrap:wrap">
+                    <select id="nmap-timing">
+                      <option value="0">T0 — çok yavaş / IDS kaçınma</option>
+                      <option value="1">T1 — yavaş</option>
+                      <option value="2">T2 — dikkatli</option>
+                      <option value="3">T3 — normal</option>
+                      <option value="4" selected>T4 — hızlı</option>
+                      <option value="5">T5 — çok hızlı (agresif)</option>
+                    </select>
+                    <input type="number" id="nmap-max-rate" placeholder="--max-rate /sn" min="1" max="100000" style="width:150px">
+                    <input type="number" id="nmap-max-retries" placeholder="--max-retries" min="0" max="10" style="width:140px">
+                  </div>
+                </div>
+
+                <div class="field"><label>Timeout (sn)</label><input type="number" id="nmap-timeout" value="180" min="30" max="600"></div>
+                <div class="field">
+                  <label>Gerçek Nmap Durumu</label>
+                  <pre id="nmap-tool-status" class="out" style="min-height:42px;margin:0">Kontrol ediliyor...</pre>
+                </div>
+
                 <div class="row">
                   <button class="btn bc" onclick="window.startNmapScan()" id="nmap-btn">
                     <span class="sp" style="display:none" id="nmap-spinner"></span>
-                    🔍 Start Nmap Scan
+                    🔍 Nmap Tara
                   </button>
-                  <button class="btn bo" onclick="window.scanCurrentNetwork()">🌐 Scan My Network</button>
+                  <button class="btn br" onclick="window.stopNmapScan()" id="nmap-stop-btn" disabled>■ Stop</button>
+<button class="btn bo" onclick="window.scanCurrentNetwork()">🌐 Scan My Network</button>
+                </div>
+                <div style="font-size:10px;color:var(--td);margin-top:8px;line-height:1.5">
+                  Bu panel gerçek <code>nmap</code> binary'sini kullanır. Teknik/probe seçenekleri Nmap Reference Guide
+                  (port scanning techniques + host discovery) kaynak alınarak gerçek argümanlara çevrilir;
+                  binary kurulu değilse açık hata döner, sahte TCP/banner sonucu üretilmez.
                 </div>
               </div>
             </div>
@@ -680,6 +794,10 @@
                   <div class="prog-w">
                     <div class="prog-f" id="nmap-progress" style="width:0%"></div>
                   </div>
+                </div>
+                <div class="field">
+                  <label>Stage</label>
+                  <div id="nmap-stage" style="color:var(--td);font-size:11px">Hazır</div>
                 </div>
                 <div class="stats" style="grid-template-columns:1fr 1fr;margin-top:16px">
                   <div class="sc">
@@ -730,10 +848,45 @@
               </div>
             </div>
             
+            <div class="p s2">
+              <div class="pt"><span class="ico">🌐</span> Host Discovery</div>
+              <div class="pb">
+                <div id="nmap-host-result" class="out" style="min-height:110px">
+                  Host bilgisi taramadan sonra burada görünecek...
+                </div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🛡</span> Security Audit / Vulnerabilities</div>
+              <div class="pb">
+                <div id="nmap-audit-result" class="out" style="min-height:110px">
+                  Zafiyet denetimi sonuçları burada görünecek...
+                </div>
+              </div>
+            </div>
+
+            <div class="p">
+              <div class="pt"><span class="ico">🧭</span> Traceroute</div>
+              <div class="pb">
+                <div id="nmap-trace-result" class="out" style="min-height:100px">
+                  Traceroute sonucu burada görünecek...
+                </div>
+              </div>
+            </div>
+
             <!-- NMAP Right Console -->
             <div class="p">
               <div class="pt"><span class="ico">▶</span> Scan Console <button class="console-clear-btn" onclick="consoleClear('nmap-console')">CLEAR</button></div>
-              <div class="console-body" id="nmap-console" style="min-height:150px;background:var(--bg);border-radius:0 0 10px 10px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.7"><div class="con-empty" style="text-align:center;padding:20px;color:var(--td)">Nmap scan output will appear here...</div></div>
+              <div class="console-body" id="nmap-console" style="min-height:150px;background:var(--bg);border-radius:0 0 10px 10px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.7"><div class="con-empty" style="text-align:center;padding:20px;color:var(--td)">Scan output will appear here...</div></div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">📄</span> Nmap Command / Raw XML</div>
+              <div class="pb">
+                <pre id="nmap-command" class="out" style="min-height:40px;margin-bottom:8px">Komut burada görünecek...</pre>
+                <pre id="nmap-raw" class="out" style="min-height:140px;max-height:260px;overflow:auto">Ham nmap çıktısı burada görünecek...</pre>
+              </div>
             </div>
           </div>
         </div>
@@ -759,6 +912,13 @@
             </div>
             
             <div class="p s2">
+              <div class="pt"><span class="ico">🔎</span> Device Info <span class="dim" style="font-size:10px">(topolojiye tıkla)</span></div>
+              <div class="pb">
+                <div class="out" id="topology-device-info" style="max-height:260px">Bir IP'ye tıklayınca cihaz bilgisi burada görünür...</div>
+              </div>
+            </div>
+
+            <div class="p s2">
               <div class="pt"><span class="ico">📋</span> Scan Log</div>
               <div class="pb">
                 <div class="out" id="network-log" style="max-height:350px">Network scan results will appear here...</div>
@@ -771,9 +931,9 @@
         <div class="page" id="p-devices">
           <div class="g2">
             <div class="p">
-              <div class="pt"><span class="ico">📱</span> Device Usage</div>
+              <div class="pt"><span class="ico">📱</span> Device Usage <button class="console-clear-btn" onclick="window.updateDeviceUsage()">🔄 Yenile</button></div>
               <div class="pb">
-                <div class="infobox">Real-time bandwidth usage per device</div>
+                <div class="infobox" id="device-usage-total">Toplam trafik bekleniyor...</div>
                 <div id="device-usage-list" style="max-height:450px;overflow-y:auto"></div>
               </div>
             </div>
@@ -796,6 +956,205 @@
                 <div id="device-detail-content" class="out">Select a device to view detailed statistics...</div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- NESSUS-LIKE LOCAL ORCHESTRATOR -->
+        <div class="page" id="p-nessus">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🛡</span> Policies / Scan Templates (yerel)</div>
+              <div class="pb">
+                <div class="infobox">Nessus API veya binary çağrılmaz. Nessus'taki bölümler kendi gerçek motorlarımızla yerel olarak eklenir. Policy Compliance yalnızca bu makinede gerçek salt-okunur OS komutlarıyla çalışır. Yerel modeme bağlı cihazlar (modem/firewall/switch/PoE) ağ tabanlı tarama şablonlarıyla kontrol edilebilir; kapsam bu makinenin bağlı olduğu özel ağlardan otomatik çıkarılır. Uzak/public IP'ler kapsam dosyasında tanımlı değilse reddedilir. Sahte bulgu üretilmez.</div>
+                <div class="field">
+                  <label>Motor Durumu</label>
+                  <pre id="nessus-engine-status" class="out" style="min-height:90px">Kontrol ediliyor...</pre>
+                </div>
+                <div class="field">
+                  <label>Scan Template</label>
+                  <select id="nessus-template" onchange="window.updateNessusTemplateInfo()"></select>
+                  <pre id="nessus-template-info" class="out" style="min-height:60px;margin-top:6px;white-space:pre-wrap;color:var(--td)">Şablonlar yükleniyor...</pre>
+                </div>
+                <div class="field"><label>Target (Policy Compliance: yalnızca bu makine)</label><input type="text" id="nessus-target" placeholder="127.0.0.1, localhost veya bu makinenin IP'si"></div>
+                <div class="field"><label>Ports</label><input type="text" id="nessus-ports" value="1-1000"></div>
+                <div class="field"><label>Timeout (sn)</label><input type="number" id="nessus-timeout" value="180" min="30" max="600"></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.startNessusScan()" id="nessus-start-btn">▶ Yerel Taramayı Başlat</button>
+                  <button class="btn br" onclick="window.stopNessusScan()" id="nessus-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div style="font-size:10px;color:var(--td);margin-top:8px;line-height:1.5">Kapsam dışı hedefler reddedilir. Tüm adımlar audit log'a yazılır.</div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📊</span> Scan Durumu / Kanıtlar</div>
+              <div class="pb">
+                <div class="field"><label>Aşama</label><pre id="nessus-stage" class="out" style="min-height:24px;margin:0">--</pre></div>
+                <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="nessus-progress" style="width:0%"></div></div></div>
+                <div class="field"><label>Sonuç</label><pre id="nessus-results" class="out" style="min-height:260px;max-height:420px;overflow:auto">Henüz tarama yok...</pre></div>
+                <div class="field"><label>Adım Kayıtları</label><pre id="nessus-steps" class="out" style="min-height:120px;max-height:200px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ASSETS / ASSET INVENTORY -->
+        <div class="page" id="p-assets">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🖥</span> Asset Inventory (yerel, gerçek gözlemler)</div>
+              <div class="pb">
+                <div class="infobox">Envanter; ARP/ICMP keşfi, gerçek nmap XML, TCP connect, VulnScanner, yerel Nessus-like taramalar ve gerçek trafik sayaçlarından birleştirilir. Sezgisel cihaz etiketleri kanıt olarak gösterilmez; sahte host/MAC/OS üretilmez.</div>
+                <div class="field">
+                  <label>Kaynaklar / Kurallar</label>
+                  <pre id="assets-status" class="out" style="min-height:100px">Kontrol ediliyor...</pre>
+                </div>
+                <div class="field">
+                  <label>Özet</label>
+                  <pre id="assets-summary" class="out" style="min-height:60px">--</pre>
+                </div>
+                <div class="field"><label>Aşama</label><pre id="assets-stage" class="out" style="min-height:24px;margin:0">--</pre></div>
+                <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="assets-progress" style="width:0%"></div></div></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.refreshAssets()" id="assets-refresh-btn">⟳ Gerçek Ağ Keşfini Yenile</button>
+                  <button class="btn br" onclick="window.stopAssets()" id="assets-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div class="field"><label>Adım Kayıtları</label><pre id="assets-steps" class="out" style="min-height:90px;max-height:160px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📋</span> Varlıklar (<span id="assets-count">0</span>)</div>
+              <div class="pb" style="padding:0">
+                <table class="htable">
+                  <thead>
+                    <tr><th>IP</th><th>MAC</th><th>Vendor</th><th>Hostname</th><th>OS</th><th>Port</th><th>Kaynak</th></tr>
+                  </thead>
+                  <tbody id="assets-tbody">
+                    <tr><td colspan="7" class="dim" style="text-align:center;padding:30px">Yükleniyor...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">🧾</span> Ham Envanter (kanıt alanlarıyla)</div>
+            <div class="pb"><pre id="assets-results" class="out" style="min-height:180px;max-height:360px;overflow:auto">--</pre></div>
+          </div>
+        </div>
+
+        <!-- FINDINGS / VULNERABILITIES -->
+        <div class="page" id="p-findings">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🔎</span> Findings (gerçek motor çıktıları)</div>
+              <div class="pb">
+                <div class="infobox">Bu ekran yeni tarama başlatmaz; VulnScanner, yerel Nessus-like taramalar, nmap NSE, derin sondalar, nuclei/testssl.sh ve yetkili PoC kanıtlarından gelen <b>gerçek</b> bulguları birleştirir. Aynı bulgu birden fazla kaynakta görünse bile tek satırda toplanır. Boş liste, gerçek bulgu olmadığı anlamına gelir.</div>
+                <div class="field">
+                  <label>Kaynaklar / Kurallar</label>
+                  <pre id="findings-status" class="out" style="min-height:110px">Kontrol ediliyor...</pre>
+                </div>
+                <div class="field">
+                  <label>Özet</label>
+                  <pre id="findings-summary" class="out" style="min-height:60px">--</pre>
+                </div>
+                <div class="field">
+                  <label>Önem Derecesi</label>
+                  <select id="findings-severity" onchange="window.renderFindingsTable()">
+                    <option value="">Tümü</option>
+                    <option value="critical">critical</option>
+                    <option value="high">high</option>
+                    <option value="medium">medium</option>
+                    <option value="low">low</option>
+                    <option value="info">info</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Kaynak</label>
+                  <select id="findings-source" onchange="window.renderFindingsTable()"><option value="">Tümü</option></select>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.refreshFindings()" id="findings-refresh-btn">⟳ Bulguları Yeniden Yükle</button>
+                </div>
+                <div class="field"><label>Açıklama</label><pre id="findings-results" class="out" style="min-height:70px;white-space:pre-wrap;color:var(--td)">--</pre></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🧾</span> Bulgular (<span id="findings-count">0</span>)</div>
+              <div class="pb" style="padding:0">
+                <table class="htable">
+                  <thead>
+                    <tr><th>Severity</th><th>Title</th><th>Target</th><th>Port / Service</th><th>CVE</th><th>Kaynak</th><th>Doğrulama</th></tr>
+                  </thead>
+                  <tbody id="findings-tbody">
+                    <tr><td colspan="7" class="dim" style="text-align:center;padding:30px">Yükleniyor...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">📄</span> Ham Bulgu Verisi (kanıt alanlarıyla)</div>
+            <div class="pb"><pre id="findings-raw" class="out" style="min-height:180px;max-height:360px;overflow:auto">--</pre></div>
+          </div>
+        </div>
+
+        <!-- COMPLIANCE / PATCH AUDIT -->
+        <div class="page" id="p-compliance">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">✅</span> Compliance / Patch Audit (yerel, salt-okunur)</div>
+              <div class="pb">
+                <div class="infobox">Nessus API/binary çağrılmaz. Yalnızca yerel hedeflerde gerçek OS komutları çalıştırılır; dosya yazılmaz, servis kurulmaz. Hedef <b>127.0.0.1</b>, <b>localhost</b> veya bu makinenin IP adresi olmalıdır; uzak hedefler <code>remote_credentialed_not_implemented</code> ile reddedilir. Patch feed olmadığı için yalnızca yüklü yama envanteri çıkarılır, <b>eksik yama iddiası üretilmez</b>.</div>
+                <div class="field">
+                  <label>Motor Durumu</label>
+                  <pre id="compliance-status" class="out" style="min-height:110px">Kontrol ediliyor...</pre>
+                </div>
+                <div class="field">
+                  <label>Profil</label>
+                  <select id="compliance-profile" onchange="window.updateComplianceInfo()"></select>
+                  <pre id="compliance-info" class="out" style="min-height:40px;margin-top:6px;white-space:pre-wrap;color:var(--td)">--</pre>
+                </div>
+                <div class="field"><label>Hedef (uzak host değil — bu makine)</label><input type="text" id="compliance-target" value="127.0.0.1" placeholder="127.0.0.1, localhost veya bu makinenin IP adresi"></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.startCompliance()" id="compliance-start-btn">▶ Gerçek Yerel Denetim</button>
+                  <button class="btn br" onclick="window.stopCompliance()" id="compliance-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div class="field"><label>Aşama</label><pre id="compliance-stage" class="out" style="min-height:24px;margin:0">--</pre></div>
+                <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="compliance-progress" style="width:0%"></div></div></div>
+                <div class="field">
+                  <label>Özet</label>
+                  <pre id="compliance-summary" class="out" style="min-height:60px">--</pre>
+                </div>
+                <div class="field">
+                  <label>Durum Filtresi</label>
+                  <select id="compliance-filter" onchange="window.renderComplianceTable()">
+                    <option value="">Tümü</option>
+                    <option value="pass">pass</option>
+                    <option value="fail">fail</option>
+                    <option value="info">info</option>
+                    <option value="unknown">unknown</option>
+                    <option value="not_applicable">not_applicable</option>
+                  </select>
+                </div>
+                <div class="field"><label>Adım Kayıtları</label><pre id="compliance-steps" class="out" style="min-height:90px;max-height:160px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📋</span> Kontroller (<span id="compliance-count">0</span>)</div>
+              <div class="pb" style="padding:0">
+                <table class="htable">
+                  <thead>
+                    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Detail</th><th>Evidence</th><th>Kaynak</th></tr>
+                  </thead>
+                  <tbody id="compliance-tbody">
+                    <tr><td colspan="6" class="dim" style="text-align:center;padding:30px">Henüz denetim çalıştırılmadı</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">🧾</span> Ham Denetim (gerçek komut çıktıları)</div>
+            <div class="pb"><pre id="compliance-results" class="out" style="min-height:180px;max-height:360px;overflow:auto">--</pre></div>
           </div>
         </div>
 
@@ -840,6 +1199,7 @@
                   <input type="text" id="vuln-ports" placeholder="21,22,80,443,3306,3389">
                 </div>
                 <button class="btn bc" onclick="window.startVulnScan()" id="vuln-btn">🐛 Scan Vulnerabilities</button>
+                <button class="btn bo" onclick="window.stopVulnScan()" id="vuln-stop-btn" disabled>■ Stop</button>
               </div>
             </div>
             
@@ -847,6 +1207,7 @@
               <div class="pt"><span class="ico">📊</span> Scan Progress</div>
               <div class="pb">
                 <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="vuln-progress" style="width:0%"></div></div></div>
+                <div class="field"><label>Stage</label><div id="vuln-stage" style="color:var(--td);font-size:11px">Hazır</div></div>
                 <div class="stats" style="grid-template-columns:1fr 1fr;margin-top:16px">
                   <div class="sc"><div class="v" id="vuln-found">0</div><div class="k">Vulns</div></div>
                   <div class="sc"><div class="v" id="vuln-severity">-</div><div class="k">Max Risk</div></div>
@@ -855,9 +1216,91 @@
             </div>
             
             <div class="p s2">
+              <div class="pt"><span class="ico">🖥</span> Host & Services</div>
+              <div class="pb">
+                <div id="vuln-host-info" class="out" style="min-height:110px">
+                  Host ve servis bilgileri taramadan sonra burada görünecek...
+                </div>
+              </div>
+            </div>
+
+            <div class="p">
+              <div class="pt"><span class="ico">🧮</span> Audit Summary</div>
+              <div class="pb">
+                <div id="vuln-summary" class="out" style="min-height:80px">
+                  Risk skoru ve dağılım burada görünecek...
+                </div>
+              </div>
+            </div>
+
+            <div class="p s2">
               <div class="pt"><span class="ico">📋</span> Vulnerabilities Found</div>
               <div class="pb">
                 <div id="vuln-results" class="out" style="min-height:300px">Run a vulnerability scan to see results...</div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🔐</span> Authorization Scope (fail-closed)</div>
+              <div class="pb">
+                <div id="authz-status" class="out" style="min-height:70px">Yükleniyor...</div>
+                <div class="row" style="margin-top:10px">
+                  <input id="authz-target" type="text" placeholder="127.0.0.1">
+                  <button class="btn bo" onclick="window.checkAuthz()">Yetki Kontrolü</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🗂</span> Offline CVE Correlation (NVD)</div>
+              <div class="pb">
+                <div id="cve-status" class="out" style="min-height:70px">Yükleniyor...</div>
+                <div class="row" style="margin-top:10px">
+                  <input id="cve-product" type="text" placeholder="ürün (openssh)">
+                  <input id="cve-version" type="text" placeholder="sürüm (7.2)">
+                  <button class="btn bo" onclick="window.matchCve()">CVE Eşleştir</button>
+                </div>
+                <div id="cve-results" class="out" style="min-height:80px;margin-top:10px">CVE sonucu burada görünecek...</div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🔬</span> Deep Protocol Verification</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="deep-target" type="text" placeholder="127.0.0.1">
+                  <input id="deep-port" type="number" value="80" style="max-width:90px">
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <label><input type="checkbox" id="deep-http" checked> HTTP methods</label>
+                  <label><input type="checkbox" id="deep-tls"> TLS enum</label>
+                  <label><input type="checkbox" id="deep-smb"> SMB signing</label>
+                  <label><input type="checkbox" id="deep-creds"> Default creds</label>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn bc" onclick="window.startDeepProbe()" id="deep-btn">🔬 Derin Doğrulama</button>
+                  <button class="btn br" onclick="window.stopDeepProbe()" id="deep-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div id="deep-results" class="out" style="min-height:120px;margin-top:10px">Derin sonda sonucu burada görünecek...</div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🧰</span> Real External Tools</div>
+              <div class="pb">
+                <div id="tools-status" class="out" style="min-height:70px">Yükleniyor...</div>
+                <div class="row" style="margin-top:10px">
+                  <select id="tool-name">
+                    <option value="nmap">nmap</option>
+                    <option value="nuclei">nuclei</option>
+                    <option value="masscan">masscan</option>
+                    <option value="testssl">testssl.sh</option>
+                  </select>
+                  <input id="tool-target" type="text" placeholder="127.0.0.1">
+                  <button class="btn bc" onclick="window.runSecurityTool()" id="tool-btn">▶ Çalıştır</button>
+                  <button class="btn br" onclick="window.stopSecurityTool()" id="tool-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div id="tool-results" class="out" style="min-height:120px;margin-top:10px">Araç çıktısı burada görünecek (gerçek binary çıktısı).</div>
               </div>
             </div>
           </div>
@@ -914,15 +1357,16 @@
             <div class="p">
               <div class="pt"><span class="ico">📋</span> Payload Details</div>
               <div class="pb">
-                <div id="payload-info" class="out" style="min-height:150px;margin-bottom:16px">Payload details will appear here...</div>
+                <div id="payload-info" class="out" style="min-height:150px;margin-bottom:16px">Payload komutu bu alanda oluşacak...</div>
                 <button class="btn bo" onclick="window.copyPayload()" id="payload-copy" disabled>📋 Copy to Clipboard</button>
               </div>
             </div>
             
             <div class="p s2">
-              <div class="pt"><span class="ico">📝</span> Generated Shellcode</div>
+              <div class="pt"><span class="ico">📝</span> Generated Payload Command</div>
               <div class="pb">
-                <textarea id="payload-output" readonly style="min-height:200px;font-size:11px"></textarea>
+                <textarea id="payload-output" readonly style="min-height:200px;font-size:11px" placeholder="Payload komutu burada görünecek..."></textarea>
+                <div style="font-size:10px;color:var(--td);margin-top:8px">Bu alan komut üretir; dosya indirmez. Yalnızca yetkili testlerde kullanın.</div>
               </div>
             </div>
           </div>
@@ -966,6 +1410,7 @@
                   <textarea id="aux-opts" placeholder='{"ports":[22,80,443], "threads":10}'></textarea>
                 </div>
                 <button class="btn bc" onclick="window.runAuxiliary()" id="aux-btn">🔧 Run Module</button>
+                <button class="btn bo" onclick="window.stopAuxiliary()" id="aux-stop-btn" disabled>■ Stop</button>
               </div>
             </div>
             
@@ -1022,7 +1467,7 @@
                     <option value="udp_flood">UDP Flood</option>
                     <option value="icmp_flood">ICMP Flood</option>
                     <option value="http_slowloris">HTTP Slowloris</option>
-                    <option value="arp_spoof">ARP Spoofing</option>
+                    <option value="arp_spoof">ARP Spoof (Npcap / packetfu gerekli)</option>
                   </select>
                 </div>
                 
@@ -1038,6 +1483,7 @@
                 </div>
                 
                 <button class="btn br" onclick="window.sendExploit()" id="exp-btn">⚔ Launch Attack</button>
+                <button class="btn bo" onclick="window.stopExploit()" id="exp-stop-btn" disabled>■ Stop</button>
               </div>
             </div>
             
@@ -1106,11 +1552,12 @@
                 
                 <div class="field">
                   <label>Flood Type</label>
-                  <select id="flood-type">
+                  <select id="flood-type" onchange="window.updateFloodType()">
                     <option value="tcp_syn">TCP SYN Flood</option>
                     <option value="udp">UDP Flood</option>
                     <option value="http">HTTP Flood</option>
-                    <option value="icmp">ICMP Flood</option>
+                    <option value="icmp">ICMP / Ping Flood</option>
+                    <option value="dns_flood">DNS Flood (gerçek DNS sorguları)</option>
                   </select>
                 </div>
                 
@@ -1120,6 +1567,11 @@
                 </div>
                 
                 <div class="field"><label>Target Port</label><input type="number" id="flood-port" value="80" min="1" max="65535"></div>
+                <div class="field" id="flood-domain-field">
+                  <label>DNS Domain (DNS Flood için)</label>
+                  <input type="text" id="flood-dns-domain" placeholder="example.com" value="example.com">
+                  <div style="font-size:10px;color:var(--td);margin-top:4px">Rastgele alt alan adıyla gerçek DNS A sorguları gönderilir; yanıt okunmaz, yalnızca gönderilen paket sayılır.</div>
+                </div>
                 
                 <div class="row">
                   <button class="btn br" onclick="window.startFlood()" id="flood-btn">💥 Start Flood</button>
@@ -1190,6 +1642,7 @@
                 <div class="field"><label>Password (for pivot)</label><input type="password" id="remote-pass" placeholder="password"></div>
                 
                 <button class="btn bp" onclick="window.startRemoteScan()" id="remote-btn">🌍 Start Remote Scan</button>
+                <button class="btn bo" onclick="window.stopRemoteScan()" id="remote-stop-btn" disabled>■ Stop</button>
               </div>
             </div>
             
@@ -1302,6 +1755,7 @@
                     </div>
                     <div class="field"><label>Ports</label><input type="text" id="port-list" value="22,80,443,8080"></div>
                     <button class="btn bc" onclick="window.doPortScan()" id="port-btn">▶ Scan Ports</button>
+                    <button class="btn br" onclick="window.stopPortScan()" id="port-stop-btn" disabled>■ Stop</button>
                   </div>
                 </div>
                 <div class="p">
@@ -1407,6 +1861,7 @@
                       <div class="field"><label>Threads</label><input type="number" id="stress-threads" value="5" min="1" max="20"></div>
                     </div>
                     <button class="btn bw" onclick="window.doStressTest()" id="stress-btn">▲ Start Test</button>
+                    <button class="btn bo" onclick="window.stopStressTest()" id="stress-stop-btn" disabled>■ Stop</button>
                   </div>
                 </div>
                 <div class="p">
@@ -1487,15 +1942,17 @@
                     </div>
                     <div class="row">
                       <button class="btn bc" onclick="window.doSecurityCheck()" id="sec-btn">🛡 Check Security</button>
-                      <button class="btn bo" onclick="window.checkThreatIntel()">🔍 Threat Intel</button>
+                      <button class="btn bo" onclick="window.stopSecurityCheck()" id="sec-stop-btn" disabled>■ Stop</button>
+                      <button class="btn bo" onclick="window.checkThreatIntel()" id="threat-btn">🔍 Threat Intel</button>
+                      <button class="btn bo" onclick="window.stopThreatIntel()" id="threat-stop-btn" disabled>■ Stop</button>
                     </div>
                   </div>
                 </div>
                 <div class="p">
-                  <div class="pt"><span class="ico">⚠</span> Threat Score</div>
+                  <div class="pt"><span class="ico">⚠</span> Security / Threat Score</div>
                   <div class="pb" style="text-align:center;padding:30px">
                     <div style="font-size:56px;font-weight:700;color:var(--g)" id="sec-threat-score">0</div>
-                    <div style="font-size:14px;color:var(--td);margin-top:10px">Threat Score</div>
+                    <div style="font-size:14px;color:var(--td);margin-top:10px">Security yüksek = iyi · Threat yüksek = kötü</div>
                   </div>
                 </div>
               </div>
@@ -1508,10 +1965,197 @@
           </div>
         </div>
 
+        <!-- MALWARE / IOC -->
+        <div class="page" id="p-malware">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🦠</span> Malware / IOC Tarayıcı (salt okunur)</div>
+              <div class="pb">
+                <div class="infobox">Gerçek IOC eşleştirmesi yapar: dosya SHA256, çalışan süreç adı, süreç SHA256 ve aktif bağlantı IP'si. Malware üretmez, çalıştırmaz, kalıcı kod kurmaz. IOC beslemesi yoksa fail-closed.</div>
+                <div class="field">
+                  <label>IOC Besleme Durumu</label>
+                  <pre id="malware-status" class="out" style="min-height:90px">Kontrol ediliyor...</pre>
+                </div>
+                <div class="field">
+                  <label>Taranacak Dosya Yolları (satır başına bir)</label>
+                  <textarea id="malware-paths" style="width:100%;min-height:90px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder="C:\Users\MSI\Downloads\sample.exe&#10;/tmp/suspicious.bin"></textarea>
+                  <div style="font-size:10px;color:var(--td);margin-top:4px">Boş bırakılırsa yalnızca çalışan süreçler ve ağ bağlantıları taranır. En fazla 50 dosya, dosya başına 20 MB.</div>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.startMalwareScan()" id="malware-btn">🦠 IOC Tara</button>
+                  <button class="btn br" onclick="window.stopMalwareScan()" id="malware-stop-btn" disabled>■ Stop</button>
+                </div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📊</span> IOC Sonuçları</div>
+              <div class="pb">
+                <pre id="malware-results" class="out" style="min-height:300px;max-height:420px;overflow:auto">Tarama sonucu burada görünecek...</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DR / RESILIENCE -->
+        <div class="page" id="p-dr">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🩺</span> Health Probe (gerçek TCP + HTTP)</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="dr-health-target" type="text" placeholder="127.0.0.1">
+                  <input id="dr-health-port" type="number" value="4567" style="max-width:90px">
+                  <button class="btn bo" onclick="window.drHealth()">▶ Sorgula</button>
+                </div>
+                <div id="dr-health-result" class="out" style="min-height:80px;margin-top:10px">Sağlık sonucu burada görünecek...</div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">💾</span> Backup Integrity (SHA256)</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="dr-src" type="text" placeholder="kaynak dosya yolu">
+                  <input id="dr-bak" type="text" placeholder="yedek dosya yolu">
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn bo" onclick="window.drVerifyBackup()">✓ Doğrula</button>
+                </div>
+                <div id="dr-backup-result" class="out" style="min-height:80px;margin-top:10px">Yedek doğrulaması burada görünecek (geri yükleme yapılmaz).</div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🔄</span> Failover / RTO Ölçümü</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="dr-primary" type="text" placeholder="birincil host">
+                  <input id="dr-primary-port" type="number" value="80" style="max-width:80px">
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <input id="dr-backup" type="text" placeholder="yedek host">
+                  <input id="dr-backup-port" type="number" value="80" style="max-width:80px">
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <label>Süre (sn) <input id="dr-duration" type="number" value="30" style="max-width:80px"></label>
+                  <button class="btn bc" onclick="window.drFailover()" id="dr-failover-btn">▶ Ölçümü Başlat</button>
+                  <button class="btn br" onclick="window.drCancel()" id="dr-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div id="dr-result" class="out" style="min-height:140px;margin-top:10px">Ölçüm sonucu burada görünecek. Hiçbir servis durdurulmaz; sadece ölçer.</div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📡</span> Detection / Alert Süresi</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="dr-detect-target" type="text" placeholder="127.0.0.1">
+                  <input id="dr-detect-check" type="text" placeholder="algılayıcı URL (opsiyonel)">
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn bc" onclick="window.drDetection()" id="dr-detect-btn">▶ İşaretçi Gönder</button>
+                  <button class="btn br" onclick="window.drCancel()" id="dr-detect-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div id="dr-detect-result" class="out" style="min-height:140px;margin-top:10px">Tespit sonucu burada görünecek.</div>
+              </div>
+            </div>
+          </div>
+          <div class="p">
+            <div class="pt"><span class="ico">▶</span> DR Event Log <button class="console-clear-btn" onclick="consoleClear('dr-console')">CLEAR</button></div>
+            <div class="console-body" id="dr-console" style="min-height:150px"><div class="con-empty">DR olayları burada görünecek...</div></div>
+          </div>
+        </div>
+
+        <!-- IMPACT VERIFICATION -->
+        <div class="page" id="p-impact">
+          <div class="p" style="border:1px solid rgba(255,82,82,.55);background:rgba(120,20,20,.18);margin-bottom:14px">
+            <div class="pt" style="color:#ff7675"><span class="ico">⚠️</span> YASAL UYARI — ETKİ DOĞRULAMA (IMPACT VERIFICATION)</div>
+            <div class="pb">
+              <pre id="impact-notice-text" class="out" style="min-height:120px;white-space:pre-wrap;color:#ffd6d6;border:none;background:transparent;margin:0">Yasal uyarı yükleniyor...</pre>
+              <div style="font-size:11px;color:var(--td);margin-top:8px">
+                Bu bölüm malware, kalıcı kod, veri silme veya servis çökertme İÇERMEZ. Gerçek istek gönderir, gerçek yanıtı kanıt olarak kaydeder. Onay olmadan hiçbir PoC çalışmaz (fail-closed).
+              </div>
+            </div>
+          </div>
+
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">📝</span> 1 — Açık Onay Belgesi</div>
+              <div class="pb">
+                <div class="field"><label>Onaylayan</label><input id="impact-operator" type="text" placeholder="Ad Soyad veya ekip"></div>
+                <div style="margin:6px 0;font-size:12px"><label><input type="checkbox" id="impact-anonymous" onchange="window.impactToggleAnonymous()"> Anonim onay — logda <code>ANONYMOUS</code> yazılır</label></div>
+                <div class="field"><label>Onaylı hedefler (satır veya virgülle)</label><textarea id="impact-targets" rows="3" placeholder="127.0.0.1&#10;localhost">127.0.0.1</textarea></div>
+                <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0;font-size:12px">
+                  <label><input type="checkbox" id="impact-ack-written_authorization"> Yazılı yetki/ROE belgem var</label>
+                  <label><input type="checkbox" id="impact-ack-scope_confirmed"> Hedef ve zaman aralığını doğruladım</label>
+                  <label><input type="checkbox" id="impact-ack-no_destruction"> Yıkıcı olmayan test yapacağımı biliyorum</label>
+                  <label><input type="checkbox" id="impact-ack-liability_accepted"> İşlemlerden şahsen sorumlu olduğumu kabul ediyorum</label>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.impactAuthorize()" id="impact-auth-btn">✓ ONLAYLA (60 dk)</button>
+                  <button class="btn bo" onclick="window.impactStatus()">Durum</button>
+                  <button class="btn bo" onclick="window.impactPrintDocument()">🖨 Belgeyi Yazdır</button>
+                </div>
+                <pre id="impact-auth-status" class="out" style="min-height:100px;margin-top:10px">Onay durumu: token yok.</pre>
+              </div>
+            </div>
+
+            <div class="p">
+              <div class="pt"><span class="ico">🎯</span> 2 — Gerçek PoC (onay gerekir)</div>
+              <div class="pb">
+                <div class="row">
+                  <input id="impact-target" type="text" value="127.0.0.1" placeholder="onaylı hedef">
+                  <input id="impact-port" type="number" value="4567" style="max-width:90px">
+                  <label style="font-size:11px"><input type="checkbox" id="impact-ssl"> SSL</label>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <input id="impact-path" type="text" value="/api/oui/lookup/{MARKER}" placeholder="path (içinde {MARKER} kullanılabilir)">
+                  <select id="impact-method" style="max-width:90px">
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                  </select>
+                  <select id="impact-poc-type" onchange="window.impactToggleFields()">
+                    <option value="marker_reflection">İşaretçi yansıması (HTTP)</option>
+                    <option value="http_basic">HTTP Basic erişim kanıtı</option>
+                    <option value="file_disclosure">Dosya okuma kanıtı</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-top:8px"><label>Parametreler (JSON)</label><textarea id="impact-params" rows="2" style="font-family:var(--mono);font-size:11px">{}</textarea></div>
+                <div class="row" style="margin-top:8px" id="impact-fields-marker">
+                  <input id="impact-inject-param" type="text" placeholder="parametre (opsiyonel, path'te {MARKER} varsa boş bırak)">
+                  <input id="impact-template" type="text" value="echo {MARKER}" placeholder="işaretçi şablonu">
+                </div>
+                <div class="field" id="impact-field-cleanup" style="margin-top:8px;display:none"><label>Temizlik şablonu (opsiyonel)</label><input id="impact-cleanup-template" type="text" placeholder="rm -f /tmp/{MARKER}"></div>
+                <div class="row" style="margin-top:8px;display:none" id="impact-fields-basic">
+                  <input id="impact-username" type="text" placeholder="kullanıcı">
+                  <input id="impact-password" type="password" placeholder="şifre">
+                </div>
+                <div class="row" style="margin-top:8px;display:none" id="impact-fields-file">
+                  <input id="impact-file-path" type="text" placeholder="../../etc/passwd">
+                  <input id="impact-expected-sha256" type="text" placeholder="beklenen SHA256 (opsiyonel)">
+                </div>
+                <div class="row" style="margin-top:10px">
+                  <button class="btn bc" onclick="window.impactStart()" id="impact-start-btn">▶ Onaylı PoC Başlat</button>
+                  <button class="btn br" onclick="window.impactCancel()" id="impact-stop-btn" disabled>■ Stop</button>
+                </div>
+                <pre id="impact-result" class="out" style="min-height:150px;margin-top:10px">PoC sonucu burada görünecek. Gerçek istek gönderilir, gerçek yanıt kaydedilir. Yanıt alınmazsa kanıt oluşmaz ve verified:false yazılır.</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="p">
+            <div class="pt"><span class="ico">▶</span> Impact Event Log <button class="console-clear-btn" onclick="consoleClear('impact-console')">CLEAR</button></div>
+            <div class="console-body" id="impact-console" style="min-height:160px"><div class="con-empty">Onay ve PoC olayları burada görünecek...</div></div>
+          </div>
+        </div>
+
         <!-- TERMINAL -->
         <div class="page" id="p-terminal">
           <div class="p full-height" style="margin:0;border:none;border-radius:0;flex:1;display:flex;flex-direction:column">
-            <div class="pt"><span class="ico">⌨</span> Web Terminal <span class="terminal-status" style="font-size:11px;font-weight:400;margin-left:12px;color:var(--td)">Bağlantı bekleniyor...</span></div>
+            <div class="pt"><span class="ico">⌨</span> Web Terminal <span class="terminal-status" style="font-size:11px;font-weight:400;margin-left:12px;color:var(--td)">Bağlantı bekleniyor...</span>
+              <span style="margin-left:auto;display:flex;gap:6px">
+                <button class="console-clear-btn" onclick="window.clearTerminal()">🗑 Temizle</button>
+                <button class="console-clear-btn" onclick="window.connectTerminal(true)">⟳ Yeniden Bağlan</button>
+                <button class="console-clear-btn" id="terminal-stop-btn" onclick="window.stopTerminal()" disabled>🛑 Durdur</button>
+              </span>
+            </div>
             <pre id="terminal-output" style="flex:1;margin:0;padding:8px 12px;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.5;background:#0d1117;color:#c9d1d9;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word;border:none;outline:none;resize:none;tab-size:4" tabindex="0"></pre>
             <div style="display:flex;padding:4px 8px;background:var(--bg3);border-top:1px solid var(--bd);gap:6px;align-items:center">
               <span id="terminal-cursor" style="color:var(--g);font-family:var(--mono);font-size:13px">❯</span>

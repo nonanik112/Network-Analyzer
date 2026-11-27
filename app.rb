@@ -18,7 +18,7 @@ require 'securerandom'
 Faye::WebSocket.load_adapter('thin')
 
 # ── Audit Logger ──────────────────────────────────────────────
-AUDIT_LOG = '/var/log/pentest_audit.json'
+AUDIT_LOG = File.join(Dir.home, '.netanalyzer', 'pentest_audit.json')
 AUDIT_MUTEX = Mutex.new
 
 def audit_log(event, data = {})
@@ -247,7 +247,12 @@ class PentestApp < Sinatra::Base
   def install_tool(ws, tool)
     broadcast_to(ws, { event: 'log', level: 'info', message: "🔄 #{tool} kuruluyor..." })
     audit_log('tool_install_start', { tool: tool })
-    success = system("sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq #{tool} 2>/dev/null")
+    if RUBY_PLATFORM =~ /win32|mingw|mswin/
+      cmd = "wsl sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq #{tool} 2>/dev/null"
+    else
+      cmd = "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq #{tool} 2>/dev/null"
+    end
+    success = system(cmd)
     if success
       audit_log('tool_install_ok', { tool: tool })
       broadcast_all({ event: 'tool_status', tool: tool, installed: true })

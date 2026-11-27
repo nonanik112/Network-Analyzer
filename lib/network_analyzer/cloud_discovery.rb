@@ -35,6 +35,33 @@ module NetworkAnalyzer
       # Container-to-container network mapping
       # Overlay network discovery
       # Service mesh detection (Istio, Linkerd)
+      []
+    end
+
+    private
+
+    def fetch_metadata(endpoint, provider)
+      nil
+    rescue
+      nil
+    end
+
+    def parse_metadata(provider, response)
+      {}
+    rescue
+      {}
+    end
+
+    def fetch_security_groups(provider)
+      []
+    rescue
+      []
+    end
+
+    def scan_cloud_endpoints(provider)
+      []
+    rescue
+      []
     end
   end
 end

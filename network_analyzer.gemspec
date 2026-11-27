@@ -15,4 +15,8 @@ Gem::Specification.new do |spec|
   spec.add_dependency "terminal-table", "~> 3.0"
   spec.add_dependency "async", "~> 2.0"
   spec.add_dependency "async-io", "~> 1.33"
+  spec.add_dependency "sinatra", "~> 4.0"
+  spec.add_dependency "sinatra-contrib", "~> 4.0"
+  spec.add_dependency "faye-websocket", "~> 0.12"
+  spec.add_dependency "thin", "~> 2.0"
 end

@@ -77,42 +77,6 @@ module NetworkAnalyzer
       DashboardServer.run!
     end
 
-    private
-
-    # ── Platform helpers ─────────────────────────────────────
-    def wsl?
-      File.exist?('/proc/version') &&
-        File.read('/proc/version').downcase.include?('microsoft')
-    rescue
-      false
-    end
-
-    def linux?
-      RUBY_PLATFORM.include?('linux') && !wsl?
-    end
-
-    def mac?
-      RUBY_PLATFORM.include?('darwin')
-    end
-
-    def windows?
-      RUBY_PLATFORM.include?('mingw') || RUBY_PLATFORM.include?('mswin')
-    end
-
-    def open_browser(url)
-      sleep 1.5  # Wait for server to start
-      if wsl?
-        system("cmd.exe /c start #{url} > /dev/null 2>&1")
-      elsif mac?
-        system("open #{url}")
-      elsif linux?
-        system("xdg-open #{url} > /dev/null 2>&1")
-      end
-      # Silently ignore if no browser available
-    rescue
-      nil
-    end
-
     desc "devices", "Scan connected devices"
     option :interface, aliases: '-i'
     def devices
@@ -167,6 +131,42 @@ module NetworkAnalyzer
       puts "Root     : #{rt[:root]    ? '✓ Yes' : '✗ No (monitor/dashboard require root)'}"
       puts "tcpdump  : #{rt[:libpcap] ? '✓ Available' : '✗ Not found (install: sudo apt install tcpdump)'}"
       puts "OpenSSL  : #{rt[:openssl]}"
+    end
+
+    private
+
+    # ── Platform helpers ─────────────────────────────────────
+    def wsl?
+      File.exist?('/proc/version') &&
+        File.read('/proc/version').downcase.include?('microsoft')
+    rescue
+      false
+    end
+
+    def linux?
+      RUBY_PLATFORM.include?('linux') && !wsl?
+    end
+
+    def mac?
+      RUBY_PLATFORM.include?('darwin')
+    end
+
+    def windows?
+      RUBY_PLATFORM.include?('mingw') || RUBY_PLATFORM.include?('mswin')
+    end
+
+    def open_browser(url)
+      sleep 1.5  # Wait for server to start
+      if wsl?
+        system("cmd.exe /c start #{url} > /dev/null 2>&1")
+      elsif mac?
+        system("open #{url}")
+      elsif linux?
+        system("xdg-open #{url} > /dev/null 2>&1")
+      end
+      # Silently ignore if no browser available
+    rescue
+      nil
     end
   end
 end
