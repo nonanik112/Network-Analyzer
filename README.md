@@ -43,7 +43,8 @@ bundle install --with optional
 | Threat Intel | DNSBL + `config/threat_indicators.json` + opsiyonel AbuseIPDB/VirusTotal API; sabit mock sonuç yok |
 | Payload | `msfvenom` komutu üretir; dosya indirmez/çalıştırmaz, sahte shellcode baytı yok |
 | Security Score | Gerçek `SecurityScorer` kategorileri/bulguları; sabit `100 - port*15` aritmetiği kaldırıldı |
-| DHCP / Honeypot / Cloud / Report | Gerçek sınıf metotları çağrılır; ML modeli eğitilmediği için sabit 0 skoru yerine açık `ml_available:false` |
+| Honeypot (`honeypot_detector.rb`) | Gerçek TCP connect RTT örnekleri, gerçek port banner'ları ve gerçek ICMP TTL ile bilinen imzalar (Cowrie/Kippo/Dionaea/ConPot) aranır. Eski sürümdeki sabit `0.0 / false` stub'ları kaldırıldı; gözlem yoksa `unavailable`, eşleşme varsa gerçek banner kanıtıyla `is_honeypot:true`. `/api/honeypot/detect` kapsam kapısından geçer |
+| DHCP / Cloud / Report | Gerçek sınıf metotları çağrılır; ML modeli eğitilmediği için sabit 0 skoru yerine açık `ml_available:false` |
 | Yetki kapısı (`authz_scope.rb`) | `config/authorized_scope.json` içindeki IP/CIDR/hostname + eylem allowlist'i dışındaki hedefler **fail-closed** reddedilir; her eylem `log/authorized_actions.jsonl` dosyasına yazılır |
 | Offline CVE (`cve_engine.rb`) | NVD 2.0 JSON akışından gerçek CPE sürüm aralığı eşleştirmesi + CVSS; akış yoksa `available:false`, örnek CVE yok |
 | Derin sondalar (`deep_probes.rb`) | Gerçek HTTP OPTIONS/TRACE, TLS sürüm/cipher el sıkışması, SMB1 Negotiate SecurityMode, varsayılan kimlik denemeleri; yanıt alınmazsa `verified:false` |

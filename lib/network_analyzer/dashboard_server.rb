@@ -4228,8 +4228,20 @@ module NetworkAnalyzer
       target = params['target'].to_s.strip
       target = STATE_MUTEX.synchronize { STATE[:gateway].to_s } if target.empty?
       return { status: 'error', message: 'Hedef belirtilmedi (?target=)' }.to_json if target.empty?
+      allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, 'vuln')
+      unless allowed
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'honeypot_denied', target: target, result: { detail: scope_info }
+        )
+        return { status: 'error', reason: 'target_out_of_scope', target: target, simulated: false }.to_json
+      end
       begin
-        NetworkAnalyzer::HoneypotDetector.new.analyze_target(target).to_json
+        result = NetworkAnalyzer::HoneypotDetector.new.analyze_target(target)
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'honeypot_detect', target: target,
+          result: { status: result[:status], evidence_count: result[:evidence_count], probability: result[:probability] }
+        )
+        result.to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
       end
