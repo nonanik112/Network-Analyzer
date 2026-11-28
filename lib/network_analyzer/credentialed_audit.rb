@@ -6,6 +6,7 @@
 require 'json'
 require 'timeout'
 require 'socket'
+require 'fileutils'
 require 'rubygems/version'
 
 begin
@@ -98,6 +99,88 @@ module NetworkAnalyzer
             'Windows hedefler OpenSSH + PowerShell üzerinden okunur; WinRM ayrıca kurulabilir.'
           ]
         }
+      end
+
+      # API'ye yalnızca meta veri döner; şifre/anahtar içeriği ASLA dahil edilmez.
+      def profiles
+        state = vault
+        return [] unless state[:loaded]
+        state[:profiles].map do |name, p|
+          {
+            name: name,
+            platform: p[:platform].to_s.empty? ? 'linux' : p[:platform],
+            username: p[:username].to_s,
+            port: p[:port].to_i,
+            timeout: p[:timeout].to_i,
+            host_key_verify: p[:host_key_verify] != false,
+            has_password: !p[:password].to_s.empty?,
+            has_key: !p[:key_path].to_s.empty?,
+            key_path: p[:key_path].to_s.empty? ? nil : p[:key_path]
+          }
+        end.sort_by { |x| x[:name] }
+      rescue
+        []
+      end
+
+      # Tarayıcıdan profil kaydetme. Şifre/anahtar yalnızca yerel kasaya yazılır.
+      def save_profile(name, attrs)
+        n = name.to_s.strip
+        return { ok: false, reason: 'invalid_profile_name' } unless n.match?(/\A[A-Za-z0-9_.-]{1,64}\z/)
+        attrs = attrs.is_a?(Hash) ? attrs : {}
+        platform = attrs['platform'].to_s.downcase
+        return { ok: false, reason: 'invalid_platform' } unless %w[linux windows network].include?(platform)
+
+        username = attrs['username'].to_s.strip
+        return { ok: false, reason: 'username_required' } if username.empty?
+        password = attrs['password'].to_s
+        key_path = attrs['key_path'].to_s.strip
+        return { ok: false, reason: 'credential_required' } if password.empty? && key_path.empty?
+
+        port = (attrs['port'] || 22).to_i
+        return { ok: false, reason: 'invalid_port' } unless port.between?(1, 65_535)
+        timeout = (attrs['timeout'] || 15).to_i
+        return { ok: false, reason: 'invalid_timeout' } unless timeout.between?(1, 300)
+        verify = ![false, 'false', '0', 0].include?(attrs['host_key_verify'])
+
+        data = File.file?(VAULT_FILE) ? (JSON.parse(File.read(VAULT_FILE)) rescue {}) : {}
+        data = {} unless data.is_a?(Hash)
+        data['profiles'] = {} unless data['profiles'].is_a?(Hash)
+        data['_note'] ||= 'Yerel kimlik bilgisi kasası. Depoya alınmaz; API şifre/anahtar içeriğini asla döndürmez.'
+        data['profiles'][n] = {
+          'platform' => platform, 'username' => username,
+          'password' => password, 'key_path' => key_path,
+          'port' => port, 'timeout' => timeout, 'host_key_verify' => verify
+        }
+
+        FileUtils.mkdir_p(File.dirname(VAULT_FILE))
+        tmp = "#{VAULT_FILE}.tmp.#{Process.pid}"
+        File.open(tmp, 'w') { |f| f.write(JSON.pretty_generate(data) + "\n") }
+        FileUtils.mv(tmp, VAULT_FILE, force: true)
+        { ok: true, profile: profiles.find { |p| p[:name] == n } }
+      rescue => e
+        { ok: false, reason: 'error', error: e.message[0, 160] }
+      ensure
+        FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
+      end
+
+      def delete_profile(name)
+        n = name.to_s.strip
+        data = File.file?(VAULT_FILE) ? (JSON.parse(File.read(VAULT_FILE)) rescue {}) : {}
+        data = {} unless data.is_a?(Hash)
+        profiles_raw = data['profiles'].is_a?(Hash) ? data['profiles'] : {}
+        return { ok: false, reason: 'profile_not_found' } unless profiles_raw.key?(n)
+
+        profiles_raw.delete(n)
+        data['profiles'] = profiles_raw
+        FileUtils.mkdir_p(File.dirname(VAULT_FILE))
+        tmp = "#{VAULT_FILE}.tmp.#{Process.pid}"
+        File.open(tmp, 'w') { |f| f.write(JSON.pretty_generate(data) + "\n") }
+        FileUtils.mv(tmp, VAULT_FILE, force: true)
+        { ok: true, deleted: n, remaining: profiles_raw.keys.sort }
+      rescue => e
+        { ok: false, reason: 'error', error: e.message[0, 160] }
+      ensure
+        FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
       end
 
       # profile: kasa içindeki profil adı. progress: -> (pct, detail) { ... }

@@ -434,6 +434,7 @@
           <div class="tab" data-tab="devices"><span class="icon">💻</span> Devices</div>
           <div class="tab" data-tab="vulnerability"><span class="icon">🐛</span> Vuln</div>
           <div class="tab" data-tab="nessus"><span class="icon">🛡</span> Nessus-like</div>
+          <div class="tab" data-tab="authz"><span class="icon">🔑</span> Yetki/Kimlik</div>
           <div class="tab" data-tab="assets"><span class="icon">🖥</span> Assets</div>
           <div class="tab" data-tab="findings"><span class="icon">🔎</span> Findings</div>
           <div class="tab" data-tab="compliance"><span class="icon">✅</span> Compliance</div>
@@ -993,6 +994,73 @@
                 <div class="field"><label>Sonuç</label><pre id="nessus-results" class="out" style="min-height:260px;max-height:420px;overflow:auto">Henüz tarama yok...</pre></div>
                 <div class="field"><label>Adım Kayıtları</label><pre id="nessus-steps" class="out" style="min-height:120px;max-height:200px;overflow:auto">--</pre></div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AUTHORIZED TARGET + CREDENTIALS -->
+        <div class="page" id="p-authz">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🎯</span> Yetkili Hedefler / Kapsam</div>
+              <div class="pb">
+                <div class="infobox">Bu bölüm yalnızca yetki kapsamını ve yerel kimlik bilgisi kasasını yönetir. Şifre / özel anahtar içeriği API'ye veya tarayıcıya <b>asla</b> gönderilmez; yalnızca yerel <code>config/credential_vault.json</code> dosyasında tutulur. Her değişiklik audit log'a yazılır. Kapsam dışı hedefler fail-closed reddedilir.</div>
+                <div class="field"><label>Kapsam Durumu</label><pre id="authz-scope-status" class="out" style="min-height:110px">Kontrol ediliyor...</pre></div>
+                <div class="field">
+                  <label>Yetkili Hedefler</label>
+                  <table class="htable"><thead><tr><th>Hedef</th><th>İşlem</th></tr></thead>
+                    <tbody id="authz-targets-tbody"><tr><td colspan="2" class="dim" style="text-align:center;padding:16px">Yükleniyor...</td></tr></tbody>
+                  </table>
+                </div>
+                <div class="field"><label>Yeni Hedef Ekle (IP / CIDR / hostname)</label>
+                  <div class="row"><input type="text" id="authz-new-target" placeholder="örn. 192.168.1.0/24 veya sunucu.sirket.local" style="flex:1"><button class="btn bc" onclick="window.authzAddTarget()">Ekle</button></div>
+                </div>
+                <div class="field"><label>İzinli Eylemler</label><div id="authz-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"></div>
+                  <button class="btn bc" onclick="window.authzSaveActions()">Kaydet</button>
+                </div>
+                <div class="field"><label>Audit Kayıtları (son 50)</label><pre id="authz-audit" class="out" style="min-height:120px;max-height:240px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🔑</span> Kimlik Bilgisi Profilleri (yerel kasa)</div>
+              <div class="pb">
+                <div class="infobox">Profil listesinde yalnızca meta veri görünür; şifre ve anahtar içeriği hiçbir zaman okunmaz veya döndürülmez. Kayıt sırasında yazılan değerler doğrudan yerel kasaya gider.</div>
+                <div class="field">
+                  <label>Profiller</label>
+                  <table class="htable"><thead><tr><th>Ad</th><th>Platform</th><th>Kullanıcı</th><th>Port</th><th>Kimlik</th><th>İşlem</th></tr></thead>
+                    <tbody id="authz-profiles-tbody"><tr><td colspan="6" class="dim" style="text-align:center;padding:16px">Yükleniyor...</td></tr></tbody>
+                  </table>
+                </div>
+                <div class="field"><label>Profil Adı</label><input type="text" id="authz-profile-name" placeholder="örn. canli-test"></div>
+                <div class="field"><label>Platform</label><select id="authz-profile-platform"><option value="linux">linux</option><option value="windows">windows</option><option value="network">network</option></select></div>
+                <div class="field"><label>Kullanıcı Adı</label><input type="text" id="authz-profile-username" autocomplete="off"></div>
+                <div class="field"><label>Şifre</label><input type="password" id="authz-profile-password" autocomplete="new-password" placeholder="şifre veya anahtar biri zorunlu"></div>
+                <div class="field"><label>Özel Anahtar Yolu (opsiyonel)</label><input type="text" id="authz-profile-key" placeholder="C:\Users\...\id_ed25519"></div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Port</label><input type="number" id="authz-profile-port" value="22" min="1" max="65535"></div>
+                  <div class="field" style="flex:1"><label>Timeout (sn)</label><input type="number" id="authz-profile-timeout" value="15" min="1" max="300"></div>
+                </div>
+                <div class="field"><label><input type="checkbox" id="authz-profile-verify" checked> SSH host key doğrulaması (önerilir)</label></div>
+                <button class="btn bc" onclick="window.authzSaveProfile()">💾 Profili Kaydet</button>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">⚡</span> Canlı SSH Testi (salt-okunur envanter)</div>
+            <div class="pb">
+              <div class="infobox">Bu test yalnızca OS / paket / hotfix envanteri okur. Exploit, brute-force, yazma veya servis değiştirme <b>yoktur</b>. Patch feed yüklü değilse eksik yama iddiası üretilmez; sonuç yalnızca gerçek envanterdir.</div>
+              <div class="row">
+                <div class="field" style="flex:1"><label>Yetkili Hedef</label><input type="text" id="authz-run-target" placeholder="örn. 92.45.62.51"></div>
+                <div class="field"><label>Profil</label><select id="authz-run-profile"><option value="auto">auto (ilk profil)</option></select></div>
+                <div class="field"><label>Timeout (sn)</label><input type="number" id="authz-run-timeout" value="180" min="30" max="600"></div>
+              </div>
+              <div class="row">
+                <button class="btn bc" onclick="window.authzRunSsh()" id="authz-run-btn">▶ Canlı SSH Envanter Testi</button>
+                <button class="btn br" onclick="window.authzStopSsh()" id="authz-stop-btn" disabled>■ Stop</button>
+              </div>
+              <div class="field"><label>Aşama</label><pre id="authz-run-stage" class="out" style="min-height:24px;margin:0">--</pre></div>
+              <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="authz-run-progress" style="width:0%"></div></div></div>
+              <div class="field"><label>Sonuç / Kanıt</label><pre id="authz-run-results" class="out" style="min-height:220px;max-height:420px;overflow:auto">Henüz test yok...</pre></div>
             </div>
           </div>
         </div>

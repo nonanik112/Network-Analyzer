@@ -20,6 +20,7 @@ module NetworkAnalyzer
     # Yerel ağ üzerindeki cihazlara yalnızca okunur/ağ tabanlı kontrollerde
     # otomatik izin verilir. Yıkıcı/saldırı eylemleri kapsam dosyasına özel giriş ister.
     LOCAL_NETWORK_ACTIONS = %w[scan vuln compliance credentialed].freeze
+    VALID_ACTIONS = %w[scan vuln compliance credentialed flood exploit pivot impact].freeze
 
     class << self
       # Kapsam: { "engagement": "...", "authorized_at": "...", "expires_at": "...",
@@ -226,8 +227,99 @@ module NetworkAnalyzer
           end,
           local_networks: local_networks,
           local_network_actions: LOCAL_NETWORK_ACTIONS,
+          valid_actions: VALID_ACTIONS,
           enforcement: 'fail_closed'
         )
+      end
+
+      # ── Kapsam yönetimi (tarayıcıdan; her değişiklik audit log'a yazılır) ──
+      def read_scope_raw
+        JSON.parse(File.read(SCOPE_FILE))
+      rescue
+        {}
+      end
+
+      def write_scope_raw(data)
+        FileUtils.mkdir_p(File.dirname(SCOPE_FILE))
+        tmp = "#{SCOPE_FILE}.tmp.#{Process.pid}"
+        File.open(tmp, 'w') { |f| f.write(JSON.pretty_generate(data) + "\n") }
+        FileUtils.mv(tmp, SCOPE_FILE, force: true)
+        true
+      ensure
+        FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
+      end
+
+      def valid_target?(value)
+        t = value.to_s.strip
+        return false if t.empty? || t.length > 253 || t.include?("\n") || t.include?("\r")
+        begin
+          IPAddr.new(t)
+          true
+        rescue IPAddr::InvalidAddressError
+          t.match?(/\A[a-zA-Z0-9]([a-zA-Z0-9.\-]*[a-zA-Z0-9])?\z/)
+        end
+      end
+
+      def add_target(target)
+        t = target.to_s.strip
+        return { ok: false, reason: 'empty_target' } if t.empty?
+        return { ok: false, reason: 'invalid_target' } unless valid_target?(t)
+
+        raw = read_scope_raw
+        return { ok: false, reason: 'invalid_scope_file' } unless raw.is_a?(Hash)
+
+        targets = Array(raw['targets']).map { |x| x.to_s.strip }.reject(&:empty?)
+        unless targets.any? { |x| x.casecmp?(t) }
+          targets << t
+          raw['targets'] = targets
+          return { ok: false, reason: 'write_failed' } unless write_scope_raw(raw)
+        end
+        audit_action(action: 'scope_target_added', target: t, result: { targets: targets.length })
+        { ok: true, targets: targets }
+      rescue => e
+        { ok: false, reason: 'error', error: e.message[0, 160] }
+      end
+
+      def remove_target(target)
+        t = target.to_s.strip
+        raw = read_scope_raw
+        targets = Array(raw['targets']).map(&:to_s).reject(&:empty?)
+        before = targets.length
+        targets.reject! { |x| x.casecmp?(t) }
+        return { ok: false, reason: 'target_not_found' } if targets.length == before
+
+        raw['targets'] = targets
+        return { ok: false, reason: 'write_failed' } unless write_scope_raw(raw)
+        audit_action(action: 'scope_target_removed', target: t, result: { targets: targets.length })
+        { ok: true, targets: targets }
+      rescue => e
+        { ok: false, reason: 'error', error: e.message[0, 160] }
+      end
+
+      def set_actions(actions)
+        list = Array(actions).map(&:to_s).reject(&:empty?).uniq
+        invalid = list - VALID_ACTIONS
+        return { ok: false, reason: 'invalid_actions', invalid: invalid } unless invalid.empty?
+
+        raw = read_scope_raw
+        return { ok: false, reason: 'invalid_scope_file' } unless raw.is_a?(Hash)
+        raw['allowed_actions'] = list
+        return { ok: false, reason: 'write_failed' } unless write_scope_raw(raw)
+        audit_action(action: 'scope_actions_updated', target: '*', result: { actions: list })
+        { ok: true, actions: list }
+      rescue => e
+        { ok: false, reason: 'error', error: e.message[0, 160] }
+      end
+
+      def audit_tail(limit = 50)
+        return [] unless File.file?(AUDIT_FILE)
+        n = limit.to_i
+        n = 50 unless n.between?(1, 200)
+        File.readlines(AUDIT_FILE).last(n).filter_map do |line|
+          JSON.parse(line) rescue nil
+        end
+      rescue
+        []
       end
     end
   end

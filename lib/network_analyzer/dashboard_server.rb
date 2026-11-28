@@ -5873,6 +5873,93 @@ module NetworkAnalyzer
       status.to_json
     end
 
+    # ── YETKİLİ HEDEF + KİMLİK YÖNETİMİ (tarayıcı) ──────────────────────────
+    # Kapsam dosyası her istekte yeniden okunur; değişiklikler audit log'a gider.
+    get '/api/authz/scope' do
+      content_type :json
+      NetworkAnalyzer::AuthzScope.status.to_json
+    end
+
+    get '/api/authz/audit' do
+      content_type :json
+      { entries: NetworkAnalyzer::AuthzScope.audit_tail(params[:limit] || 50) }.to_json
+    end
+
+    post '/api/authz/target' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::AuthzScope.add_target(body['target']).to_json
+    end
+
+    delete '/api/authz/target' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::AuthzScope.remove_target(body['target']).to_json
+    end
+
+    post '/api/authz/actions' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::AuthzScope.set_actions(body['actions']).to_json
+    end
+
+    # Profil listesi yalnızca meta veri döner; şifre/anahtar ASLA dönmez.
+    get '/api/credentialed/profiles' do
+      content_type :json
+      { profiles: NetworkAnalyzer::CredentialedAudit.profiles,
+        vault_loaded: NetworkAnalyzer::CredentialedAudit.vault[:loaded] }.to_json
+    end
+
+    post '/api/credentialed/profile' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      result = NetworkAnalyzer::CredentialedAudit.save_profile(body['name'], body)
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'credential_profile_saved',
+        target: body['name'].to_s,
+        result: { ok: result[:ok], reason: result[:reason], secret_returned: false }
+      ) if result[:ok]
+      result.to_json
+    end
+
+    delete '/api/credentialed/profile' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'credential_profile_deleted', target: body['name'].to_s,
+        result: { secret_returned: false }
+      )
+      NetworkAnalyzer::CredentialedAudit.delete_profile(body['name']).to_json
+    end
+
+    # Doğrudan canlı SSH testi — aynı Nessus orkestratörünü kullanır (WS olayları dahil).
+    post '/api/credentialed/run' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      target = body['target'].to_s.strip
+      return { error: 'No target specified' }.to_json if target.empty?
+
+      allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, 'credentialed')
+      unless allowed
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'credentialed_denied', target: target, result: { detail: scope_info }
+        )
+        return { error: 'target_out_of_scope', target: target, detail: scope_info }.to_json
+      end
+
+      profile = body['profile'].to_s
+      profile = 'auto' if profile.empty?
+      task_id = NetworkAnalyzer::DashboardServer.nessus_scan(
+        target, template: 'credentialed_patch', profile: profile,
+        ports: body['ports'], timeout: body['timeout'] || 180
+      )
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'credentialed_run', target: target, task_id: task_id,
+        result: { template: 'credentialed_patch', profile: profile }
+      )
+      { task_id: task_id, status: 'started', target: target, profile: profile }.to_json
+    end
+
     post '/api/compliance/scan' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}

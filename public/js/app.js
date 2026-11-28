@@ -3475,6 +3475,151 @@ function handleNessusError(d) {
 const nessusTab=document.querySelector('[data-tab="nessus"]');
 if(nessusTab) nessusTab.addEventListener('click',()=>window.loadNessusStatus?.());
 
+// ── YETKİLİ HEDEF + KİMLİK YÖNETİMİ ──────────────────────────────────────────
+let currentAuthzTask=null;
+let authzPollTimer=null;
+
+window.loadAuthz = async function() {
+  const [scope, profiles, audit] = await Promise.all([
+    api('/api/authz/scope'), api('/api/credentialed/profiles'), api('/api/authz/audit')
+  ]);
+  if(scope) {
+    renderJson('authz-scope-status',scope);
+    const tb=$('authz-targets-tbody');
+    if(tb) {
+      const rows=(scope.targets||[]).map(t=>
+        `<tr><td>${esc(t)}</td><td><button class="btn br" onclick="window.authzRemoveTarget(decodeURIComponent('${encodeURIComponent(t)}'))">Sil</button></td></tr>`
+      );
+      tb.innerHTML=rows.length?rows.join(''):'<tr><td colspan="2" class="dim" style="text-align:center;padding:16px">Hedef yok — fail-closed</td></tr>';
+    }
+    const box=$('authz-actions');
+    if(box) {
+      const allowed=scope.allowed_actions||[];
+      const valid=scope.valid_actions||['scan','vuln','compliance','credentialed','flood','exploit','pivot','impact'];
+      box.innerHTML=valid.map(a=>
+        `<label style="font-size:11px"><input type="checkbox" class="authz-action" value="${esc(a)}" ${allowed.includes(a)?'checked':''}> ${esc(a)}</label>`
+      ).join('');
+    }
+  }
+  if(profiles) {
+    renderAuthzProfiles(profiles.profiles||[]);
+    const sel=$('authz-run-profile');
+    if(sel) {
+      const prev=sel.value;
+      sel.innerHTML='<option value="auto">auto (ilk profil)</option>'+
+        (profiles.profiles||[]).map(p=>`<option value="${esc(p.name)}">${esc(p.name)} (${esc(p.platform)})</option>`).join('');
+      if([...sel.options].some(o=>o.value===prev)) sel.value=prev;
+    }
+  }
+  if(audit) renderJson('authz-audit',audit.entries||[]);
+};
+
+function renderAuthzProfiles(list) {
+  const tb=$('authz-profiles-tbody'); if(!tb) return;
+  const rows=list.map(p=>{
+    const cred=[p.has_password?'şifre':'',p.has_key?'anahtar':''].filter(Boolean).join('+')||'YOK';
+    return `<tr><td>${esc(p.name)}</td><td>${esc(p.platform)}</td><td>${esc(p.username||'--')}</td><td>${p.port}</td><td>${esc(cred)}</td>`+
+      `<td><button class="btn br" onclick="window.authzDeleteProfile(decodeURIComponent('${encodeURIComponent(p.name)}'))">Sil</button></td></tr>`;
+  });
+  tb.innerHTML=rows.length?rows.join(''):'<tr><td colspan="6" class="dim" style="text-align:center;padding:16px">Profil yok</td></tr>';
+}
+
+window.authzAddTarget = async function() {
+  const el=$('authz-new-target'); const t=(el?.value||'').trim();
+  if(!t){clog('authz','Hedef girin','warn');return;}
+  const r=await api('/api/authz/target',{method:'POST',body:{target:t}});
+  if(r?.ok){ if(el) el.value=''; clog('authz',`Yetkili hedef eklendi: ${t}`,'ok'); }
+  else clog('authz','Hedef eklenemedi: '+(r?.reason||'unknown'),'err');
+  window.loadAuthz?.();
+};
+window.authzRemoveTarget = async function(t) {
+  if(!confirm(`"${t}" yetkili hedeflerden çıkarılsın mı?`)) return;
+  const r=await api('/api/authz/target',{method:'DELETE',body:{target:t}});
+  clog('authz',r?.ok?`Hedef çıkarıldı: ${t}`:'Hedef çıkarılamadı',r?.ok?'ok':'err');
+  window.loadAuthz?.();
+};
+window.authzSaveActions = async function() {
+  const actions=[...document.querySelectorAll('.authz-action:checked')].map(x=>x.value);
+  const r=await api('/api/authz/actions',{method:'POST',body:{actions}});
+  clog('authz',r?.ok?`İzinli eylemler kaydedildi: ${actions.join(', ')}`:'Eylemler kaydedilemedi',r?.ok?'ok':'err');
+  window.loadAuthz?.();
+};
+window.authzSaveProfile = async function() {
+  const body={
+    name:($('authz-profile-name')?.value||'').trim(),
+    platform:$('authz-profile-platform')?.value||'linux',
+    username:($('authz-profile-username')?.value||'').trim(),
+    password:$('authz-profile-password')?.value||'',
+    key_path:($('authz-profile-key')?.value||'').trim(),
+    port:parseInt($('authz-profile-port')?.value||'22',10),
+    timeout:parseInt($('authz-profile-timeout')?.value||'15',10),
+    host_key_verify:$('authz-profile-verify')?.checked!==false
+  };
+  const r=await api('/api/credentialed/profile',{method:'POST',body});
+  if(r?.ok){
+    $('authz-profile-password').value='';
+    clog('authz',`Profil kaydedildi: ${body.name} (şifre/anahtar API'ye dönmedi)`,'ok');
+  } else clog('authz','Profil kaydedilemedi: '+(r?.reason||'unknown'),'err');
+  window.loadAuthz?.();
+};
+window.authzDeleteProfile = async function(n) {
+  if(!confirm(`"${n}" profili silinsin mi?`)) return;
+  const r=await api('/api/credentialed/profile',{method:'DELETE',body:{name:n}});
+  clog('authz',r?.ok?`Profil silindi: ${n}`:'Profil silinemedi',r?.ok?'ok':'err');
+  window.loadAuthz?.();
+};
+
+function authzIdle(){
+  currentAuthzTask=null;
+  if(authzPollTimer){clearInterval(authzPollTimer);authzPollTimer=null;}
+  const b=$('authz-run-btn'); if(b){b.disabled=false;b.textContent='▶ Canlı SSH Envanter Testi';}
+  const s=$('authz-stop-btn'); if(s) s.disabled=true;
+}
+window.authzStopSsh = async function(){
+  if(!currentAuthzTask) return;
+  await api('/api/nessus/cancel/'+encodeURIComponent(currentAuthzTask),{method:'POST',body:{}});
+  clog('authz','SSH testi iptal edildi','warn');
+};
+window.authzRunSsh = async function(){
+  const target=($('authz-run-target')?.value||'').trim();
+  if(!target){clog('authz','Yetkili hedef girin','warn');return;}
+  const profile=$('authz-run-profile')?.value||'auto';
+  const timeout=parseInt($('authz-run-timeout')?.value||'180',10);
+  const r=await api('/api/credentialed/run',{method:'POST',body:{target,profile,timeout}});
+  if(!r?.task_id){
+    renderJson('authz-run-results',r);
+    clog('authz','SSH testi başlatılamadı: '+(r?.error||'unknown'),'err');
+    return;
+  }
+  currentAuthzTask=r.task_id;
+  const b=$('authz-run-btn'); if(b){b.disabled=true;b.textContent='▶ Çalışıyor...';}
+  const s=$('authz-stop-btn'); if(s) s.disabled=false;
+  setText('authz-run-stage','queued');
+  setText('authz-run-results',`Başlatıldı: ${r.task_id}`);
+  if(authzPollTimer) clearInterval(authzPollTimer);
+  authzPollTimer=setInterval(()=>window.authzPollResult(),600);
+};
+window.authzPollResult = async function(){
+  if(!currentAuthzTask) return;
+  const res=await api('/api/nessus/results/'+encodeURIComponent(currentAuthzTask));
+  if(!res) return;
+  const st=res.status||'';
+  const steps=Array.isArray(res.steps)?res.steps:[];
+  const last=steps.length?steps[steps.length-1]:null;
+  setText('authz-run-stage',st+(last?` · ${last.stage}: ${last.status} — ${last.detail||''}`:''));
+  const pct=st==='completed'?100:st==='error'?0:Math.min(95,steps.length*20);
+  const bar=$('authz-run-progress'); if(bar) bar.style.width=pct+'%';
+  renderJson('authz-run-results',res);
+  if(['completed','error','cancelled'].includes(st)){
+    if(authzPollTimer){clearInterval(authzPollTimer);authzPollTimer=null;}
+    authzIdle();
+    clog('authz',`SSH testi ${st}`,st==='error'?'err':st==='cancelled'?'warn':'ok');
+  }
+};
+
+const authzTab=document.querySelector('[data-tab="authz"]');
+if(authzTab) authzTab.addEventListener('click',()=>window.loadAuthz?.());
+
 // ── ASSETS / ASSET INVENTORY (GERÇEK GÖZLEMLER) ──────────────────────────────
 let currentAssetsTask=null;
 
