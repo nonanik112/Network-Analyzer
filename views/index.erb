@@ -2014,6 +2014,7 @@
                       <button class="btn bo" onclick="window.checkThreatIntel()" id="threat-btn">🔍 Threat Intel</button>
                       <button class="btn bo" onclick="window.stopThreatIntel()" id="threat-stop-btn" disabled>■ Stop</button>
                       <button class="btn bo" onclick="(async()=>{const o=document.getElementById('hp-result'),a=document.getElementById('hp-target'),s=document.getElementById('sec-target');const t=(a&&a.value||s&&s.value||'').trim();if(!t){o.textContent='Hedef girin.';return;}o.textContent='Gerçek sondalar çalışıyor...';try{const r=await fetch('/api/honeypot/detect?target='+encodeURIComponent(t)).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" id="hp-btn">🍯 Honeypot</button>
+                      <button class="btn bo" onclick="(async()=>{const o=document.getElementById('cloud-result');o.textContent='Gerçek metadata sondaları çalışıyor...';try{const r=await fetch('/api/cloud/discover').then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" id="cloud-btn">☁️ Cloud</button>
                     </div>
                   </div>
                 </div>
@@ -2033,6 +2034,13 @@
                     <div class="row"><input type="text" id="hp-target" placeholder="IP veya host" style="flex:1"><button class="btn bo" onclick="(async()=>{const o=document.getElementById('hp-result'),a=document.getElementById('hp-target'),s=document.getElementById('sec-target');const t=(a&&a.value||s&&s.value||'').trim();if(!t){o.textContent='Hedef girin.';return;}o.textContent='Gerçek sondalar çalışıyor...';try{const r=await fetch('/api/honeypot/detect?target='+encodeURIComponent(t)).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()">🍯 Tespit Et</button></div>
                   </div>
                   <div class="field"><label>Sonuç / Kanıt</label><pre id="hp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. Hedef girip Tespit Et'e basın.</pre></div>
+                </div>
+              </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">☁️</span> Cloud / Container Tespiti (yerel gerçek sondalar)</div>
+                <div class="pb">
+                  <div class="infobox">AWS IMDSv2/IMDSv1, Azure IMDS, GCP metadata, Docker daemon API ve Kubernetes service account/DNS gerçekten sorgulanır. Hiçbir endpoint yanıt vermezse <b>unknown / unavailable</b> döner; sahte "bare metal" sonucu üretilmez.</div>
+                  <div class="field"><label>Sonuç / Kanıt</label><pre id="cloud-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. ☁️ Cloud butonuna basın.</pre></div>
                 </div>
               </div>
             </div>
