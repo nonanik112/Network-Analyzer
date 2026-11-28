@@ -65,6 +65,8 @@ begin; require_relative 'asset_inventory';       rescue LoadError; end
 begin; require_relative 'finding_aggregator';    rescue LoadError; end
 # Compliance / Patch Audit — salt-okunur yerel OS kontrolleri
 begin; require_relative 'compliance_audit';      rescue LoadError; end
+# Credentialed Patch Audit — gerçek SSH ile uzak envanter (kasa + feed)
+begin; require_relative 'credentialed_audit';    rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -5188,6 +5190,42 @@ module NetworkAnalyzer
       }
     end
 
+    def self.nessus_credentialed_step(task_id, results, target, options = {})
+      unless defined?(NetworkAnalyzer::CredentialedAudit)
+        return {
+          source: 'credentialed_patch_audit', status: 'error',
+          reason: 'credentialed_engine_unavailable', findings: [], simulated: false
+        }
+      end
+
+      profile = options[:profile].to_s
+      profile = 'auto' if profile.empty?
+      nessus_step(task_id, results, 'credentialed', 'running',
+                  "#{profile} profiliyle gerçek SSH envanteri")
+
+      result = NetworkAnalyzer::CredentialedAudit.run(
+        target,
+        profile: profile,
+        task_id: task_id,
+        progress: lambda do |pct, detail|
+          nessus_emit(task_id, 'nessus_progress', {
+            progress: pct, stage: 'credentialed', detail: detail
+          })
+          nessus_step(task_id, results, 'credentialed', 'progress',
+                      "#{detail} (#{pct}%)")
+        end
+      )
+
+      nessus_step(task_id, results, 'credentialed', result[:status].to_s,
+                  "#{Array(result[:checks]).length} kontrol / #{Array(result[:findings]).length} gerçek bulgu")
+      result.merge(source: 'credentialed_patch_audit', simulated: false)
+    rescue => e
+      {
+        source: 'credentialed_patch_audit', status: 'error', reason: e.class.to_s,
+        error: e.message.to_s[0, 200], findings: [], simulated: false
+      }
+    end
+
     # Yerel ağa bağlı cihazları gerçekten keşfeder ve her birini ayrı ayrı tarar.
     # Modem değil, modeme bağlı cihazlar odaktır. 192/172/10/169.254 fark etmez.
     def self.nessus_sweep_step(task_id, results, target, options = {})
@@ -5525,6 +5563,16 @@ module NetworkAnalyzer
 
           if scan_cancelled?(task_id)
             results[:status] = 'cancelled'
+          elsif Array(template[:engines]).include?('credentialed')
+            results[:credentialed] = nessus_credentialed_step(
+              task_id, results, target, profile: options[:profile], timeout: timeout
+            )
+            results[:findings] = Array(results[:credentialed][:findings])
+            results[:status] = if results[:credentialed][:status] == 'error'
+                                 'error'
+                               else
+                                 scan_cancelled?(task_id) ? 'cancelled' : 'completed'
+                               end
           elsif Array(template[:engines]).include?('sweep')
             results[:sweep] = nessus_sweep_step(
               task_id, results, target, ports: ports, timeout: timeout
@@ -5626,7 +5674,14 @@ module NetworkAnalyzer
       return { error: 'template_not_implemented', reason: template[:reason] || 'not_ready' }.to_json unless template[:runnable] == true
 
       compliance_template = Array(template[:engines]).include?('compliance')
-      action = compliance_template ? 'compliance' : 'vuln'
+      credentialed_template = Array(template[:engines]).include?('credentialed')
+      action = if compliance_template
+                 'compliance'
+               elsif credentialed_template
+                 'credentialed'
+               else
+                 'vuln'
+               end
       allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, action)
       unless allowed
         return { error: 'target_out_of_scope', target: target, detail: scope_info }.to_json
@@ -5805,6 +5860,17 @@ module NetworkAnalyzer
     get '/api/compliance/status' do
       content_type :json
       NetworkAnalyzer::ComplianceAudit.status.to_json
+    end
+
+    # CREDENTIALED PATCH AUDIT — GERÇEK SSH, KASA + FEED FAIL-CLOSED
+    get '/api/credentialed/status' do
+      content_type :json
+      status = if defined?(NetworkAnalyzer::CredentialedAudit)
+                 NetworkAnalyzer::CredentialedAudit.status
+               else
+                 { credentialed: false, ssh_available: false, reason: 'credentialed_engine_unavailable', simulated: false }
+               end
+      status.to_json
     end
 
     post '/api/compliance/scan' do

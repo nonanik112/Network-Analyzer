@@ -2,6 +2,10 @@
 log/
 *.log
 
+# Yerel kimlik bilgisi kasası ve gerçek patch beslemesi (asla depoya girmez)
+config/credential_vault.json
+config/patch_feed.json
+
 # Editör / işletim sistemi
 .DS_Store
 Thumbs.db

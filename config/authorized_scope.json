@@ -15,7 +15,8 @@
     "exploit",
     "pivot",
     "impact",
-    "compliance"
+    "compliance",
+    "credentialed"
   ],
   "note": "127.0.0.1/::1 yerel doğrulama; 92.45.62.51 operatör tarafından 2026-11-27'de yetkili hedef olarak doğrulandı. Diğer dış hedefler fail-closed reddedilir."
 }

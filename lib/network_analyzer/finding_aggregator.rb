@@ -20,7 +20,8 @@ module NetworkAnalyzer
       'nuclei' => 'Gerçek nuclei binary çıktısı',
       'testssl.sh' => 'Gerçek testssl.sh binary çıktısı',
       'impact_verification' => 'Yetkili gerçek PoC kanıtı',
-      'local_compliance_audit' => 'Yerel salt-okunur OS politika denetimi'
+      'local_compliance_audit' => 'Yerel salt-okunur OS politika denetimi',
+      'credentialed_patch_audit' => 'Gerçek credentialed paket/KB denetimi (SSH)'
     }.freeze
 
     def self.sources

@@ -25,10 +25,9 @@ module NetworkAnalyzer
         description: 'Yerel ağa bağlı cihazları ARP + ICMP ile gerçekten keşfeder, her cihazda gerçek TCP port taraması yapar, açık port varsa VulnScanner çalıştırır. Modeme değil bağlı cihazlara odaklanır; 192/172/10/169.254 fark etmez. Yıkıcı test yapmaz.'
       },
       {
-        id: 'credentialed_patch', name: 'Credentialed Patch Audit', runnable: false,
+        id: 'credentialed_patch', name: 'Credentialed Patch Audit', runnable: true,
         engines: %w[credentialed patch_feed], default_ports: '',
-        description: 'Yetkili SSH/WinRM/SMB ile gerçek paket/KB sürümü okuma. Kimlik bilgisi kasası ve patch feed henüz yok; yerel hotfix envanteri Compliance sekmesinde mevcut.',
-        reason: 'remote_credentialed_not_implemented'
+        description: 'Gerçek SSH bağlantısıyla uzak paket/KB envanteri okunur. Kimlik bilgileri yalnızca yerel kasadan alınır; çevrimdışı patch feed varsa gerçek eksik yama bulgusu üretilir, yoksa yalnızca envanter raporlanır.'
       },
       {
         id: 'policy_compliance', name: 'Policy Compliance', runnable: true,
@@ -83,7 +82,15 @@ module NetworkAnalyzer
             available: true, source: 'deep_probes', scope: 'authorized_target',
             note: 'Gerçek HTTP/TLS/SMB/FTP sondaları; verified:true yalnızca gerçek yanıt kanıtı varsa.'
           },
-          credentialed: { available: false, reason: 'remote_credentialed_not_implemented' },
+          credentialed: {
+            available: begin
+              defined?(NetworkAnalyzer::CredentialedAudit) && NetworkAnalyzer::CredentialedAudit.ssh_available?
+            rescue
+              false
+            end,
+            source: 'net_ssh',
+            note: 'Kimlik bilgisi kasası ve çevrimdışı patch feed yoksa fail-closed; sahte KB/CVE üretilmez.'
+          },
           compliance: {
             available: true, source: 'local_compliance_audit', scope: 'local_only',
             remote_credentialed: false, patch_feed: false,

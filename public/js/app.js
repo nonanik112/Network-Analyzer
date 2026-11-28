@@ -3281,15 +3281,24 @@ let localComplianceTargets=['127.0.0.1','::1','localhost'];
 let lastNessusTemplateId=null;
 
 window.loadNessusStatus = async function() {
-  const [d,c] = await Promise.all([
+  const [d,c,cred] = await Promise.all([
     api('/api/nessus/status'),
-    api('/api/compliance/status')
+    api('/api/compliance/status'),
+    api('/api/credentialed/status')
   ]);
   if(!d) { setText('nessus-engine-status','API unavailable'); return; }
   if(c && Array.isArray(c.local_targets) && c.local_targets.length) {
     localComplianceTargets = c.local_targets.map(x=>String(x).toLowerCase());
   }
-  renderJson('nessus-engine-status', d.engines || d);
+  const engineStatus = Object.assign({}, d.engines || d);
+  if(cred && cred.credentialed) {
+    engineStatus.credentialed = Object.assign({}, engineStatus.credentialed || {}, {
+      ssh_available: cred.ssh_available,
+      vault: cred.vault,
+      patch_feed: cred.patch_feed
+    });
+  }
+  renderJson('nessus-engine-status', engineStatus);
   nessusTemplates = Array.isArray(d.templates) ? d.templates : [];
   const sel = $('nessus-template');
   if(sel) {

@@ -19,7 +19,7 @@ module NetworkAnalyzer
 
     # Yerel ağ üzerindeki cihazlara yalnızca okunur/ağ tabanlı kontrollerde
     # otomatik izin verilir. Yıkıcı/saldırı eylemleri kapsam dosyasına özel giriş ister.
-    LOCAL_NETWORK_ACTIONS = %w[scan vuln compliance].freeze
+    LOCAL_NETWORK_ACTIONS = %w[scan vuln compliance credentialed].freeze
 
     class << self
       # Kapsam: { "engagement": "...", "authorized_at": "...", "expires_at": "...",

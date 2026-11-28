@@ -1,0 +1,6 @@
+{
+  "_note": "Örnek şablon. config/patch_feed.json olarak kopyalayıp gerçek çevrimdışı yama beslemesini girin. Boş besleme eksik yama iddiası üretmez.",
+  "updated_at": "",
+  "packages": {},
+  "hotfixes": {}
+}

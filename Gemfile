@@ -17,6 +17,10 @@ gem 'thin'
 # Async
 gem 'async', '~> 2.6'
 
+# Credentialed Patch Audit — gerçek SSH envanteri (dashboard tarafından kullanılır)
+gem 'net-ssh', '~> 7.3'
+gem 'fiddle' # net-ssh / pageant kimlik doğrulaması için gerekli (Ruby 4+)
+
 group :development do
   gem 'rake',  '~> 13.0'
   gem 'rspec', '~> 3.12'
@@ -26,7 +30,6 @@ group :optional do
   gem 'packetfu', '~> 1.1'
   gem 'pcaprub',  '~> 0.13'
   gem 'rumale',   '~> 0.26'
-  gem 'net-ssh',  '~> 7.3'
 end
 gem "rackup", "~> 2.3"
 gem "puma", "~> 7.2"
