@@ -3502,6 +3502,7 @@ window.loadAuthz = async function() {
     }
   }
   if(profiles) {
+    window.__authzProfiles = profiles.profiles||[];
     renderAuthzProfiles(profiles.profiles||[]);
     const sel=$('authz-run-profile');
     if(sel) {
@@ -3583,6 +3584,16 @@ window.authzStopSsh = async function(){
 window.authzRunSsh = async function(){
   const target=($('authz-run-target')?.value||'').trim();
   if(!target){clog('authz','Yetkili hedef girin','warn');return;}
+  if(!(window.__authzProfiles||[]).length){
+    setText('authz-run-stage','error · kimlik bilgisi profili yok');
+    renderJson('authz-run-results',{
+      error:'credential_vault_empty',
+      note:'Önce Kimlik Bilgisi Profilleri panelinden bir profil oluşturun; şifre/anahtar yalnızca yerel kasaya yazılır.',
+      simulated:false
+    });
+    clog('authz','Kasada profil yok; önce profil oluşturun','err');
+    return;
+  }
   const profile=$('authz-run-profile')?.value||'auto';
   const timeout=parseInt($('authz-run-timeout')?.value||'180',10);
   const r=await api('/api/credentialed/run',{method:'POST',body:{target,profile,timeout}});

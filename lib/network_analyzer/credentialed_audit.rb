@@ -206,6 +206,13 @@ module NetworkAnalyzer
         end
 
         profiles = vault_state[:profiles]
+        if profiles.empty?
+          return base.merge(
+            status: 'error', reason: 'credential_vault_empty',
+            note: 'Kimlik bilgisi kasasında profil yok; önce Yetki/Kimlik sekmesinden bir profil oluşturun.'
+          )
+        end
+
         chosen = profile.to_s
         chosen = profiles.keys.first if chosen.empty? || chosen == 'auto'
         cred = profiles[chosen]

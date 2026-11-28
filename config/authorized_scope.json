@@ -4,8 +4,6 @@
   "authorized_at": "2026-11-26T00:00:00+03:00",
   "expires_at": "",
   "targets": [
-    "127.0.0.1",
-    "::1",
     "92.45.62.51"
   ],
   "allowed_actions": [
