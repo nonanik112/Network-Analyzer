@@ -2013,6 +2013,7 @@
                       <button class="btn bo" onclick="window.stopSecurityCheck()" id="sec-stop-btn" disabled>■ Stop</button>
                       <button class="btn bo" onclick="window.checkThreatIntel()" id="threat-btn">🔍 Threat Intel</button>
                       <button class="btn bo" onclick="window.stopThreatIntel()" id="threat-stop-btn" disabled>■ Stop</button>
+                      <button class="btn bo" onclick="window.runHoneypot()" id="hp-btn">🍯 Honeypot</button>
                     </div>
                   </div>
                 </div>
@@ -2022,6 +2023,16 @@
                     <div style="font-size:56px;font-weight:700;color:var(--g)" id="sec-threat-score">0</div>
                     <div style="font-size:14px;color:var(--td);margin-top:10px">Security yüksek = iyi · Threat yüksek = kötü</div>
                   </div>
+                </div>
+              </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🍯</span> Honeypot Tespiti (gerçek sondalar)</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek TCP banner'ları, gerçek connect RTT örnekleri ve gerçek ICMP TTL kullanılır. Bilinen imzalar (Cowrie / Kippo / Dionaea / ConPot) yalnızca gerçek banner üzerinde aranır. Gözlem yoksa <b>unavailable</b> döner; sahte "normal" sonucu üretilmez.</div>
+                  <div class="field"><label>Hedef</label>
+                    <div class="row"><input type="text" id="hp-target" placeholder="IP veya host" style="flex:1"><button class="btn bo" onclick="window.runHoneypot()">🍯 Tespit Et</button></div>
+                  </div>
+                  <div class="field"><label>Sonuç / Kanıt</label><pre id="hp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">--</pre></div>
                 </div>
               </div>
             </div>

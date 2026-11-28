@@ -2346,6 +2346,19 @@ function handleSecurityCancelled(data) {
   }
 }
 
+window.runHoneypot = async function() {
+  const field=$('hp-target');
+  const target=(field?.value||'').trim()||($('sec-target')?.value||'').trim();
+  if(!target){clog('sec','Honeypot için hedef girin','warn');return;}
+  if(field && !field.value) field.value=target;
+  setText('hp-result','Gerçek sondalar çalışıyor...');
+  const r=await api('/api/honeypot/detect?target='+encodeURIComponent(target));
+  if(!r){setText('hp-result','API erişilemedi');return;}
+  renderJson('hp-result',r);
+  if(r.status==='error') clog('sec','Honeypot hatası: '+(r.reason||r.message||'unknown'),'err');
+  else clog('sec',`Honeypot ${r.status}: is_honeypot=${r.is_honeypot} evidence=${r.evidence_count||0}`,'ok');
+};
+
 window.checkThreatIntel = async function() {
   const sel    = $('sec-sel')?.value;
   const input  = $('sec-target')?.value?.trim();
