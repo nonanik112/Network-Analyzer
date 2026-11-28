@@ -4008,3 +4008,31 @@ const complianceTab=document.querySelector('[data-tab="compliance"]');
 if(complianceTab) complianceTab.addEventListener('click',()=>window.loadComplianceStatus?.());
 window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
 
+
+// Cloud panelinde run butonu yoksa (eski cache'li ERB) çalýþma zamanýnda enjekte et.
+(function(){
+  function ensureCloudRunButton(){
+    const out=document.getElementById('cloud-result');
+    if(!out) return;
+    const field=out.parentElement;
+    if(!field || field.querySelector('[data-cloud-run]')) return;
+    const b=document.createElement('button');
+    b.className='btn bo';
+    b.setAttribute('data-cloud-run','1');
+    b.style.marginBottom='8px';
+    b.textContent='?? Tespit Et';
+    b.onclick=async()=>{
+      const o=document.getElementById('cloud-result');
+      o.textContent='Gerçek metadata sondalarý çalýþýyor...';
+      try{
+        const r=await fetch('/api/cloud/discover').then(x=>x.json());
+        o.textContent=JSON.stringify(r,null,2);
+      }catch(e){
+        o.textContent='API eriþilemedi: '+e.message;
+      }
+    };
+    field.insertBefore(b,out);
+  }
+  ensureCloudRunButton();
+  window.addEventListener('pageshow',ensureCloudRunButton);
+})();

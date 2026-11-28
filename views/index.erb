@@ -2040,7 +2040,10 @@
                 <div class="pt"><span class="ico">☁️</span> Cloud / Container Tespiti (yerel gerçek sondalar)</div>
                 <div class="pb">
                   <div class="infobox">AWS IMDSv2/IMDSv1, Azure IMDS, GCP metadata, Docker daemon API ve Kubernetes service account/DNS gerçekten sorgulanır. Hiçbir endpoint yanıt vermezse <b>unknown / unavailable</b> döner; sahte "bare metal" sonucu üretilmez.</div>
-                  <div class="field"><label>Sonuç / Kanıt</label><pre id="cloud-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. ☁️ Cloud butonuna basın.</pre></div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <button class="btn bo" data-cloud-run="1" onclick="(async()=>{const o=document.getElementById('cloud-result');o.textContent='Gerçek metadata sondaları çalışıyor...';try{const r=await fetch('/api/cloud/discover').then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">☁️ Tespit Et</button>
+                    <pre id="cloud-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. ☁️ Tespit Et butonuna basın.</pre>
+                  </div>
                 </div>
               </div>
             </div>
