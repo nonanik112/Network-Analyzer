@@ -75,13 +75,13 @@ module NetworkAnalyzer
       result[:simulated] = false
       result[:duration] = (Time.now - started).round(2)
       result[:checked_at] = Time.now.iso8601
-      result
+      sanitize(result)
     rescue => e
-      {
+      sanitize({
         status: 'error', type: 'unknown', observed: false,
         reason: e.class.to_s, error: e.message.to_s[0, 200],
         probes: [], simulated: false
-      }
+      })
     end
 
     # Eski metot: sabit [] döndürüyordu. Artık gerçek yerel soket/dosya
@@ -93,15 +93,40 @@ module NetworkAnalyzer
       end
       evidence << { type: 'kubernetes_service_account', path: K8S_TOKEN_PATH, present: File.exist?(K8S_TOKEN_PATH) }
       observed = evidence.any? { |e| e[:present] }
-      {
+      sanitize({
         status: observed ? 'observed' : 'unavailable',
         observed: observed,
         evidence: evidence,
         note: observed ? 'Yerel soket/dosya varlığı gerçekten kontrol edildi.' : 'Yerel container kanıtı bulunamadı; overlay/service mesh iddia edilmiyor.'
-      }
+      })
     end
 
     private
+
+    # Windows'ta SocketError/Net::OpenTimeout mesajları IBM857 (sistem
+    # yerel kodu) ile gelebilir. doğrudan JSON.generate patlardı.
+    def safe_text(value, max = 4096)
+      s = value.to_s.dup
+      begin
+        s = s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+      rescue
+        s = s.force_encoding(Encoding::UTF_8).scrub('?')
+      end
+      s[0, max]
+    end
+
+    def sanitize(obj)
+      case obj
+      when Hash
+        obj.each_with_object({}) { |(k, v), h| h[sanitize(k)] = sanitize(v) }
+      when Array
+        obj.map { |v| sanitize(v) }
+      when String
+        safe_text(obj)
+      else
+        obj
+      end
+    end
 
     def probe_endpoint(ep)
       case ep[:provider]

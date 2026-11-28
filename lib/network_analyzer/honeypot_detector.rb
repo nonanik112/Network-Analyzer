@@ -62,8 +62,21 @@ module NetworkAnalyzer
     rescue => e
       {
         status: 'error', reason: e.class.to_s,
-        error: e.message.to_s[0, 200], simulated: false
+        error: safe_text(e.message, 200), simulated: false
       }
+    end
+
+    private
+
+    # Windows'ta socket hata mesajları IBM857 gelebilir; JSON üretimi patlamasın.
+    def safe_text(value, max = 200)
+      s = value.to_s.dup
+      begin
+        s = s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+      rescue
+        s = s.force_encoding(Encoding::UTF_8).scrub('?')
+      end
+      s[0, max]
     end
 
     private
