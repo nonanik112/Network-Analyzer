@@ -2349,7 +2349,11 @@ function handleSecurityCancelled(data) {
 window.runHoneypot = async function() {
   const field=$('hp-target');
   const target=(field?.value||'').trim()||($('sec-target')?.value||'').trim();
-  if(!target){clog('sec','Honeypot için hedef girin','warn');return;}
+  if(!target){
+    setText('hp-result','Hedef girin (veya Security hedef alanını doldurun).');
+    clog('sec','Honeypot için hedef girin','warn');
+    return;
+  }
   if(field && !field.value) field.value=target;
   setText('hp-result','Gerçek sondalar çalışıyor...');
   const r=await api('/api/honeypot/detect?target='+encodeURIComponent(target));

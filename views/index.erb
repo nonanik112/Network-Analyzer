@@ -2013,7 +2013,7 @@
                       <button class="btn bo" onclick="window.stopSecurityCheck()" id="sec-stop-btn" disabled>■ Stop</button>
                       <button class="btn bo" onclick="window.checkThreatIntel()" id="threat-btn">🔍 Threat Intel</button>
                       <button class="btn bo" onclick="window.stopThreatIntel()" id="threat-stop-btn" disabled>■ Stop</button>
-                      <button class="btn bo" onclick="window.runHoneypot()" id="hp-btn">🍯 Honeypot</button>
+                      <button class="btn bo" onclick="if(window.runHoneypot){window.runHoneypot()}else{document.getElementById('hp-result').textContent='JS güncel değil: Ctrl+F5 yapın'}" id="hp-btn">🍯 Honeypot</button>
                     </div>
                   </div>
                 </div>
@@ -2030,9 +2030,9 @@
                 <div class="pb">
                   <div class="infobox">Gerçek TCP banner'ları, gerçek connect RTT örnekleri ve gerçek ICMP TTL kullanılır. Bilinen imzalar (Cowrie / Kippo / Dionaea / ConPot) yalnızca gerçek banner üzerinde aranır. Gözlem yoksa <b>unavailable</b> döner; sahte "normal" sonucu üretilmez.</div>
                   <div class="field"><label>Hedef</label>
-                    <div class="row"><input type="text" id="hp-target" placeholder="IP veya host" style="flex:1"><button class="btn bo" onclick="window.runHoneypot()">🍯 Tespit Et</button></div>
+                    <div class="row"><input type="text" id="hp-target" placeholder="IP veya host" style="flex:1"><button class="btn bo" onclick="if(window.runHoneypot){window.runHoneypot()}else{document.getElementById('hp-result').textContent='JS güncel değil: Ctrl+F5 yapın'}">🍯 Tespit Et</button></div>
                   </div>
-                  <div class="field"><label>Sonuç / Kanıt</label><pre id="hp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">--</pre></div>
+                  <div class="field"><label>Sonuç / Kanıt</label><pre id="hp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. Hedef girip Tespit Et'e basın.</pre></div>
                 </div>
               </div>
             </div>
