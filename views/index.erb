@@ -2039,7 +2039,7 @@
               <div class="p" style="margin-top:14px">
                 <div class="pt"><span class="ico">☁️</span> Cloud / Container Tespiti (yerel gerçek sondalar)</div>
                 <div class="pb">
-                  <div class="infobox">AWS IMDSv2/IMDSv1, Azure IMDS, GCP metadata, Docker daemon API ve Kubernetes service account/DNS gerçekten sorgulanır. Hiçbir endpoint yanıt vermezse <b>unknown / unavailable</b> döner; sahte "bare metal" sonucu üretilmez.</div>
+                  <div class="infobox">AWS IMDSv2/IMDSv1, Azure IMDS, GCP metadata, Docker daemon API ve Kubernetes service account/DNS gerçekten sorgulanır. <b>Bu modül yalnızca dashboard'un çalıştığı yerel makineyi inceler; uzak IP kabul etmez</b> (metadata endpoint'leri link-local'dır). Hiçbir endpoint yanıt vermezse <b>unknown / unavailable</b> döner; sahte "bare metal" sonucu üretilmez.</div>
                   <div class="field"><label>Sonuç / Kanıt</label>
                     <button class="btn bo" data-cloud-run="1" onclick="(async()=>{const o=document.getElementById('cloud-result');o.textContent='Gerçek metadata sondaları çalışıyor...';try{const r=await fetch('/api/cloud/discover').then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">☁️ Tespit Et</button>
                     <pre id="cloud-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz tespit yapılmadı. ☁️ Tespit Et butonuna basın.</pre>
@@ -2049,9 +2049,12 @@
               <div class="p" style="margin-top:14px">
                 <div class="pt"><span class="ico">📈</span> Anomali Tespiti (gerçek paket istatistiği)</div>
                 <div class="pb">
-                  <div class="infobox">Eğitilmiş ML modeli yoktur; <b>ml_available:false</b> açıkça bildirilir. Gerçek yakalanmış paketlerde akış bazlı median/MAD modified z-score, port fan-out ve SYN/ACK oranı hesaplanır. Paket yoksa <b>unavailable</b>, asla sabit 0 skoru döndürülmez.</div>
+                  <div class="infobox">Eğitilmiş ML modeli yoktur; <b>ml_available:false</b> açıkça bildirilir. Gerçek yakalanmış paketlerde akış bazlı median/MAD modified z-score, port fan-out ve SYN/ACK oranı hesaplanır. Hedef IP verilirse <b>yalnızca o IP'yi içeren gerçek paketler</b> filtrelenir; paket yoksa <b>unavailable</b>, asla sabit 0 skoru döndürülmez.</div>
+                  <div class="field"><label>Hedef IP (opsiyonel — yakalanan paketlerde filtre)</label>
+                    <div class="row"><input type="text" id="ml-target" placeholder="Ör. 192.168.1.50" style="flex:1"></div>
+                  </div>
                   <div class="field"><label>Sonuç / Kanıt</label>
-                    <button class="btn bo" data-ml-run="1" onclick="(async()=>{const o=document.getElementById('ml-result');o.textContent='Gerçek paketler analiz ediliyor...';try{const r=await fetch('/api/ml/detect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">📈 Analiz Et</button>
+                    <button class="btn bo" data-ml-run="1" onclick="(async()=>{const o=document.getElementById('ml-result');o.textContent='Gerçek paketler analiz ediliyor...';try{const t=(document.getElementById('ml-target').value||'').trim();const r=await fetch('/api/ml/detect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:t})}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">📈 Analiz Et</button>
                     <pre id="ml-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz analiz yapılmadı. 📈 Analiz Et butonuna basın.</pre>
                   </div>
                 </div>
@@ -2059,9 +2062,12 @@
               <div class="p" style="margin-top:14px">
                 <div class="pt"><span class="ico">🔌</span> DHCP Analizi (gerçek kaynaklar)</div>
                 <div class="pb">
-                  <div class="infobox">Aktif arayüz Windows <code>Get-NetIPInterface</code>, Linux <code>nmcli</code>, macOS <code>ipconfig getpacket</code> ve gerçek lease dosyasından okunur. DHCP sunucusu yalnızca gerçek lease kaydı veya broadcast Discover ile gelen gerçek Offer ile doğrulanır; gateway varsayımı ve sabit subnet listesi yoktur.</div>
+                  <div class="infobox">Arayüz adı verilmezse aktif arayüz otomatik kullanılır. Windows <code>Get-NetIPInterface</code>, Linux <code>nmcli</code>, macOS <code>ipconfig getpacket</code> ve gerçek lease dosyası okunur. DHCP sunucusu yalnızca gerçek lease kaydı veya broadcast Discover ile gelen gerçek Offer ile doğrulanır; gateway varsayımı ve sabit subnet listesi yoktur. DHCP sunucu IP'si <b>verilmez</b>; Discover broadcast (255.255.255.255) gönderilir, yanıtlayan IP Offer'dan öğrenilir.</div>
+                  <div class="field"><label>Arayüz (opsiyonel — boşsa aktif arayüz)</label>
+                    <div class="row"><input type="text" id="dhcp-iface" placeholder="Ör. Ethernet / eth0" style="flex:1"></div>
+                  </div>
                   <div class="field"><label>Sonuç / Kanıt</label>
-                    <button class="btn bo" data-dhcp-run="1" onclick="(async()=>{const o=document.getElementById('dhcp-result');o.textContent='Gerçek DHCP kaynakları okunuyor...';try{const r=await fetch('/api/dhcp/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">🔌 Analiz Et</button>
+                    <button class="btn bo" data-dhcp-run="1" onclick="(async()=>{const o=document.getElementById('dhcp-result');o.textContent='Gerçek DHCP kaynakları okunuyor...';try{const i=(document.getElementById('dhcp-iface').value||'').trim();const r=await fetch('/api/dhcp/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interface:i})}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">🔌 Analiz Et</button>
                     <pre id="dhcp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz analiz yapılmadı. 🔌 Analiz Et butonuna basın.</pre>
                   </div>
                 </div>

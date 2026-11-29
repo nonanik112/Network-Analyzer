@@ -4209,14 +4209,20 @@ module NetworkAnalyzer
       { history: history, count: history.length }.to_json
     end
 
-    # DHCP — gerçek modül, aktif arayüz ile çağrılır.
+    # DHCP — gerçek modül. Arayüz verilmezse aktif arayüz otomatik kullanılır.
     post '/api/dhcp/analyze' do
       content_type :json
-      interface = STATE_MUTEX.synchronize { STATE[:interface] } ||
-                  NetworkAnalyzer::DashboardServer.discover_current_network&.dig(:interface)
+      body = JSON.parse(request.body.read) rescue {}
+      interface = NetworkAnalyzer::DashboardServer.safe_text(body['interface'].to_s.strip, 64)
+      if interface.empty?
+        interface = STATE_MUTEX.synchronize { STATE[:interface] } ||
+                    NetworkAnalyzer::DashboardServer.discover_current_network&.dig(:interface)
+      end
       return { status: 'error', message: 'Aktif arayüz belirlenemedi' }.to_json if interface.to_s.empty?
       begin
-        NetworkAnalyzer::DHCP.analyze(interface).to_json
+        result = NetworkAnalyzer::DHCP.analyze(interface)
+        result[:interface] = NetworkAnalyzer::DashboardServer.safe_text(interface, 64)
+        result.to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
       end
@@ -4248,16 +4254,47 @@ module NetworkAnalyzer
     end
 
     # ML — eğitilmiş model yok; gerçek paketler üzerinde robust istatistik.
+    # İsteğe bağlı target: yalnızca gerçek yakalanmış paketler içinde filtre yapar.
     post '/api/ml/detect' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
+      target = NetworkAnalyzer::DashboardServer.safe_text(body['target'].to_s.strip, 64)
+
+      unless target.empty?
+        allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, 'scan')
+        unless allowed
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'ml_filter_denied', target: target, result: { detail: scope_info }
+          )
+          return { status: 'error', reason: 'target_out_of_scope', target: target, simulated: false }.to_json
+        end
+      end
+
       packets = if body['packets'].is_a?(Array)
                   body['packets']
                 else
                   STATE_MUTEX.synchronize { (STATE[:captured_packets] || []).last(200) }
                 end
+      unless target.empty?
+        packets = packets.select do |p|
+          p[:src_ip].to_s == target || p[:dst_ip].to_s == target
+        end
+      end
+
       begin
-        NetworkAnalyzer::AnomalyDetector.new.analyze_packets(packets).to_json
+        result = NetworkAnalyzer::AnomalyDetector.new.analyze_packets(packets)
+        unless target.empty?
+          result[:target_filter] = target
+          if result[:status] == 'unavailable' && result[:reason] == 'no_packets_captured'
+            result[:reason] = 'no_packets_for_target'
+            result[:note] = 'Bu hedef için gerçek yakalanmış paket yok; sabit skor üretilmez.'
+          end
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'ml_detect', target: target,
+            result: { status: result[:status], packets: result[:packets_analyzed] }
+          )
+        end
+        result.to_json
       rescue => e
         {
           status: 'error', reason: e.class.to_s, simulated: false,
