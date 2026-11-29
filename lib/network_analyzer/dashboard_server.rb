@@ -31,6 +31,7 @@ begin; require_relative 'traffic_analyzer';     rescue LoadError; end
 begin; require_relative 'ml_detector';          rescue LoadError; end
 begin; require_relative 'mitre_engine';        rescue LoadError; end
 begin; require_relative 'risk_engine';         rescue LoadError; end
+begin; require_relative 'exercise_engine';    rescue LoadError; end
 begin; require_relative 'honeypot_detector';    rescue LoadError; end
 begin; require_relative 'security_scorer';      rescue LoadError; end
 begin; require_relative 'vulnerability_scanner'; rescue LoadError; end
@@ -4405,6 +4406,106 @@ module NetworkAnalyzer
         ok: false, status: 'error', reason: e.class.to_s, simulated: false,
         error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
       }.to_json
+    end
+
+    # ==========================================
+    # EXERCISE CONTROL / TIMELINE / SCORING / REFEREE
+    # ==========================================
+
+    get '/api/exercise/status' do
+      content_type :json
+      NetworkAnalyzer::ExerciseEngine.status.to_json
+    end
+
+    get '/api/exercise/scenarios' do
+      content_type :json
+      NetworkAnalyzer::ExerciseEngine.list_scenarios.to_json
+    end
+
+    get '/api/exercise/exercises' do
+      content_type :json
+      NetworkAnalyzer::ExerciseEngine.list_exercises.to_json
+    end
+
+    post '/api/exercise/scenario' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.create_scenario(
+        name: body['name'], description: body['description'],
+        steps: body['steps'], operator: body['operator']
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/start' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.start_exercise(
+        scenario_id: body['scenario_id'] || body['id'], operator: body['operator']
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/timeline' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      snapshot = STATE_MUTEX.synchronize { STATE.dup }
+      NetworkAnalyzer::ExerciseEngine.collect_timeline(
+        exercise_id: body['exercise_id'] || body['id'], state: snapshot
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/score' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.score_exercise(
+        exercise_id: body['exercise_id'] || body['id']
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/referee' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.referee_decision(
+        exercise_id: body['exercise_id'] || body['id'], step_id: body['step_id'],
+        observed: body['observed'], detection: body['detection'],
+        note: body['note'], operator: body['operator']
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/stop' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.stop_exercise(
+        exercise_id: body['exercise_id'] || body['id'], operator: body['operator'], aborted: false
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/exercise/kill' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::ExerciseEngine.stop_exercise(
+        exercise_id: body['exercise_id'] || body['id'], operator: body['operator'], aborted: true
+      ).to_json
+    rescue => e
+      { status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.

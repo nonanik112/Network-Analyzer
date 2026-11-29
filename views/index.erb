@@ -2108,6 +2108,54 @@
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🎬</span> Exercise Control &amp; Timeline / Scoring / Referee</div>
+                <div class="pb">
+                  <div class="infobox">Senaryo adımları gerçek modüllere bağlanır ve <b>kapsam kapısından</b> geçer. Bu motor yeni saldırı çalıştırmaz; zaman çizelgesi yalnızca gerçek ağ olayları, audit kaydı ve doğrulanmış bulgulardan derlenir. Skor <b>yürütme kanıtı oranıdır</b>; tespit başarısı hakem onayı olmadan iddia edilmez. Acil durdurma tatbikat kaydını <code>aborted</code> yapar; ağ taramalarını durdurmak için ilgili cancel uçları kullanılır.</div>
+                  <script>
+                    async function exCall(url, body){
+                      const o=document.getElementById('exercise-result');
+                      o.textContent='İşleniyor...';
+                      try{
+                        const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(x=>x.json());
+                        o.textContent=JSON.stringify(r,null,2);
+                      }catch(e){
+                        o.textContent='API erişilemedi: '+e.message;
+                      }
+                    }
+                    function exSteps(){
+                      const o=document.getElementById('exercise-result');
+                      const raw=(document.getElementById('ex-steps').value||'').trim();
+                      if(!raw){o.textContent='Adım JSON gerekli.';return null;}
+                      try{return JSON.parse(raw);}catch(e){o.textContent='Adım JSON hatası: '+e.message;return null;}
+                    }
+                  </script>
+                  <div class="field"><label>Senaryo Adımları (JSON — gerçek modül + yetkili hedef)</label>
+                    <div class="row"><input type="text" id="ex-name" placeholder="Senaryo adı" style="flex:1"><input type="text" id="ex-operator" placeholder="Operatör" style="flex:1"></div>
+                    <textarea id="ex-steps" rows="5" style="width:100%">[{"id":"s1","title":"Port keşfi","module":"port_scan","target":"92.45.62.51","expected_detection":"IDS port scan alarmı"}]</textarea>
+                    <button class="btn bo" onclick="(()=>{const s=exSteps();if(s)exCall('/api/exercise/scenario',{name:(document.getElementById('ex-name').value||'').trim(),description:'Tarayıcıdan oluşturuldu',operator:(document.getElementById('ex-operator').value||'').trim(),steps:s});})()" style="margin-top:8px">📝 Senaryo Kaydet</button>
+                  </div>
+                  <div class="field"><label>Başlat / Kontrol</label>
+                    <div class="row"><input type="text" id="ex-scenario-id" placeholder="Senaryo ID (sc_...)" style="flex:1"><button class="btn bo" onclick="exCall('/api/exercise/start',{scenario_id:(document.getElementById('ex-scenario-id').value||'').trim(),operator:(document.getElementById('ex-operator').value||'').trim()})">▶️ Başlat</button></div>
+                    <div class="row"><input type="text" id="ex-id" placeholder="Tatbikat ID (ex_...)" style="flex:1">
+                      <button class="btn bo" onclick="exCall('/api/exercise/timeline',{id:(document.getElementById('ex-id').value||'').trim()})">⏱️ Timeline</button>
+                      <button class="btn bo" onclick="exCall('/api/exercise/score',{id:(document.getElementById('ex-id').value||'').trim()})">⚖️ Skorla</button>
+                      <button class="btn bo" onclick="exCall('/api/exercise/stop',{id:(document.getElementById('ex-id').value||'').trim(),operator:(document.getElementById('ex-operator').value||'').trim()})">⏹️ Bitir</button>
+                      <button class="btn bo" onclick="exCall('/api/exercise/kill',{id:(document.getElementById('ex-id').value||'').trim(),operator:(document.getElementById('ex-operator').value||'').trim()})">🛑 Acil Durdur</button>
+                    </div>
+                  </div>
+                  <div class="field"><label>Hakem Kararı (adım bazlı)</label>
+                    <div class="row"><input type="text" id="ex-step-id" placeholder="Adım ID (s1)" style="flex:1">
+                      <select id="ex-observed"><option value="true">observed</option><option value="false">not_observed</option></select>
+                      <select id="ex-detection"><option value="">detection: not_evaluated</option><option value="true">detected</option><option value="false">missed</option></select>
+                    </div>
+                    <div class="row"><input type="text" id="ex-note" placeholder="Kanıt / gerekçe" style="flex:1"><button class="btn bo" onclick="exCall('/api/exercise/referee',{id:(document.getElementById('ex-id').value||'').trim(),step_id:(document.getElementById('ex-step-id').value||'').trim(),observed:document.getElementById('ex-observed').value==='true',detection:document.getElementById('ex-detection').value===''?null:(document.getElementById('ex-detection').value==='true'),note:(document.getElementById('ex-note').value||'').trim(),operator:(document.getElementById('ex-operator').value||'').trim()})">✏️ Hakem Kararı</button></div>
+                  </div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <pre id="exercise-result" class="out" style="min-height:220px;max-height:440px;overflow:auto">Henüz işlem yapılmadı. 🎬 senaryo kaydet → ▶️ başlat → ⏱️ timeline → ⚖️ skorla → ✏️ hakem kararı.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">

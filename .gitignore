@@ -8,6 +8,8 @@ config/patch_feed.json
 config/nvd_feed.json
 config/mitre_attack.json
 config/remediation_tracker.json
+config/exercise_scenarios.json
+config/exercise_state.json
 
 # Editör / işletim sistemi
 .DS_Store
