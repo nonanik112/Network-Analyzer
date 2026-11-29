@@ -228,7 +228,9 @@ module NetworkAnalyzer
           ex = data['exercises'][eid]
           return err('exercise_not_found', id: eid) unless ex
           unless Array(ex['steps']).any? { |s| s['id'].to_s == sid }
-            return err('step_not_found', id: sid)
+            return err('step_not_found', id: sid,
+                     hint: "Adım ID'si senaryodaki s1 gibi bir değerdir; operatör adı veya tatbikat ID'si değil.",
+                     exercise_id: eid)
           end
 
           obs = parse_bool(observed)
@@ -256,7 +258,8 @@ module NetworkAnalyzer
           data = read_json(STATE_FILE, 'exercises' => {})
           ex = data['exercises'][eid]
           return err('exercise_not_found', id: eid) unless ex
-          return err('already_finished', status: ex['status']) unless ex['status'] == 'running'
+          return err('already_finished', status: ex['status'], exercise_id: eid,
+                     hint: 'Bu tatbikat zaten bitmiş veya iptal edilmiş. Başlat / Bitir döngüsü için yeni bir tatbikat oluşturun.') unless ex['status'] == 'running'
 
           ex['status'] = aborted ? 'aborted' : 'completed'
           ex['ended_at'] = Time.now.utc.iso8601
