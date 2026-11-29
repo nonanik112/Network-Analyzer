@@ -426,7 +426,7 @@ module NetworkAnalyzer
 
         ref = exercise['referee'][sid]
         detected = ref ? ref['detection'] : nil
-        observed_by_ref = ref && ref['observed'] == true
+        observed_by_ref = !!(ref && ref['observed'] == true)
         observed = matches.any? || observed_by_ref
 
         score = if !observed
@@ -451,7 +451,13 @@ module NetworkAnalyzer
           referee_observed: observed_by_ref,
           referee_note: ref ? safe_text(ref['note'], 400) : nil,
           score: score,
-          scoring_note: detected.nil? ? 'Yürütme kanıtı var; tespit kararı hakem onayı bekliyor.' : 'Hakem kararı uygulandı.'
+          scoring_note: if !observed
+                          'Zaman çizelgesinde bu adım için gerçek yürütme kanıtı yok; skor 0.'
+                        elsif detected.nil?
+                          'Yürütme kanıtı var; tespit kararı hakem onayı bekliyor.'
+                        else
+                          'Hakem kararı uygulandı.'
+                        end
         }
       end
 
