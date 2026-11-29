@@ -4120,3 +4120,46 @@ window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
   ensureMitreRunButton();
   window.addEventListener('pageshow',ensureMitreRunButton);
 })();
+
+// Risk / CVSS / Compliance / Remediation paneli: eski cache'li ERB'de run butonlari yoksa enjekte et.
+(function(){
+  function makeButton(outId, attr, label, url, body){
+    const out=document.getElementById(outId);
+    if(!out) return;
+    const field=out.parentElement;
+    if(!field || field.querySelector('['+attr+']')) return;
+    const b=document.createElement('button');
+    b.className='btn bo';
+    b.setAttribute(attr,'1');
+    b.style.marginBottom='8px';
+    b.textContent=label;
+    b.onclick=async()=>{
+      const o=document.getElementById(outId);
+      let payload=body;
+      if(typeof body==='function') payload=body();
+      o.textContent='Gercek bulgular isleniyor...';
+      try{
+        const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload||{})}).then(x=>x.json());
+        o.textContent=JSON.stringify(r,null,2);
+      }catch(e){
+        o.textContent='API erisilemedi: '+e.message;
+      }
+    };
+    field.insertBefore(b,out);
+  }
+  function ensure(){
+    makeButton('risk-result','data-risk-run','\u{1F6E1}\uFE0F Analiz Et','/api/risk/analyze',{});
+    makeButton('remediation-result','data-remediation-run','\u270F\uFE0E Durum Guncelle','/api/remediation/update',function(){
+      const id=(document.getElementById('rem-id')||{}).value||'';
+      if(!id.trim()){document.getElementById('remediation-result').textContent='Bulgu ID gerekli.';return null;}
+      return {
+        id:id.trim(),
+        status:(document.getElementById('rem-status')||{}).value||'open',
+        note:((document.getElementById('rem-note')||{}).value||'').trim(),
+        operator:((document.getElementById('rem-operator')||{}).value||'').trim()
+      };
+    });
+  }
+  ensure();
+  window.addEventListener('pageshow',ensure);
+})();

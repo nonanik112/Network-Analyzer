@@ -7,6 +7,7 @@ config/credential_vault.json
 config/patch_feed.json
 config/nvd_feed.json
 config/mitre_attack.json
+config/remediation_tracker.json
 
 # Editör / işletim sistemi
 .DS_Store

@@ -35,6 +35,18 @@ module NetworkAnalyzer
         !@index.nil?
       end
 
+      # Tek bir CVE kimliği için gerçek NVD kaydı. Feed yoksa nil.
+      # Uydurma skor/description üretilmez.
+      def lookup(cve_id)
+        id = cve_id.to_s.strip.upcase
+        return nil if id.empty?
+        ensure_loaded
+        return nil unless @index
+        @mutex.synchronize do
+          @index.find { |e| e[:id].to_s.upcase == id }
+        end
+      end
+
       def reset!
         @mutex.synchronize { @index = nil; @loaded_from = nil; @error = nil }
       end

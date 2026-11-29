@@ -30,6 +30,7 @@ begin; require_relative 'http_tester';          rescue LoadError; end
 begin; require_relative 'traffic_analyzer';     rescue LoadError; end
 begin; require_relative 'ml_detector';          rescue LoadError; end
 begin; require_relative 'mitre_engine';        rescue LoadError; end
+begin; require_relative 'risk_engine';         rescue LoadError; end
 begin; require_relative 'honeypot_detector';    rescue LoadError; end
 begin; require_relative 'security_scorer';      rescue LoadError; end
 begin; require_relative 'vulnerability_scanner'; rescue LoadError; end
@@ -4343,6 +4344,67 @@ module NetworkAnalyzer
           error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
         }.to_json
       end
+    end
+
+    # ==========================================
+    # RISK / COMPLIANCE / REMEDIATION — GERÇEK BULGULAR + GERÇEK CVSS FEED
+    # ==========================================
+
+    get '/api/risk/status' do
+      content_type :json
+      NetworkAnalyzer::RiskEngine.tracker_status.to_json
+    end
+
+    post '/api/risk/analyze' do
+      content_type :json
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        findings = if body['findings'].is_a?(Array)
+                     body['findings']
+                   else
+                     STATE_MUTEX.synchronize do
+                       NetworkAnalyzer::FindingAggregator.snapshot(STATE)[:findings]
+                     end
+                   end
+        NetworkAnalyzer::RiskEngine.analyze(findings).to_json
+      rescue => e
+        {
+          status: 'error', reason: e.class.to_s, simulated: false,
+          error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
+        }.to_json
+      end
+    end
+
+    get '/api/remediation' do
+      content_type :json
+      NetworkAnalyzer::RiskEngine.tracker_status.to_json
+    end
+
+    post '/api/remediation/update' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      known_ids = STATE_MUTEX.synchronize do
+        NetworkAnalyzer::FindingAggregator.snapshot(STATE)[:findings].map { |f| f[:id].to_s }
+      end
+      operator = NetworkAnalyzer::DashboardServer.safe_text(body['operator'].to_s, 128)
+      target = NetworkAnalyzer::DashboardServer.safe_text(body['target'].to_s, 128)
+      target = 'local' if target.empty?
+
+      result = NetworkAnalyzer::RiskEngine.update_remediation(
+        id: body['id'], status: body['status'], note: body['note'],
+        operator: operator, known_ids: known_ids
+      )
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: result[:ok] ? 'remediation_updated' : 'remediation_update_denied',
+        target: target,
+        result: { id: result[:id], status: result[:status], reason: result[:reason] }.compact
+      )
+      result.to_json
+    rescue => e
+      {
+        ok: false, status: 'error', reason: e.class.to_s, simulated: false,
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
+      }.to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.
