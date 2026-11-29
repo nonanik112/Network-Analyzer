@@ -4036,3 +4036,31 @@ window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
   ensureCloudRunButton();
   window.addEventListener('pageshow',ensureCloudRunButton);
 })();
+
+// Analiz panelinde run butonu yoksa (eski cache'li ERB) calisma zamaninda enjekte et.
+(function(){
+  function ensureMlRunButton(){
+    const out=document.getElementById('ml-result');
+    if(!out) return;
+    const field=out.parentElement;
+    if(!field || field.querySelector('[data-ml-run]')) return;
+    const b=document.createElement('button');
+    b.className='btn bo';
+    b.setAttribute('data-ml-run','1');
+    b.style.marginBottom='8px';
+    b.textContent='\u{1F4C8} Analiz Et';
+    b.onclick=async()=>{
+      const o=document.getElementById('ml-result');
+      o.textContent='Gercek paketler analiz ediliyor...';
+      try{
+        const r=await fetch('/api/ml/detect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
+        o.textContent=JSON.stringify(r,null,2);
+      }catch(e){
+        o.textContent='API erisilemedi: '+e.message;
+      }
+    };
+    field.insertBefore(b,out);
+  }
+  ensureMlRunButton();
+  window.addEventListener('pageshow',ensureMlRunButton);
+})();

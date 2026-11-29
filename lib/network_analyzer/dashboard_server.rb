@@ -4247,7 +4247,7 @@ module NetworkAnalyzer
       end
     end
 
-    # ML — eğitilmiş model yoksa sabit 0.0 döndürülmez; gerçek paket dağılımı raporlanır.
+    # ML — eğitilmiş model yok; gerçek paketler üzerinde robust istatistik.
     post '/api/ml/detect' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
@@ -4256,15 +4256,14 @@ module NetworkAnalyzer
                 else
                   STATE_MUTEX.synchronize { (STATE[:captured_packets] || []).last(200) }
                 end
-      proto_counts = packets.group_by { |p| p[:protocol] }.transform_values(&:count)
-      anomalies = proto_counts.select { |_, c| c.to_i > 50 }.map do |proto, count|
-        { type: 'high_volume', protocol: proto, count: count }
+      begin
+        NetworkAnalyzer::AnomalyDetector.new.analyze_packets(packets).to_json
+      rescue => e
+        {
+          status: 'error', reason: e.class.to_s, simulated: false,
+          error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
+        }.to_json
       end
-      {
-        ml_available: false, method: 'volume_heuristic', anomalies: anomalies,
-        packets_analyzed: packets.length, timestamp: Time.now.iso8601,
-        note: 'Eğitilmiş ML modeli yok; sabit anomali skoru üretilmez. Yalnızca gerçek yakalanan paketlerin protokol dağılımı kullanılır.'
-      }.to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.

@@ -2046,6 +2046,16 @@
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">📈</span> Anomali Tespiti (gerçek paket istatistiği)</div>
+                <div class="pb">
+                  <div class="infobox">Eğitilmiş ML modeli yoktur; <b>ml_available:false</b> açıkça bildirilir. Gerçek yakalanmış paketlerde akış bazlı median/MAD modified z-score, port fan-out ve SYN/ACK oranı hesaplanır. Paket yoksa <b>unavailable</b>, asla sabit 0 skoru döndürülmez.</div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <button class="btn bo" data-ml-run="1" onclick="(async()=>{const o=document.getElementById('ml-result');o.textContent='Gerçek paketler analiz ediliyor...';try{const r=await fetch('/api/ml/detect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">📈 Analiz Et</button>
+                    <pre id="ml-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz analiz yapılmadı. 📈 Analiz Et butonuna basın.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">
