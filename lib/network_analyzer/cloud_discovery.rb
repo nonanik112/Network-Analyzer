@@ -75,6 +75,12 @@ module NetworkAnalyzer
       result[:simulated] = false
       result[:duration] = (Time.now - started).round(2)
       result[:checked_at] = Time.now.iso8601
+      # Hangi makine incelendi? (uzak IP değil, dashboard'un çalıştığı host)
+      result[:inspected_host] = {
+        hostname: safe_text(Socket.gethostname, 128),
+        ipv4: local_ipv4,
+        note: 'Bu sonuç yalnızca dashboard prosesinin çalıştığı yerel makineye aittir.'
+      }
       sanitize(result)
     rescue => e
       sanitize({
@@ -102,6 +108,12 @@ module NetworkAnalyzer
     end
 
     private
+
+    def local_ipv4
+      Socket.ip_address_list.find { |a| a.ipv4? && !a.ipv4_loopback? }&.ip_address.to_s
+    rescue
+      ''
+    end
 
     # Windows'ta SocketError/Net::OpenTimeout mesajları IBM857 (sistem
     # yerel kodu) ile gelebilir. doğrudan JSON.generate patlardı.
