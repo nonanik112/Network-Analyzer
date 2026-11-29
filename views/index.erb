@@ -2072,6 +2072,16 @@
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🎯</span> MITRE ATT&CK Eşleme (resmi feed)</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek bulgular yalnızca <b>resmi çevrimdışı ATT&CK STIX feed'i</b> ile doğrulanarak eşlenir. Feed yoksa <b>unavailable</b> döner; uydurma TTP/technique ID üretilmez. Savunma modülleri (honeypot, cloud, DHCP, credentialed, ML) saldırı tekniği diye etiketlenmez.</div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <button class="btn bo" data-mitre-run="1" onclick="(async()=>{const o=document.getElementById('mitre-result');o.textContent='Gerçek bulgular ATT&CK feed ile eşleniyor...';try{const r=await fetch('/api/mitre/map',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">🎯 Eşle</button>
+                    <pre id="mitre-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz eşleme yapılmadı. 🎯 Eşle butonuna basın.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">

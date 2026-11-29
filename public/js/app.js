@@ -4092,3 +4092,31 @@ window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
   ensureDhcpRunButton();
   window.addEventListener('pageshow',ensureDhcpRunButton);
 })();
+
+// MITRE panelinde run butonu yoksa (eski cache'li ERB) calisma zamaninda enjekte et.
+(function(){
+  function ensureMitreRunButton(){
+    const out=document.getElementById('mitre-result');
+    if(!out) return;
+    const field=out.parentElement;
+    if(!field || field.querySelector('[data-mitre-run]')) return;
+    const b=document.createElement('button');
+    b.className='btn bo';
+    b.setAttribute('data-mitre-run','1');
+    b.style.marginBottom='8px';
+    b.textContent='\u{1F3AF} Esle';
+    b.onclick=async()=>{
+      const o=document.getElementById('mitre-result');
+      o.textContent='Gercek bulgular ATT&CK feed ile esleniyor...';
+      try{
+        const r=await fetch('/api/mitre/map',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
+        o.textContent=JSON.stringify(r,null,2);
+      }catch(e){
+        o.textContent='API erisilemedi: '+e.message;
+      }
+    };
+    field.insertBefore(b,out);
+  }
+  ensureMitreRunButton();
+  window.addEventListener('pageshow',ensureMitreRunButton);
+})();

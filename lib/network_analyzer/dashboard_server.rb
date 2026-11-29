@@ -29,6 +29,7 @@ begin; require_relative 'dhcp';                 rescue LoadError; end
 begin; require_relative 'http_tester';          rescue LoadError; end
 begin; require_relative 'traffic_analyzer';     rescue LoadError; end
 begin; require_relative 'ml_detector';          rescue LoadError; end
+begin; require_relative 'mitre_engine';        rescue LoadError; end
 begin; require_relative 'honeypot_detector';    rescue LoadError; end
 begin; require_relative 'security_scorer';      rescue LoadError; end
 begin; require_relative 'vulnerability_scanner'; rescue LoadError; end
@@ -4295,6 +4296,47 @@ module NetworkAnalyzer
           )
         end
         result.to_json
+      rescue => e
+        {
+          status: 'error', reason: e.class.to_s, simulated: false,
+          error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
+        }.to_json
+      end
+    end
+
+    # MITRE ATT&CK — resmi STIX feed'i yoksa hiçbir TTP iddiası üretilmez.
+    get '/api/mitre/status' do
+      content_type :json
+      NetworkAnalyzer::MitreEngine.status.to_json
+    end
+
+    post '/api/mitre/map' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      findings = if body['findings'].is_a?(Array)
+                   body['findings']
+                 else
+                   STATE_MUTEX.synchronize do
+                     out = []
+                     (STATE[:vulnerabilities] || []).each do |v|
+                       out << {
+                         source: 'vuln_scan',
+                         id: (v['id'] || v[:id] || v['cve_id'] || v[:cve_id]).to_s,
+                         detail: (v['description'] || v[:description] || v.to_s).to_s[0, 240]
+                       }
+                     end
+                     (STATE[:hosts] || {}).each do |ip, h|
+                       ports = h.is_a?(Hash) ? (h['ports'] || h[:ports]) : nil
+                       Array(ports).each do |p|
+                         port = p.is_a?(Hash) ? (p['port'] || p[:port]) : p
+                         out << { source: 'port_scan', id: "#{ip}:#{port}", detail: 'open port from real discovery' }
+                       end
+                     end
+                     out
+                   end
+                 end
+      begin
+        NetworkAnalyzer::MitreEngine.map(findings).to_json
       rescue => e
         {
           status: 'error', reason: e.class.to_s, simulated: false,

@@ -5,6 +5,8 @@ log/
 # Yerel kimlik bilgisi kasası ve gerçek patch beslemesi (asla depoya girmez)
 config/credential_vault.json
 config/patch_feed.json
+config/nvd_feed.json
+config/mitre_attack.json
 
 # Editör / işletim sistemi
 .DS_Store
