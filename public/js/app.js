@@ -4064,3 +4064,31 @@ window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
   ensureMlRunButton();
   window.addEventListener('pageshow',ensureMlRunButton);
 })();
+
+// DHCP panelinde run butonu yoksa (eski cache'li ERB) calisma zamaninda enjekte et.
+(function(){
+  function ensureDhcpRunButton(){
+    const out=document.getElementById('dhcp-result');
+    if(!out) return;
+    const field=out.parentElement;
+    if(!field || field.querySelector('[data-dhcp-run]')) return;
+    const b=document.createElement('button');
+    b.className='btn bo';
+    b.setAttribute('data-dhcp-run','1');
+    b.style.marginBottom='8px';
+    b.textContent='\u{1F50C} Analiz Et';
+    b.onclick=async()=>{
+      const o=document.getElementById('dhcp-result');
+      o.textContent='Gercek DHCP kaynaklari okunuyor...';
+      try{
+        const r=await fetch('/api/dhcp/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
+        o.textContent=JSON.stringify(r,null,2);
+      }catch(e){
+        o.textContent='API erisilemedi: '+e.message;
+      }
+    };
+    field.insertBefore(b,out);
+  }
+  ensureDhcpRunButton();
+  window.addEventListener('pageshow',ensureDhcpRunButton);
+})();

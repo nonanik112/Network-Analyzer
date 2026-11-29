@@ -2056,6 +2056,16 @@
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🔌</span> DHCP Analizi (gerçek kaynaklar)</div>
+                <div class="pb">
+                  <div class="infobox">Aktif arayüz Windows <code>Get-NetIPInterface</code>, Linux <code>nmcli</code>, macOS <code>ipconfig getpacket</code> ve gerçek lease dosyasından okunur. DHCP sunucusu yalnızca gerçek lease kaydı veya broadcast Discover ile gelen gerçek Offer ile doğrulanır; gateway varsayımı ve sabit subnet listesi yoktur.</div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <button class="btn bo" data-dhcp-run="1" onclick="(async()=>{const o=document.getElementById('dhcp-result');o.textContent='Gerçek DHCP kaynakları okunuyor...';try{const r=await fetch('/api/dhcp/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());o.textContent=JSON.stringify(r,null,2);}catch(e){o.textContent='API erişilemedi: '+e.message;}})()" style="margin-bottom:8px">🔌 Analiz Et</button>
+                    <pre id="dhcp-result" class="out" style="min-height:180px;max-height:360px;overflow:auto">Henüz analiz yapılmadı. 🔌 Analiz Et butonuna basın.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">
