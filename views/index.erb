@@ -2212,6 +2212,41 @@ function exSteps(){
                       try{ o.textContent=JSON.stringify(await fetch(url).then(x=>x.json()),null,2); }
                       catch(e){ o.textContent='API erişilemedi: '+e.message; }
                     }
+                    async function siemFimBody(){
+                      const o=document.getElementById('siem-result');
+                      const el=document.getElementById('siem-fim-paths');
+                      const raw=((el && el.value) || '').trim();
+                      let paths;
+                      if(raw){
+                        try{
+                          const parsed=JSON.parse(raw);
+                          paths=Array.isArray(parsed)?parsed:[parsed];
+                        }catch(e){
+                          // JSON değil: tek mutlak yol, backslash veya slash kabul.
+                          paths=[raw];
+                        }
+                      } else {
+                        // Boşsa gerçek baseline içindeki yolları kullan; uydurma yol yok.
+                        try{
+                          const st=await fetch('/api/siem/fim/status').then(x=>x.json());
+                          paths=(st && st.paths) ? st.paths.slice(0,50) : [];
+                        }catch(e){ paths=[]; }
+                        if(!paths.length){
+                          if(o) o.textContent=JSON.stringify({status:'error',reason:'fim_path_missing',simulated:false,hint:'Mutlak bir dosya yolu girin veya önce 📸 Baseline Al ile gerçek bir yol kaydedin.'},null,2);
+                          return null;
+                        }
+                      }
+                      paths=paths.map(p=>String(p).trim().replace(/^"|"$/g,'')).filter(Boolean);
+                      if(!paths.length){
+                        if(o) o.textContent=JSON.stringify({status:'error',reason:'no_valid_paths',simulated:false},null,2);
+                        return null;
+                      }
+                      return {paths:paths};
+                    }
+                    async function siemFim(url){
+                      const body=await siemFimBody();
+                      if(body) await siemCall(url, body);
+                    }
                   </script>
                   <div class="row" style="gap:8px;flex-wrap:wrap">
                     <button class="btn bo" onclick="siemStatus('/api/siem/status')">ℹ️ Durum</button>
@@ -2222,9 +2257,9 @@ function exSteps(){
                   <div class="field"><label>Log kaynağı / kanal / limit / filtre</label>
                     <div class="row"><input type="text" id="siem-source" placeholder="auto | windows | syslog | journal | app_audit" value="auto" style="flex:1"><input type="text" id="siem-channel" placeholder="Security / auth.log" style="flex:1"><input type="number" id="siem-limit" value="100" min="1" max="500" style="width:90px"><input type="text" id="siem-query" placeholder="metin filtresi (opsiyonel)" style="flex:1"></div>
                   </div>
-                  <div class="field"><label>FIM — dosya bütünlüğü (mutlak dosya yolları, JSON dizi)</label>
-                    <div class="row"><input type="text" id="siem-fim-paths" placeholder='["C:/Users/MSI/Desktop/Ruby/Network/config/authorized_scope.json"]' style="flex:1"></div>
-                    <div class="row" style="margin-top:6px"><button class="btn bo" onclick="siemCall('/api/siem/fim/baseline',{paths:JSON.parse(document.getElementById('siem-fim-paths').value||'[]')})">📸 Baseline Al</button><button class="btn bo" onclick="siemCall('/api/siem/fim/check',{paths:JSON.parse(document.getElementById('siem-fim-paths').value||'[]')})">🔍 Baseline Kontrol</button><button class="btn bo" onclick="siemStatus('/api/siem/fim/status')">ℹ️ Baseline Durumu</button></div>
+                  <div class="field"><label>FIM — dosya bütünlüğü (JSON dizi veya tek mutlak yol; boşsa baseline’daki yollar kullanılır)</label>
+                    <div class="row"><input type="text" id="siem-fim-paths" placeholder='["C:/.../config/authorized_scope.json"] veya C:\...\config\authorized_scope.json' style="flex:1"></div>
+                    <div class="row" style="margin-top:6px"><button class="btn bo" onclick="siemFim('/api/siem/fim/baseline')">📸 Baseline Al</button><button class="btn bo" onclick="siemFim('/api/siem/fim/check')">🔍 Baseline Kontrol</button><button class="btn bo" onclick="siemStatus('/api/siem/fim/status')">ℹ️ Baseline Durumu</button></div>
                   </div>
                   <div class="field"><label>CIS-aligned yerel denetim (resmi CIS benchmark değil)</label>
                     <div class="row"><input type="text" id="siem-cis-profile" placeholder="auto | windows_hardening | linux_hardening | patch_inventory" value="auto" style="flex:1"><button class="btn bo" onclick="siemCall('/api/siem/cis/audit',{profile:(document.getElementById('siem-cis-profile').value||'auto').trim()})">🧪 Denetim Başlat</button></div>

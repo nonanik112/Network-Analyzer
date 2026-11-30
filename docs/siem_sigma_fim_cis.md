@@ -43,6 +43,7 @@ Koşul ayrıştırıcısı **kendi recursive-descent parser**’dır; `eval`/arb
 - `POST /api/siem/fim/check` — aynı yolların gerçek durumunu baseline ile karşılaştırır: `unchanged`, `modified`, `deleted`, `not_in_baseline`.
 - Dosya içeriği hiçbir zaman API/WS ile döndürülmez.
 - Dizinler, göreli yollar ve var olmayan yollar reddedilir.
+- Arayüzde alan boşsa `GET /api/siem/fim/status` ile **gerçek baseline yolları** okunur; JSON dizi veya tek mutlak yol (`C:\...` backslash dahil) kabul edilir. Parse/eksik yol hatası artık sessizce kaybolmaz, `fim_path_missing` / `no_valid_paths` olarak gösterilir.
 
 ## CIS-aligned yerel denetim
 
