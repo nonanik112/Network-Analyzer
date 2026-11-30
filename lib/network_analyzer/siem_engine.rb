@@ -115,7 +115,7 @@ module NetworkAnalyzer
         return err('channel_not_allowed', channel: name) unless WINDOWS_CHANNELS.include?(name)
 
         out, errs, code = run_capture('wevtutil', 'qe', name, '/f:text', "/c:#{limit}", '/rd:true', timeout: 30)
-        if code != 0 || out.to_s.strip.empty?
+        if code != 0 || safe_text(out).strip.empty?
           fallback = { status: 'unavailable', reason: 'windows_event_log_unavailable',
                        channel: name, detail: clip(errs, 240), simulated: false }
           # Security kanalı çoğu zaman yönetici izni ister; gerçekten okunabilir bir kanal dene.
