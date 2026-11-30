@@ -72,6 +72,8 @@ begin; require_relative 'compliance_audit';      rescue LoadError; end
 begin; require_relative 'credentialed_audit';    rescue LoadError; end
 # SIEM / Sigma / FIM / CIS-aligned — yalnızca yerel, gerçek veriler
 begin; require_relative 'siem_engine';           rescue LoadError; end
+# Detection Coverage / Gap / MTTD-MTTR — gerçek katalog, gerçek tespit kayıtları
+begin; require_relative 'detection_coverage_engine'; rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -4622,6 +4624,76 @@ module NetworkAnalyzer
       content_type :json
       task = STATE_MUTEX.synchronize { (STATE[:siem_tasks] || {})[params[:task_id]] }
       task ? task.to_json : { status: 'error', reason: 'task_not_found', simulated: false }.to_json
+    end
+
+    # ==========================================
+    # DETECTION COVERAGE / GAP / MTTD-MTTR
+    # ==========================================
+
+    get '/api/detection/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::DetectionCoverageEngine.status.to_json
+    end
+
+    get '/api/detection/cases' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::DetectionCoverageEngine.cases.to_json
+    end
+
+    post '/api/detection/cases' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::DetectionCoverageEngine.add_case(body).to_json
+    end
+
+    post '/api/detection/sigma/ingest' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine) && defined?(NetworkAnalyzer::SiemEngine)
+        return { status: 'unavailable', reason: 'detection_or_siem_engine_unavailable', simulated: false }.to_json
+      end
+      body = JSON.parse(request.body.read) rescue {}
+      matched = NetworkAnalyzer::SiemEngine.sigma_match(
+        source: body['source'], channel: body['channel'], limit: body['limit'] || 200
+      )
+      result = if matched[:status] == 'completed'
+                 NetworkAnalyzer::DetectionCoverageEngine.ingest_sigma(matched)
+               else
+                 { status: matched[:status], reason: matched[:reason], simulated: false }
+               end
+      { sigma: matched, ingest: result }.to_json
+    end
+
+    post '/api/detection/exercise/ingest' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::DetectionCoverageEngine.ingest_exercise.to_json
+    end
+
+    post '/api/detection/coverage' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::DetectionCoverageEngine.coverage.to_json
+    end
+
+    post '/api/detection/metrics' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DetectionCoverageEngine)
+        return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::DetectionCoverageEngine.metrics.to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.

@@ -13,6 +13,7 @@ config/exercise_scenarios.json
 config/exercise_state.json
 config/fim_baseline.json
 config/cis_policy.json
+config/detection_cases.json
 
 # Editör / işletim sistemi
 .DS_Store

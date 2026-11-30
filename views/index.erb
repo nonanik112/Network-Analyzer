@@ -2270,6 +2270,70 @@ function exSteps(){
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🎯</span> Detection Coverage / Gap / MTTD–MTTR</div>
+                <div class="pb">
+                  <div class="infobox">Katalog <b>gerçek</b> Sigma kural dosyaları ve gerçek tatbikat senaryolarıdır. Gözlenen tespitler gerçek Sigma eşleşmeleri, hakem onaylı tatbikat kararları veya operatörün doğruladığı vaka kayıtlarıdır. <b>MTTD/MTTR yalnızca doğrulanmış gerçek vaka kayıtlarından</b> hesaplanır; geriye dönük log analizi MTTD sayılmaz. Kayıt/feed yoksa <code>unavailable</code> / <code>not_evaluated</code> döner.</div>
+                  <script>
+                    async function detCall(url, body){
+                      const o=document.getElementById('det-result'); if(!o) return;
+                      o.textContent='İşleniyor...';
+                      try{
+                        const opt = body===null ? {method:'GET'} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})};
+                        const r=await fetch(url,opt).then(x=>x.json());
+                        o.textContent=JSON.stringify(r,null,2);
+                      }catch(e){ o.textContent='API erişilemedi: '+e.message; }
+                    }
+                    function detList(v){ return (v||'').split(/[,\s]+/).map(x=>x.trim()).filter(Boolean); }
+                    function detCaseBody(){
+                      return {
+                        title:(document.getElementById('det-title').value||'').trim(),
+                        event_time:(document.getElementById('det-event').value||'').trim(),
+                        detected_at:(document.getElementById('det-detected').value||'').trim(),
+                        responded_at:(document.getElementById('det-responded').value||'').trim(),
+                        resolved_at:(document.getElementById('det-resolved').value||'').trim(),
+                        detector:(document.getElementById('det-detector').value||'').trim(),
+                        rule_ids:detList(document.getElementById('det-rules').value),
+                        technique_ids:detList(document.getElementById('det-techniques').value),
+                        note:(document.getElementById('det-note').value||'').trim(),
+                        verified:document.getElementById('det-verified').checked
+                      };
+                    }
+                  </script>
+                  <div class="row" style="gap:8px;flex-wrap:wrap">
+                    <button class="btn bo" onclick="detCall('/api/detection/status',null)">ℹ️ Durum</button>
+                    <button class="btn bo" onclick="detCall('/api/detection/cases',null)">📂 Vakalar</button>
+                    <button class="btn bo" onclick="detCall('/api/detection/sigma/ingest',{source:(document.getElementById('siem-source')||{}).value||'auto',channel:(document.getElementById('siem-channel')||{}).value||'',limit:200})">📥 Sigma Tespitlerini Al</button>
+                    <button class="btn bo" onclick="detCall('/api/detection/exercise/ingest',{})">🏋️ Hakem Kararlarını Al</button>
+                    <button class="btn bo" onclick="detCall('/api/detection/coverage',{})">📊 Kapsam / Gap</button>
+                    <button class="btn bo" onclick="detCall('/api/detection/metrics',{})">⏱️ MTTD / MTTR</button>
+                  </div>
+                  <div class="field"><label>Gerçek vaka kaydı (zamanlar ISO: 2026-11-30T10:00:00Z)</label>
+                    <div class="row">
+                      <input type="text" id="det-title" placeholder="olay başlığı" style="flex:2">
+                      <input type="text" id="det-detector" placeholder="gerçek tespit kaynağı: SIEM / IDS / EDR" style="flex:2">
+                    </div>
+                    <div class="row" style="margin-top:6px">
+                      <input type="text" id="det-event" placeholder="event_time" style="flex:1">
+                      <input type="text" id="det-detected" placeholder="detected_at" style="flex:1">
+                      <input type="text" id="det-responded" placeholder="responded_at (opsiyonel)" style="flex:1">
+                      <input type="text" id="det-resolved" placeholder="resolved_at (opsiyonel)" style="flex:1">
+                    </div>
+                    <div class="row" style="margin-top:6px">
+                      <input type="text" id="det-rules" placeholder="Sigma rule_id(leri)" style="flex:1">
+                      <input type="text" id="det-techniques" placeholder="MITRE ID(leri): T1046" style="flex:1">
+                      <input type="text" id="det-note" placeholder="not (opsiyonel)" style="flex:1">
+                    </div>
+                    <div class="row" style="margin-top:6px;align-items:center">
+                      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="det-verified"> Gerçek olay kaydı doğrulandı</label>
+                      <button class="btn bo" onclick="detCall('/api/detection/cases',detCaseBody())">➕ Vaka Ekle</button>
+                    </div>
+                  </div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <pre id="det-result" class="out" style="min-height:220px;max-height:440px;overflow:auto">Henüz işlem yapılmadı.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">
