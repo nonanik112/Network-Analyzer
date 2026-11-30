@@ -70,6 +70,8 @@ begin; require_relative 'finding_aggregator';    rescue LoadError; end
 begin; require_relative 'compliance_audit';      rescue LoadError; end
 # Credentialed Patch Audit — gerçek SSH ile uzak envanter (kasa + feed)
 begin; require_relative 'credentialed_audit';    rescue LoadError; end
+# SIEM / Sigma / FIM / CIS-aligned — yalnızca yerel, gerçek veriler
+begin; require_relative 'siem_engine';           rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -4506,6 +4508,120 @@ module NetworkAnalyzer
     rescue => e
       { status: 'error', reason: e.class.to_s, simulated: false,
         error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    # ==========================================
+    # SIEM / SIGMA / FIM / CIS-ALIGNED LOCAL AUDIT
+    # ==========================================
+
+    get '/api/siem/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SiemEngine)
+        return { status: 'unavailable', reason: 'siem_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::SiemEngine.status.to_json
+    end
+
+    post '/api/siem/logs/collect' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      result = NetworkAnalyzer::SiemEngine.collect_logs(
+        source: body['source'], channel: body['channel'],
+        limit: body['limit'] || 100, query: body['query']
+      )
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'siem_log_collect', target: '127.0.0.1',
+        result: { source: result[:source], collected: result[:collected], status: result[:status] }
+      ) if result[:status] == 'completed'
+      result.to_json
+    end
+
+    post '/api/siem/sigma/validate' do
+      content_type :json
+      NetworkAnalyzer::SiemEngine.sigma_validate.to_json
+    end
+
+    post '/api/siem/sigma/match' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      result = NetworkAnalyzer::SiemEngine.sigma_match(
+        source: body['source'], channel: body['channel'], limit: body['limit'] || 200
+      )
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'siem_sigma_match', target: '127.0.0.1',
+        result: { status: result[:status], matched: result[:matched_count], events: result[:evaluated_events] }
+      ) if result[:status] == 'completed'
+      result.to_json
+    end
+
+    get '/api/siem/fim/status' do
+      content_type :json
+      NetworkAnalyzer::SiemEngine.fim_status.to_json
+    end
+
+    post '/api/siem/fim/baseline' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::SiemEngine.fim_baseline(paths: body['paths'] || body['path']).to_json
+    end
+
+    post '/api/siem/fim/check' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::SiemEngine.fim_check(paths: body['paths'] || body['path']).to_json
+    end
+
+    post '/api/siem/cis/audit' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ComplianceAudit)
+        return { status: 'unavailable', reason: 'compliance_engine_unavailable', simulated: false }.to_json
+      end
+      body = JSON.parse(request.body.read) rescue {}
+      profile = body['profile'].to_s.strip
+      profile = 'auto' if profile.empty?
+      profile = 'auto' unless NetworkAnalyzer::ComplianceAudit::PROFILES.any? { |p| p[:id] == profile }
+
+      task_id = SecureRandom.hex(8)
+      task = {
+        'task_id' => task_id, 'status' => 'running', 'profile' => profile,
+        'started_at' => Time.now.utc.iso8601, 'simulated' => false,
+        'source' => 'local_readonly_os_command', 'target' => '127.0.0.1'
+      }
+      STATE_MUTEX.synchronize do
+        STATE[:siem_tasks] ||= {}
+        STATE[:siem_tasks][task_id] = task
+      end
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'siem_cis_audit', target: '127.0.0.1', task_id: task_id, result: { profile: profile }
+      )
+
+      Thread.new do
+        begin
+          raw = NetworkAnalyzer::ComplianceAudit.run(target: '127.0.0.1', profile: profile, task_id: task_id)
+          mapped = NetworkAnalyzer::SiemEngine.cis_result(raw)
+          task.merge!(raw)
+          task['mapped'] = mapped
+          task['status'] = (raw['status'] || raw[:status] || 'completed').to_s
+          task['end_at'] = Time.now.utc.iso8601
+        rescue => e
+          task['status'] = 'error'
+          task['error'] = NetworkAnalyzer::DashboardServer.safe_text(e.message, 200)
+          task['end_at'] = Time.now.utc.iso8601
+        ensure
+          STATE_MUTEX.synchronize do
+            STATE[:siem_tasks] ||= {}
+            STATE[:siem_tasks][task_id] = task
+          end
+        end
+      end
+
+      { task_id: task_id, status: 'started', profile: profile, simulated: false }.to_json
+    end
+
+    get '/api/siem/cis/status/:task_id' do
+      content_type :json
+      task = STATE_MUTEX.synchronize { (STATE[:siem_tasks] || {})[params[:task_id]] }
+      task ? task.to_json : { status: 'error', reason: 'task_not_found', simulated: false }.to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.

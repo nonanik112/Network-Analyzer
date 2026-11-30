@@ -2189,6 +2189,52 @@ function exSteps(){
                   </div>
                 </div>
               </div>
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🛡️</span> SIEM / Sigma / FIM / CIS-aligned Local Audit</div>
+                <div class="pb">
+                  <div class="infobox">Yalnızca <b>yerel makine</b>. Loglar gerçek kaynaklardan salt-okunur okunur; Sigma kuralları <code>config/sigma_rules/</code> içindeki gerçek kural dosyalarıdır. Kaynak/kural/politika yoksa <code>unavailable</code> / <code>not_issued</code> döner; uydurma olay veya uyum hükmü üretilmez.</div>
+                  <script>
+                    async function siemCall(url, body){
+                      const o=document.getElementById('siem-result');
+                      if(!o) return;
+                      o.textContent='İşleniyor...';
+                      try{
+                        const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(x=>x.json());
+                        o.textContent=JSON.stringify(r,null,2);
+                        if(url.indexOf('/cis/audit')>=0 && r.task_id){
+                          const f=document.getElementById('siem-task-id'); if(f) f.value=r.task_id;
+                        }
+                      }catch(e){ o.textContent='API erişilemedi: '+e.message; }
+                    }
+                    async function siemStatus(url){
+                      const o=document.getElementById('siem-result');
+                      o.textContent='İşleniyor...';
+                      try{ o.textContent=JSON.stringify(await fetch(url).then(x=>x.json()),null,2); }
+                      catch(e){ o.textContent='API erişilemedi: '+e.message; }
+                    }
+                  </script>
+                  <div class="row" style="gap:8px;flex-wrap:wrap">
+                    <button class="btn bo" onclick="siemStatus('/api/siem/status')">ℹ️ Durum</button>
+                    <button class="btn bo" onclick="siemCall('/api/siem/logs/collect',{source:(document.getElementById('siem-source').value||'').trim(),channel:(document.getElementById('siem-channel').value||'').trim(),limit:Number(document.getElementById('siem-limit').value||100),query:(document.getElementById('siem-query').value||'').trim()})">📥 Log Topla</button>
+                    <button class="btn bo" onclick="siemCall('/api/siem/sigma/validate',{})">✅ Sigma Doğrula</button>
+                    <button class="btn bo" onclick="siemCall('/api/siem/sigma/match',{source:(document.getElementById('siem-source').value||'').trim(),channel:(document.getElementById('siem-channel').value||'').trim(),limit:Number(document.getElementById('siem-limit').value||200)})">🎯 Sigma Eşle</button>
+                  </div>
+                  <div class="field"><label>Log kaynağı / kanal / limit / filtre</label>
+                    <div class="row"><input type="text" id="siem-source" placeholder="auto | windows | syslog | journal | app_audit" value="auto" style="flex:1"><input type="text" id="siem-channel" placeholder="Security / auth.log" style="flex:1"><input type="number" id="siem-limit" value="100" min="1" max="500" style="width:90px"><input type="text" id="siem-query" placeholder="metin filtresi (opsiyonel)" style="flex:1"></div>
+                  </div>
+                  <div class="field"><label>FIM — dosya bütünlüğü (mutlak dosya yolları, JSON dizi)</label>
+                    <div class="row"><input type="text" id="siem-fim-paths" placeholder='["C:/Users/MSI/Desktop/Ruby/Network/config/authorized_scope.json"]' style="flex:1"></div>
+                    <div class="row" style="margin-top:6px"><button class="btn bo" onclick="siemCall('/api/siem/fim/baseline',{paths:JSON.parse(document.getElementById('siem-fim-paths').value||'[]')})">📸 Baseline Al</button><button class="btn bo" onclick="siemCall('/api/siem/fim/check',{paths:JSON.parse(document.getElementById('siem-fim-paths').value||'[]')})">🔍 Baseline Kontrol</button><button class="btn bo" onclick="siemStatus('/api/siem/fim/status')">ℹ️ Baseline Durumu</button></div>
+                  </div>
+                  <div class="field"><label>CIS-aligned yerel denetim (resmi CIS benchmark değil)</label>
+                    <div class="row"><input type="text" id="siem-cis-profile" placeholder="auto | windows_hardening | linux_hardening | patch_inventory" value="auto" style="flex:1"><button class="btn bo" onclick="siemCall('/api/siem/cis/audit',{profile:(document.getElementById('siem-cis-profile').value||'auto').trim()})">🧪 Denetim Başlat</button></div>
+                    <div class="row" style="margin-top:6px"><input type="text" id="siem-task-id" placeholder="CIS task_id" style="flex:1"><button class="btn bo" onclick="siemStatus('/api/siem/cis/status/'+(document.getElementById('siem-task-id').value||'').trim())">📊 CIS Sonucu</button></div>
+                  </div>
+                  <div class="field"><label>Sonuç / Kanıt</label>
+                    <pre id="siem-result" class="out" style="min-height:220px;max-height:440px;overflow:auto">Henüz işlem yapılmadı.</pre>
+                  </div>
+                </div>
+              </div>
             </div>
             <!-- RIGHT CONSOLE -->
             <div class="console-panel p">

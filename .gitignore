@@ -1,6 +1,7 @@
 # Çalışma zamanı denetim kayıtları / yerel loglar
 log/
 *.log
+*.tmp
 
 # Yerel kimlik bilgisi kasası ve gerçek patch beslemesi (asla depoya girmez)
 config/credential_vault.json
@@ -10,6 +11,8 @@ config/mitre_attack.json
 config/remediation_tracker.json
 config/exercise_scenarios.json
 config/exercise_state.json
+config/fim_baseline.json
+config/cis_policy.json
 
 # Editör / işletim sistemi
 .DS_Store

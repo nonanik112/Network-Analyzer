@@ -1,0 +1,17 @@
+title: Windows Failed Logon Event 4625
+id: 2f7b6a41-9c1e-4d0a-9a11-0e4f3c2b8d01
+status: test
+level: high
+description: Gerçek Windows Security olay kaydından başarısız oturum açma (Event ID 4625) tespiti.
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4625
+  condition: selection
+falsepositives:
+  - Kullanıcı hatasıyla yanlış parola girişi
+tags:
+  - authentication
+  - windows

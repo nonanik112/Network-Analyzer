@@ -1,0 +1,17 @@
+title: Windows Service Installed Event 7045
+id: 5c8d0e22-61b4-4f19-8d3e-27a9b6f4c102
+status: test
+level: high
+description: Gerçek Windows System olay kaydından yeni servis kurulumu (Event ID 7045) tespiti.
+logsource:
+  product: windows
+  service: system
+detection:
+  selection:
+    EventID: 7045
+  condition: selection
+falsepositives:
+  - Yazılım kurulumu veya güncelleme
+tags:
+  - persistence
+  - windows

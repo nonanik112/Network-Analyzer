@@ -1,0 +1,17 @@
+title: Windows User Account Created Event 4720
+id: b4d6f812-3a75-4e09-9c22-8f1e5a7b6044
+status: test
+level: high
+description: Gerçek Windows Security olay kaydından yeni kullanıcı hesabı oluşturma (Event ID 4720) tespiti.
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4720
+  condition: selection
+falsepositives:
+  - Onaylı kullanıcı oluşturma işlemleri
+tags:
+  - account
+  - windows

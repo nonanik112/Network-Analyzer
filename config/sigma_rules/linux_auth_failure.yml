@@ -1,0 +1,17 @@
+title: Linux SSH Failed Password
+id: 9a1e4b73-8c02-4d55-b6f0-13d7e2a9f303
+status: test
+level: medium
+description: Gerçek /var/log/auth.log satırlarından SSH başarısız parola denemesi tespiti.
+logsource:
+  product: linux
+  service: auth.log
+detection:
+  selection:
+    Message|contains: failed password
+  condition: selection
+falsepositives:
+  - Kullanıcı hatasıyla yanlış parola girişi
+tags:
+  - authentication
+  - linux
