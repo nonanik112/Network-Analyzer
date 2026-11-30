@@ -102,6 +102,7 @@ module NetworkAnalyzer
           filter: filter,
           events: events.first(n),
           simulated: false,
+          parsing: raw[:parsing],
           verification: raw[:verification]
         )
       rescue => e
@@ -126,10 +127,17 @@ module NetworkAnalyzer
           return fallback
         end
 
-        blocks = safe_text(out).split(/\r?\n\s*\r?\n/).reject { |b| b.strip.empty? }
+        raw_text = safe_text(out).gsub("\r\n", "\n").gsub("\r", "\n")
+        # wevtutil /f:text gerçek olay ayıracı "Event[n]:" satırıdır.
+        # Boş satır ayıracı kullanmak olay açıklamasındaki paragrafları
+        # ayrı olay sanardı (event_id:null sahte kayıtlar üretirdi).
+        blocks = raw_text.split(/(?=^Event\[\d+\])/).map(&:strip).reject(&:empty?)
+        marker_based = !blocks.empty?
+        blocks = raw_text.split(/\n\s*\n/).map(&:strip).reject(&:empty?) if blocks.empty?
         events = blocks.first(limit).map { |b| parse_windows_block(b, name) }
         sanitize(status: 'completed', channel: name, events: events,
-                 truncated: blocks.length > limit, verification: 'real_wevtutil_readonly')
+                 truncated: blocks.length > limit, verification: 'real_wevtutil_readonly',
+                 parsing: marker_based ? 'event_blocks' : 'blank_line_fallback')
       end
 
       def linux_events(channel, limit)
@@ -476,12 +484,18 @@ module NetworkAnalyzer
       end
 
       def parse_windows_block(block, channel)
+        lines = safe_text(block).gsub("\r\n", "\n").gsub("\r", "\n").lines.map(&:strip)
         get = lambda do |key|
-          line = block.lines.find { |l| l.to_s.strip.start_with?(key) }
-          line ? line.to_s.split(':', 2)[1].to_s.strip : nil
+          line = lines.find { |l| l.start_with?(key) }
+          line ? line.split(':', 2)[1].to_s.strip : nil
         end
         stamp = get.call('TimeGenerated') || get.call('TimeCreated') || get.call('Date')
-        message = block.lines.reject { |l| l.strip.empty? }.last(6).map(&:strip).join(' | ')
+        desc_index = lines.index { |l| l.start_with?('Description:') }
+        message = if desc_index
+                    lines[(desc_index + 1)..-1].reject(&:empty?).join(' | ')
+                  else
+                    lines.reject(&:empty?).last(6).join(' | ')
+                  end
         build_event(source: 'windows', channel: channel, timestamp: stamp,
                     event_id: get.call('Event ID') || get.call('EventID'),
                     level: get.call('Level'), provider: get.call('Provider') || get.call('SourceName'),
@@ -520,16 +534,20 @@ module NetworkAnalyzer
         return str if str.valid_encoding? && str.encoding == Encoding::UTF_8
         return str.encode(Encoding::UTF_8) if str.valid_encoding?
         if platform == 'windows'
-          %w[CP857 CP850].each do |enc|
+          # wevtutil çıktısı Windows-1254 (ISO-8859-9) gelir. CP857/CP850
+          # aynı baytları "²", "■" gibi yanlış karaktere çeviriyordu.
+          # Önce doğru yerel kod sayfasını dene; tanımsız bayt varsa DOS
+          # kod sayfalarına düş.
+          %w[CP1254 ISO-8859-9 CP857 CP850].each do |enc|
             begin
-              converted = str.dup.force_encoding(enc).encode(Encoding::UTF_8)
+              converted = str.dup.force_encoding(enc).encode(Encoding::UTF_8).delete("\0")
               return converted if converted.valid_encoding?
             rescue
               next
             end
           end
         end
-        str.force_encoding(Encoding::UTF_8).encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?')
+        str.force_encoding(Encoding::UTF_8).encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '?').delete("\0")
       rescue
         value.to_s.b.gsub(/[^\x20-\x7E\r\n\t]/, '?').force_encoding(Encoding::UTF_8)
       end

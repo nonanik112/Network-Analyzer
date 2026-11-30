@@ -18,11 +18,13 @@ Amaç: yerel makinede **gerçek** logları toplamak, **gerçek** Sigma kural dos
 ## Log kaynakları
 
 - Windows: `wevtutil qe <channel> /f:text /c:N /rd:true` — salt okunur. İzin verilen kanallar: `Security`, `System`, `Application`, `PowerShell/Operational`. `Security` okunamazsa gerçek `System` kanalına düşülür ve `channel` yanıtta belirtilir.
+  - Çıktı **Windows-1254 / ISO-8859-9** olarak çözülür; CP857/CP850 yalnızca tanımsız bayt varsa düşülecek kod sayfalarıdır. `wevtutil` satır sonlarındaki NUL baytları temizlenir. Böylece `Başarısı`, `özel`, `Kimlik Bilgileri` metinleri bozulmaz.
+  - Olaylar `Event[n]:` işaretine göre ayrıştırılır (`parsing:"event_blocks"`). Boş satır ayıracı yalnızca işaret yoksa fallback olarak kullanılır; açıklama paragrafları `event_id:null` sahte olayları olarak sayılmaz.
 - Linux/macOS: `tail -n N /var/log/auth.log|syslog|secure` veya `journalctl -n N`.
 - Uygulama: `log/authorized_actions.jsonl` (gerçek audit kayıtları).
 - `query` yalnızca metin filtresidir; komut veya XPath enjekte edilmez.
 
-Olay kimliği `source|channel|event_id|timestamp|message` SHA1’idir; içerik tekrarı aynı ID’yi üretir.
+Olay kimliği `source|channel|event_id|timestamp|message` SHA1’idir; içerik tekrarı aynı ID’yi üretir. `collected` gerçek olay sayısıdır; parçalanmış açıklama satırları değildir.
 
 ## Sigma
 
