@@ -104,7 +104,9 @@ module NetworkAnalyzer
         ver = tool_version('bundle-audit', ['bundle-audit', '--version'])
         return unavailable('bundle_audit', 'tool_not_installed') unless ver[:installed]
 
-        out, err, status, timed_out = capture(['bundle-audit', 'check', '--format', 'json'], cwd: ROOT)
+        cmd = Array(ver[:command]).first.to_s == 'bundle-audit' ? ['bundle-audit', 'check', '--format', 'json'] : Array(ver[:command])[0,1] + ['check', '--format', 'json']
+        cmd = ['bundle-audit', 'check', '--format', 'json'] if cmd.empty?
+        out, err, status, timed_out = capture(cmd, cwd: ROOT)
         return timeout_result('bundle_audit', ver, out, err) if timed_out
 
         parsed = parse_json_loose(out)
@@ -163,7 +165,9 @@ module NetworkAnalyzer
 
         Dir.mktmpdir('netanalyzer-brakeman-') do |dir|
           out_path = File.join(dir, 'brakeman.json')
-          cmd = ['brakeman', '-q', '-f', 'json', '--force', '--no-pager', '-p', ROOT, '-o', out_path]
+          base = Array(ver[:command]).first.to_s == 'brakeman' ? ['brakeman'] : Array(ver[:command])[0,1]
+          base = ['brakeman'] if base.empty? || base.first.to_s.empty?
+          cmd = base + ['-q', '-f', 'json', '--force', '--no-pager', '-p', ROOT, '-o', out_path]
           out, err, status, timed_out = capture(cmd, cwd: ROOT)
           return timeout_result('brakeman', ver, out, err) if timed_out
 
@@ -228,7 +232,9 @@ module NetworkAnalyzer
               SuggestExtensions: false
           YAML
 
-          cmd = ['rubocop', '--config', cfg, '--format', 'json', '--only', 'Security', '--force-exclusion', ROOT]
+          base = Array(ver[:command]).first.to_s == 'rubocop' ? ['rubocop'] : Array(ver[:command])[0,1]
+          base = ['rubocop'] if base.empty? || base.first.to_s.empty?
+          cmd = base + ['--config', cfg, '--format', 'json', '--only', 'Security', '--force-exclusion', ROOT]
           out, err, status, timed_out = capture(cmd, cwd: ROOT)
           return timeout_result('rubocop_security', ver, out, err) if timed_out
 
@@ -297,11 +303,18 @@ module NetworkAnalyzer
 
       def tool_version(name, cmd)
         out, _err, status, timed_out = capture(cmd, cwd: ROOT, timeout: 20)
-        return { name: name, installed: false, simulated: false } if timed_out || !status.success?
+        if timed_out || !status&.success?
+          resolved = resolve_windows_command(cmd)
+          if resolved && resolved != cmd
+            out, _err, status, timed_out = capture(resolved, cwd: ROOT, timeout: 20)
+            cmd = resolved if status&.success? && !timed_out
+          end
+        end
+        return { name: name, installed: false, simulated: false, command: cmd } if timed_out || !status&.success?
         text = normalize_text(out).lines.map(&:strip).reject(&:empty?).first.to_s
-        { name: name, installed: true, version: safe_text(text, 120), simulated: false }
+        { name: name, installed: true, version: safe_text(text, 120), simulated: false, command: cmd }
       rescue
-        { name: name, installed: false, simulated: false }
+        { name: name, installed: false, simulated: false, command: cmd }
       end
 
       def capture(cmd, cwd:, timeout: CMD_TIMEOUT)
@@ -309,6 +322,7 @@ module NetworkAnalyzer
         err = +''
         status = nil
         timed_out = false
+        cmd = Array(cmd).map(&:to_s)
         Open3.popen3(*cmd, chdir: cwd) do |stdin, stdout, stderr, wait_thr|
           stdin.close
           out_t = Thread.new { stdout.read }
@@ -327,7 +341,30 @@ module NetworkAnalyzer
         status ||= Struct.new(:success?, :exitstatus).new(false, 1)
         [out, err, status, timed_out]
       rescue => e
-        [+'', e.message.to_s, Struct.new(:success?, :exitstatus).new(false, 1), false]
+        msg = e.message.to_s
+        if windows? && cmd.first && !cmd.first.end_with?('.cmd', '.bat') && msg.include?('CreateProcess')
+          resolved = resolve_windows_command(cmd)
+          return capture(resolved, cwd: cwd, timeout: timeout) if resolved && resolved != cmd
+        end
+        [+'', msg, Struct.new(:success?, :exitstatus).new(false, 1), false]
+      end
+
+      def windows?
+        RbConfig::CONFIG['host_os'].to_s =~ /mswin|mingw|cygwin/i
+      end
+
+      def resolve_windows_command(cmd)
+        return cmd unless windows?
+        cmd = Array(cmd).map(&:to_s)
+        exe = cmd.first.to_s
+        return cmd if exe.empty? || exe.include?('/') || exe.include?('\\') || exe.end_with?('.cmd', '.bat', '.exe')
+        where = "where.exe #{exe} 2>NUL"
+        out, _err, st = Open3.capture3(where)
+        return cmd unless st.success?
+        cand = normalize_text(out).lines.map(&:strip).find { |l| l.end_with?('.cmd', '.bat', '.exe') }
+        cand ? [cand] + cmd[1..] : cmd
+      rescue
+        cmd
       end
 
       def terminate_process(pid)
