@@ -357,11 +357,43 @@ module NetworkAnalyzer
         return cmd unless windows?
         cmd = Array(cmd).map(&:to_s)
         exe = cmd.first.to_s
-        return cmd if exe.empty? || exe.include?('/') || exe.include?('\\') || exe.end_with?('.cmd', '.bat', '.exe')
-        where = "where.exe #{exe} 2>NUL"
-        out, _err, st = Open3.capture3(where)
-        return cmd unless st.success?
-        cand = normalize_text(out).lines.map(&:strip).find { |l| l.end_with?('.cmd', '.bat', '.exe') }
+        return cmd if exe.empty? || exe.include?('/') || exe.include?('\\')
+
+        # already explicit extension
+        if exe.end_with?('.cmd', '.bat', '.exe')
+          return cmd if File.file?(exe)
+        end
+
+        candidates = []
+        # 1) where.exe with absolute path (works even when PATH is stripped)
+        where_exe = File.join(ENV['SystemRoot'] || ENV['WINDIR'] || 'C:\\Windows', 'System32', 'where.exe')
+        if File.file?(where_exe)
+          out, _err, st = Open3.capture3(where_exe, exe)
+          if st.success?
+            normalize_text(out).lines.map(&:strip).each do |l|
+              candidates << l if l.end_with?('.cmd', '.bat', '.exe') && File.file?(l)
+            end
+          end
+        end
+
+        # 2) Ruby bindir / gem bindir fallbacks
+        bindirs = []
+        bindirs << RbConfig::CONFIG['bindir'].to_s
+        begin
+          bindirs << Gem.bindir if defined?(Gem) && Gem.respond_to?(:bindir)
+        rescue StandardError
+          nil
+        end
+        bindirs << File.join(RbConfig::CONFIG['prefix'].to_s, 'bin')
+        bindirs.select! { |d| !d.empty? && Dir.exist?(d) }
+        bindirs.uniq.each do |dir|
+          %w[.cmd .bat .exe].each do |ext|
+            p = File.join(dir, "#{exe}#{ext}")
+            candidates << p if File.file?(p)
+          end
+        end
+
+        cand = candidates.find { |p| p.end_with?('.cmd', '.bat') } || candidates.first
         cand ? [cand] + cmd[1..] : cmd
       rescue
         cmd
