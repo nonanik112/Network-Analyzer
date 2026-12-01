@@ -359,7 +359,7 @@ module NetworkAnalyzer
             spec = Gem::Specification.find_by_name(gem_name)
             bin = spec.bin_file(name)
             cands << [RbConfig.ruby, bin] if bin && File.file?(bin)
-          rescue StandardError
+          rescue StandardError, LoadError
             nil
           end
         end
@@ -368,7 +368,7 @@ module NetworkAnalyzer
         cands << [RbConfig.ruby, '-S', name]
 
         cands.map { |c| Array(c).map(&:to_s) }.uniq
-      rescue
+      rescue StandardError, LoadError
         [Array(base_cmd).map(&:to_s)]
       end
 
@@ -378,20 +378,37 @@ module NetworkAnalyzer
         status = nil
         timed_out = false
         cmd = Array(cmd).map(&:to_s)
-        Open3.popen3(*cmd, chdir: cwd) do |stdin, stdout, stderr, wait_thr|
-          stdin.close
-          out_t = Thread.new { stdout.read }
-          err_t = Thread.new { stderr.read }
-          if wait_thr.join(timeout)
-            status = wait_thr.value
-          else
-            timed_out = true
-            terminate_process(wait_thr.pid)
-            wait_thr.join(5)
-            status = wait_thr.value rescue nil
+        # Dashboard Bundler altında çalışabilir. Çocuk süreçte RUBYOPT=-rbundler/setup
+        # kalırsa Gemfile dışındaki araçlar (bundle-audit/brakeman/rubocop) reddedilir.
+        # Bu yüzden araçları Bundler dışı ortamda çalıştırıyoruz.
+        clean_env = {
+          'RUBYOPT' => nil, 'RUBYLIB' => nil,
+          'BUNDLE_GEMFILE' => nil, 'BUNDLE_BIN_PATH' => nil,
+          'BUNDLER_VERSION' => nil, 'BUNDLE_PATH' => nil,
+          'BUNDLE_APP_CONFIG' => nil, 'BUNDLE_WITHOUT' => nil,
+          'BUNDLE_FROZEN' => nil, 'BUNDLE_DEPLOYMENT' => nil
+        }
+        run = lambda do
+          Open3.popen3(clean_env, *cmd, chdir: cwd) do |stdin, stdout, stderr, wait_thr|
+            stdin.close
+            out_t = Thread.new { stdout.read }
+            err_t = Thread.new { stderr.read }
+            if wait_thr.join(timeout)
+              status = wait_thr.value
+            else
+              timed_out = true
+              terminate_process(wait_thr.pid)
+              wait_thr.join(5)
+              status = wait_thr.value rescue nil
+            end
+            out = out_t.value.to_s
+            err = err_t.value.to_s
           end
-          out = out_t.value.to_s
-          err = err_t.value.to_s
+        end
+        if defined?(Bundler) && Bundler.respond_to?(:with_unbundled_env)
+          Bundler.with_unbundled_env { run.call }
+        else
+          run.call
         end
         status ||= Struct.new(:success?, :exitstatus).new(false, 1)
         [out, err, status, timed_out]
