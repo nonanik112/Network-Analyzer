@@ -74,6 +74,8 @@ begin; require_relative 'credentialed_audit';    rescue LoadError; end
 begin; require_relative 'siem_engine';           rescue LoadError; end
 # Detection Coverage / Gap / MTTD-MTTR — gerçek katalog, gerçek tespit kayıtları
 begin; require_relative 'detection_coverage_engine'; rescue LoadError; end
+# SAST / Dependency Audit — gerçek araç çıktıları, fail-closed
+begin; require_relative 'sast_audit_engine'; rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -4694,6 +4696,27 @@ module NetworkAnalyzer
         return { status: 'unavailable', reason: 'detection_engine_unavailable', simulated: false }.to_json
       end
       NetworkAnalyzer::DetectionCoverageEngine.metrics.to_json
+    end
+
+    # ==========================================
+    # SAST / DEPENDENCY AUDIT — GERÇEK ARAÇ ÇIKTILARI, FAIL-CLOSED
+    # ==========================================
+
+    get '/api/sast/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SastAuditEngine)
+        return { status: 'unavailable', reason: 'sast_engine_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::SastAuditEngine.status.to_json
+    end
+
+    post '/api/sast/scan' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SastAuditEngine)
+        return { status: 'unavailable', reason: 'sast_engine_unavailable', simulated: false }.to_json
+      end
+      body = JSON.parse(request.body.read) rescue {}
+      NetworkAnalyzer::SastAuditEngine.scan(body).to_json
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.
