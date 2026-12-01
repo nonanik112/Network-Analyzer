@@ -31,9 +31,9 @@ module NetworkAnalyzer
     class << self
       def status
         tools = {
-          bundle_audit: tool_version('bundle-audit', ['bundle-audit', '--version']),
-          brakeman: tool_version('brakeman', ['brakeman', '--version']),
-          rubocop: tool_version('rubocop', ['rubocop', '--version'])
+          bundle_audit: tool_version('bundle-audit', ['bundle-audit'], gem_name: 'bundler-audit', exe: 'bundle-audit'),
+          brakeman: tool_version('brakeman', ['brakeman'], gem_name: 'brakeman', exe: 'brakeman'),
+          rubocop: tool_version('rubocop', ['rubocop'], gem_name: 'rubocop', exe: 'rubocop')
         }
         sanitize(
           status: 'available',
@@ -42,6 +42,20 @@ module NetworkAnalyzer
           gemfile: File.file?(File.join(ROOT, 'Gemfile')),
           gemfile_lock: File.file?(File.join(ROOT, 'Gemfile.lock')),
           tools: tools,
+          diagnostics: {
+            windows: windows?,
+            ruby: RbConfig.ruby.to_s,
+            ruby_version: RUBY_VERSION,
+            bindir: RbConfig::CONFIG['bindir'].to_s,
+            gem_bindir: begin
+              defined?(Gem) && Gem.respond_to?(:bindir) ? Gem.bindir.to_s : nil
+            rescue StandardError
+              nil
+            end,
+            system_root: ENV['SystemRoot'] || ENV['WINDIR'],
+            path_present: !ENV['PATH'].to_s.strip.empty?,
+            path_dirs: ENV['PATH'].to_s.split(File::PATH_SEPARATOR).reject(&:empty?).first(20)
+          },
           note: 'Araç çıktıları ham kanıttır; "temiz" sonucu yalnızca ilgili aracın kapsamı için geçerlidir, genel güvenlik garantisi değildir.'
         )
       rescue => e
@@ -101,11 +115,10 @@ module NetworkAnalyzer
         lock = File.join(ROOT, 'Gemfile.lock')
         return unavailable('bundle_audit', 'gemfile_lock_missing', lock) unless File.file?(lock)
 
-        ver = tool_version('bundle-audit', ['bundle-audit', '--version'])
-        return unavailable('bundle_audit', 'tool_not_installed') unless ver[:installed]
+        ver = tool_version('bundle-audit', ['bundle-audit'], gem_name: 'bundler-audit', exe: 'bundle-audit')
+        return unavailable('bundle_audit', 'tool_not_installed', ver[:attempts]) unless ver[:installed]
 
-        cmd = Array(ver[:command]).first.to_s == 'bundle-audit' ? ['bundle-audit', 'check', '--format', 'json'] : Array(ver[:command])[0,1] + ['check', '--format', 'json']
-        cmd = ['bundle-audit', 'check', '--format', 'json'] if cmd.empty?
+        cmd = Array(ver[:launcher]) + ['check', '--format', 'json']
         out, err, status, timed_out = capture(cmd, cwd: ROOT)
         return timeout_result('bundle_audit', ver, out, err) if timed_out
 
@@ -160,14 +173,12 @@ module NetworkAnalyzer
       # ------------------------- BRAKEMAN -------------------------
 
       def run_brakeman
-        ver = tool_version('brakeman', ['brakeman', '--version'])
-        return unavailable('brakeman', 'tool_not_installed') unless ver[:installed]
+        ver = tool_version('brakeman', ['brakeman'], gem_name: 'brakeman', exe: 'brakeman')
+        return unavailable('brakeman', 'tool_not_installed', ver[:attempts]) unless ver[:installed]
 
         Dir.mktmpdir('netanalyzer-brakeman-') do |dir|
           out_path = File.join(dir, 'brakeman.json')
-          base = Array(ver[:command]).first.to_s == 'brakeman' ? ['brakeman'] : Array(ver[:command])[0,1]
-          base = ['brakeman'] if base.empty? || base.first.to_s.empty?
-          cmd = base + ['-q', '-f', 'json', '--force', '--no-pager', '-p', ROOT, '-o', out_path]
+          cmd = Array(ver[:launcher]) + ['-q', '-f', 'json', '--force', '--no-pager', '-p', ROOT, '-o', out_path]
           out, err, status, timed_out = capture(cmd, cwd: ROOT)
           return timeout_result('brakeman', ver, out, err) if timed_out
 
@@ -220,8 +231,8 @@ module NetworkAnalyzer
       # ------------------------- RUBOCOP SECURITY -------------------------
 
       def run_rubocop_security
-        ver = tool_version('rubocop', ['rubocop', '--version'])
-        return unavailable('rubocop_security', 'tool_not_installed') unless ver[:installed]
+        ver = tool_version('rubocop', ['rubocop'], gem_name: 'rubocop', exe: 'rubocop')
+        return unavailable('rubocop_security', 'tool_not_installed', ver[:attempts]) unless ver[:installed]
 
         Dir.mktmpdir('netanalyzer-rubocop-') do |dir|
           cfg = File.join(dir, 'rubocop.yml')
@@ -232,9 +243,7 @@ module NetworkAnalyzer
               SuggestExtensions: false
           YAML
 
-          base = Array(ver[:command]).first.to_s == 'rubocop' ? ['rubocop'] : Array(ver[:command])[0,1]
-          base = ['rubocop'] if base.empty? || base.first.to_s.empty?
-          cmd = base + ['--config', cfg, '--format', 'json', '--only', 'Security', '--force-exclusion', ROOT]
+          cmd = Array(ver[:launcher]) + ['--config', cfg, '--format', 'json', '--only', 'Security', '--force-exclusion', ROOT]
           out, err, status, timed_out = capture(cmd, cwd: ROOT)
           return timeout_result('rubocop_security', ver, out, err) if timed_out
 
@@ -301,20 +310,66 @@ module NetworkAnalyzer
 
       # ------------------------- HELPERS -------------------------
 
-      def tool_version(name, cmd)
-        out, _err, status, timed_out = capture(cmd, cwd: ROOT, timeout: 20)
-        if timed_out || !status&.success?
-          resolved = resolve_windows_command(cmd)
-          if resolved && resolved != cmd
-            out, _err, status, timed_out = capture(resolved, cwd: ROOT, timeout: 20)
-            cmd = resolved if status&.success? && !timed_out
+      def tool_version(name, base_cmd, gem_name: nil, exe: nil)
+        launchers = candidate_launchers(base_cmd, gem_name: gem_name, exe: exe || name)
+        attempts = []
+        launchers.uniq.first(12).each do |launcher|
+          test_cmd = Array(launcher) + ['--version']
+          out, err, status, timed_out = capture(test_cmd, cwd: ROOT, timeout: 20)
+          ok = status&.success? && !timed_out
+          text = normalize_text(out).lines.map(&:strip).reject(&:empty?).first.to_s
+          attempts << {
+            command: test_cmd,
+            ok: ok,
+            exitstatus: status.respond_to?(:exitstatus) ? status.exitstatus : nil,
+            stdout: safe_text(text, 160),
+            stderr: safe_text(normalize_text(err), 240)
+          }
+          next unless ok
+          return {
+            name: name, installed: true, version: safe_text(text, 120),
+            simulated: false, launcher: Array(launcher), command: test_cmd,
+            attempts: attempts
+          }
+        end
+        { name: name, installed: false, simulated: false, launcher: nil, attempts: attempts }
+      rescue => e
+        { name: name, installed: false, simulated: false, reason: e.class.to_s,
+          message: safe_text(e.message, 240), launcher: nil, attempts: [] }
+      end
+
+      def candidate_launchers(base_cmd, gem_name: nil, exe: nil)
+        base = Array(base_cmd).map(&:to_s)
+        name = exe || File.basename(base.first.to_s)
+        cands = [base]
+
+        resolved = resolve_windows_command(base)
+        cands << resolved if resolved && resolved != base
+
+        if windows?
+          cmd_exe = File.join(ENV['SystemRoot'] || ENV['WINDIR'] || 'C:\\Windows', 'System32', 'cmd.exe')
+          if File.file?(cmd_exe)
+            cands << [cmd_exe, '/c'] + resolved
+            cands << [cmd_exe, '/c'] + base if resolved == base
           end
         end
-        return { name: name, installed: false, simulated: false, command: cmd } if timed_out || !status&.success?
-        text = normalize_text(out).lines.map(&:strip).reject(&:empty?).first.to_s
-        { name: name, installed: true, version: safe_text(text, 120), simulated: false, command: cmd }
+
+        if defined?(Gem) && gem_name
+          begin
+            spec = Gem::Specification.find_by_name(gem_name)
+            bin = spec.bin_file(name)
+            cands << [RbConfig.ruby, bin] if bin && File.file?(bin)
+          rescue StandardError
+            nil
+          end
+        end
+
+        # Last resort: ruby -S (uses PATH/gem bin)
+        cands << [RbConfig.ruby, '-S', name]
+
+        cands.map { |c| Array(c).map(&:to_s) }.uniq
       rescue
-        { name: name, installed: false, simulated: false, command: cmd }
+        [Array(base_cmd).map(&:to_s)]
       end
 
       def capture(cmd, cwd:, timeout: CMD_TIMEOUT)
@@ -341,16 +396,11 @@ module NetworkAnalyzer
         status ||= Struct.new(:success?, :exitstatus).new(false, 1)
         [out, err, status, timed_out]
       rescue => e
-        msg = e.message.to_s
-        if windows? && cmd.first && !cmd.first.end_with?('.cmd', '.bat') && msg.include?('CreateProcess')
-          resolved = resolve_windows_command(cmd)
-          return capture(resolved, cwd: cwd, timeout: timeout) if resolved && resolved != cmd
-        end
-        [+'', msg, Struct.new(:success?, :exitstatus).new(false, 1), false]
+        [+'', e.message.to_s, Struct.new(:success?, :exitstatus).new(false, 1), false]
       end
 
       def windows?
-        RbConfig::CONFIG['host_os'].to_s =~ /mswin|mingw|cygwin/i
+        !!(RbConfig::CONFIG['host_os'].to_s =~ /mswin|mingw|cygwin/i)
       end
 
       def resolve_windows_command(cmd)
@@ -359,24 +409,25 @@ module NetworkAnalyzer
         exe = cmd.first.to_s
         return cmd if exe.empty? || exe.include?('/') || exe.include?('\\')
 
-        # already explicit extension
         if exe.end_with?('.cmd', '.bat', '.exe')
           return cmd if File.file?(exe)
         end
 
         candidates = []
-        # 1) where.exe with absolute path (works even when PATH is stripped)
         where_exe = File.join(ENV['SystemRoot'] || ENV['WINDIR'] || 'C:\\Windows', 'System32', 'where.exe')
         if File.file?(where_exe)
-          out, _err, st = Open3.capture3(where_exe, exe)
-          if st.success?
-            normalize_text(out).lines.map(&:strip).each do |l|
-              candidates << l if l.end_with?('.cmd', '.bat', '.exe') && File.file?(l)
+          begin
+            out, _err, st = Open3.capture3(where_exe, exe)
+            if st.success?
+              normalize_text(out).lines.map(&:strip).each do |l|
+                candidates << l if l.end_with?('.cmd', '.bat', '.exe') && File.file?(l)
+              end
             end
+          rescue StandardError
+            nil
           end
         end
 
-        # 2) Ruby bindir / gem bindir fallbacks
         bindirs = []
         bindirs << RbConfig::CONFIG['bindir'].to_s
         begin
