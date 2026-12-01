@@ -65,7 +65,7 @@ module NetworkAnalyzer
       def scan(input = {})
         input ||= {}
         requested = Array(input['tools'] || input[:tools]).map { |v| safe_text(v, 40).strip.downcase }.reject(&:empty?)
-        requested = %w[bundle_audit brakeman rubocop] if requested.empty?
+        requested = %w[bundle_audit brakeman rubocop_security] if requested.empty?
 
         results = {}
         requested.each do |tool|
@@ -236,9 +236,10 @@ module NetworkAnalyzer
 
         Dir.mktmpdir('netanalyzer-rubocop-') do |dir|
           cfg = File.join(dir, 'rubocop.yml')
+          target_ruby = RUBY_VERSION.split('.').first(2).join('.')
           File.write(cfg, <<~YAML)
             AllCops:
-              TargetRubyVersion: 4.0
+              TargetRubyVersion: #{target_ruby}
               NewCops: disable
               SuggestExtensions: false
           YAML

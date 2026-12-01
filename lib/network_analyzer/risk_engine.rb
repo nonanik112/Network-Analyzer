@@ -143,6 +143,8 @@ module NetworkAnalyzer
       def tracker_status
         tracker = load_tracker
         sanitize(tracker_summary(tracker).merge(
+          status: 'available',
+          simulated: false,
           path: TRACKER_FILE,
           available: File.file?(TRACKER_FILE),
           note: 'Tracker yerel JSON dosyasıdır; otomatik kapatma yapılmaz.'

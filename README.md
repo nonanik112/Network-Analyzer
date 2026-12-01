@@ -105,9 +105,9 @@ ruby app.rb --port=4567
 ## Gereksinimler
 
 - Ruby >= 3.0
-- Linux/macOS/WSL (Windows'ta WSL gerekli)
-- Root yetkisi (monitor/dashboard için)
-- Nmap, Hydra, Nikto vb. pentest araçları (opsiyonel, kurulum ekranından kurulabilir)
+- Windows (yerel PowerShell), Linux veya macOS; WSL yalnızca isteğe bağlıdır (WSL içindeki `nmap`/`tcpdump` gibi araçlar için)
+- Yönetici/root yetkisi yalnızca paket yakalama (Npcap/pktmon) ve bazı salt-okunur OS sorguları için gerekir
+- Nmap, Hydra, Nikto vb. pentest araçları (opsiyonel; yoksa ilgili modül fail-closed döner)
 
 ## Lisans
 

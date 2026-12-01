@@ -30,8 +30,11 @@ module NetworkAnalyzer
     class << self
       def status
         ensure_loaded
+        available = !@index.nil?
         {
-          available: !@index.nil?,
+          status: available ? 'available' : 'unavailable',
+          simulated: false,
+          available: available,
           feed_path: FEED_PATH,
           loaded_from: @loaded_from,
           technique_count: @index ? @index.length : 0,
