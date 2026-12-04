@@ -2471,10 +2471,81 @@ function exSteps(){
               const domain = (document.getElementById('osint-exp-domain').value || '').trim();
               const email = (document.getElementById('osint-exp-email').value || '').trim();
               const consent = !!(document.getElementById('osint-exp-consent') && document.getElementById('osint-exp-consent').checked);
-              if(!ip && !domain){ o.textContent = 'Kendi IP veya domain adresini gir.'; return; }
+              if(!ip && !domain && !email){ o.textContent = 'Kendi IP, domain veya e-posta adresini gir.'; return; }
+              if(email && !consent){ o.textContent = 'E-posta kontrolü için "Bu e-posta bana ait" kutusunu işaretle.'; return; }
               o.textContent = 'RDAP / InternetDB / CT log kaynakları sorgulanıyor...';
               try { const d = await osintPost('/api/osint/exposure', {ip:ip, domain:domain, email:email, consent:consent}); osintShow('osint-exp-result', d); osintLog('exposure', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintDnsInventory(){
+              const o = document.getElementById('osint-dnsinv-result');
+              const domain = (document.getElementById('osint-dnsinv-domain').value || '').trim();
+              if(!domain){ o.textContent = 'Kendi domain adını gir.'; return; }
+              o.textContent = 'Gerçek DNS kayıt envanteri sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/dns-inventory', {domain:domain}); osintShow('osint-dnsinv-result', d); osintLog('dns_inventory', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintTls(){
+              const o = document.getElementById('osint-tls-result');
+              const domain = (document.getElementById('osint-tls-domain').value || '').trim();
+              if(!domain){ o.textContent = 'Kendi domain adını gir.'; return; }
+              o.textContent = '443/TLS sertifikası doğrulanıyor...';
+              try { const d = await osintPost('/api/osint/tls-certificate', {domain:domain}); osintShow('osint-tls-result', d); osintLog('tls_certificate', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintHttpHeaders(){
+              const o = document.getElementById('osint-http-result');
+              const domain = (document.getElementById('osint-http-domain').value || '').trim();
+              if(!domain){ o.textContent = 'Kendi domain adını gir.'; return; }
+              o.textContent = 'HTTP güvenlik başlıkları okunuyor...';
+              try { const d = await osintPost('/api/osint/http-headers', {domain:domain}); osintShow('osint-http-result', d); osintLog('http_headers', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintIpRep(){
+              const o = document.getElementById('osint-rep-result');
+              const ip = (document.getElementById('osint-rep-ip').value || '').trim();
+              if(!ip){ o.textContent = 'Kendi genel IP adresini gir.'; return; }
+              o.textContent = 'PTR / AbuseIPDB / InternetDB sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/ip-reputation', {ip:ip}); osintShow('osint-rep-result', d); osintLog('ip_reputation', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintFingerprint(){
+              const o = document.getElementById('osint-fp-result');
+              if(!o) return;
+              o.textContent = 'Tarayıcı parmak izi yerel olarak hesaplanıyor...';
+              let webgl = '';
+              try {
+                const c = document.createElement('canvas');
+                const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+                if(gl){
+                  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+                  webgl = dbg ? (gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) + ' / ' + gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+                }
+              } catch(e) {}
+              const attrs = {
+                user_agent: navigator.userAgent,
+                platform: navigator.platform,
+                languages: navigator.languages || [navigator.language],
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                screen: { width: screen.width, height: screen.height, color_depth: screen.colorDepth, pixel_ratio: window.devicePixelRatio },
+                viewport: { width: window.innerWidth, height: window.innerHeight },
+                hardware_concurrency: navigator.hardwareConcurrency || null,
+                device_memory_gb: navigator.deviceMemory || null,
+                touch_points: navigator.maxTouchPoints || 0,
+                cookie_enabled: navigator.cookieEnabled,
+                do_not_track: navigator.doNotTrack || null,
+                prefers_dark: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches,
+                webgl_renderer: webgl
+              };
+              let hash = null;
+              try {
+                const data = new TextEncoder().encode(JSON.stringify(attrs));
+                const digest = await crypto.subtle.digest('SHA-256', data);
+                hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+              } catch(e) {}
+              const d = {status:'completed', simulated:false, self_only:true, fingerprint_sha256:hash, attributes:attrs,
+                note:'Bu yalnızca bu tarayıcı/cihaz için yerel gözlemdir; kimlik kanıtı değildir. Parmak izi benzersizliği garanti etmez.'};
+              osintShow('osint-fp-result', d); osintLog('browser_fingerprint', d);
             }
             async function osintPlaybook(){
               const o = document.getElementById('osint-playbook-result');
@@ -2551,6 +2622,63 @@ function exSteps(){
                     <button class="btn bo" onclick="osintDnsPosture()">📧 Duruşu Sorgula</button>
                   </div>
                   <pre id="osint-domain-result" class="out" style="min-height:200px;max-height:420px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🗂</span> DNS Envanteri (kendi domain'in)</div>
+                <div class="pb">
+                  <div class="infobox">A, AAAA, MX, NS, TXT, CAA, SOA ve CNAME kayıtları gerçek DNS-over-HTTPS ile okunur. Kayıt yokluğu <b>olgu</b> olarak raporlanır; güvenlik/uyumluluk hükmü verilmez.</div>
+                  <div class="row">
+                    <input type="text" id="osint-dnsinv-domain" placeholder="ornek.com" style="flex:1">
+                    <button class="btn bo" onclick="osintDnsInventory()">🗂 Envanteri Getir</button>
+                  </div>
+                  <pre id="osint-dnsinv-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🔐</span> TLS Sertifikası (kendi domain'in, 443)</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek TLS bağlantısı kurulur; sertifika zinciri, konu/issuer, SAN, geçerlilik tarihleri, kalan gün ve TLS sürümü raporlanır. Doğrulama başarısızsa sertifika bilgisi güvenilir sayılmaz.</div>
+                  <div class="row">
+                    <input type="text" id="osint-tls-domain" placeholder="ornek.com" style="flex:1">
+                    <button class="btn bo" onclick="osintTls()">🔐 Sertifikayı İncele</button>
+                  </div>
+                  <pre id="osint-tls-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🧱</span> HTTP Güvenlik Başlıkları (kendi domain'in)</div>
+                <div class="pb">
+                  <div class="infobox">HSTS, CSP, X-Frame-Options/frame-ancestors, X-Content-Type-Options, Referrer-Policy, Permissions-Policy ve cookie/CORS başlıkları okunur. Başlık yokluğu tek başına zafiyet kanıtı değildir.</div>
+                  <div class="row">
+                    <input type="text" id="osint-http-domain" placeholder="ornek.com" style="flex:1">
+                    <button class="btn bo" onclick="osintHttpHeaders()">🧱 Başlıkları Oku</button>
+                  </div>
+                  <pre id="osint-http-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🛰</span> IP İtibarı / Reverse DNS (kendi IP'n)</div>
+                <div class="pb">
+                  <div class="infobox">PTR kaydı, Shodan InternetDB ve <code>ABUSEIPDB_API_KEY</code> varsa AbuseIPDB skoru sorgulanır. Skor/bildirim yokluğu <b>"temiz" demek değildir</b>.</div>
+                  <div class="row">
+                    <input type="text" id="osint-rep-ip" placeholder="Kendi genel IP'n" style="flex:1">
+                    <button class="btn bo" onclick="osintIpRep()">🛰 İtibarı Sorgula</button>
+                  </div>
+                  <pre id="osint-rep-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🧬</span> Tarayıcı Parmak İzi (yalnızca bu tarayıcı)</div>
+                <div class="pb">
+                  <div class="infobox">Ekran, dil, saat dilimi, platform, WebGL renderer ve donanım bilgileri <b>yerel</b> olarak okunur; SHA-256 parmak izi hesaplanır. Bu bir kimlik kanıtı değildir ve hiçbir hedefe gönderilmez.</div>
+                  <button class="btn bo" onclick="osintFingerprint()" style="margin-bottom:8px">🧬 Parmak İzini Hesapla</button>
+                  <pre id="osint-fp-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz hesaplanmadı.</pre>
                 </div>
               </div>
 

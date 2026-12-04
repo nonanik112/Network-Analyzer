@@ -4763,6 +4763,58 @@ module NetworkAnalyzer
       end
     end
 
+    post '/api/osint/dns-inventory' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.dns_inventory(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/tls-certificate' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.tls_certificate(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/http-headers' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.http_security_headers(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/ip-reputation' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.ip_reputation(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
     get '/api/osint/leak-config' do
       content_type :json
       unless defined?(NetworkAnalyzer::OsintEngine)

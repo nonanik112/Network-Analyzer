@@ -44,6 +44,8 @@ module NetworkAnalyzer
       'icanhazip'   => 'https://icanhazip.com'
     }.freeze
 
+    IPV6_ENDPOINT = 'https://api6.ipify.org?format=json'.freeze
+
     TRACE_ENDPOINTS = {
       'cloudflare' => 'https://www.cloudflare.com/cdn-cgi/trace'
     }.freeze
@@ -52,6 +54,7 @@ module NetworkAnalyzer
 
     GEO_ENDPOINT = 'https://ipwho.is/'.freeze
     SHODAN_INTERNETDB = 'https://internetdb.shodan.io/'.freeze
+    ABUSEIPDB_ENDPOINT = 'https://api.abuseipdb.com/api/v2/check'.freeze
     CRT_SH = 'https://crt.sh/?q=%s&output=json'.freeze
     CERTSPOTTER = 'https://api.certspotter.com/v1/issuances?domain=%s&include_subdomains=true&expand=dns_names'.freeze
     RDAP = 'https://rdap.org/'.freeze
@@ -72,7 +75,10 @@ module NetworkAnalyzer
     ].map { |r| IPAddr.new(r) }.freeze
 
     DKIM_SELECTORS = %w[default google selector1 selector2 s1 s2 mail k1 dkim mta].freeze
-    DNS_TYPE_NUMBERS = { 'A' => 1, 'AAAA' => 28, 'TXT' => 16, 'MX' => 15, 'DNSKEY' => 48, 'CNAME' => 5 }.freeze
+    DNS_TYPE_NUMBERS = {
+      'A' => 1, 'NS' => 2, 'CNAME' => 5, 'SOA' => 6, 'PTR' => 12,
+      'MX' => 15, 'TXT' => 16, 'AAAA' => 28, 'SRV' => 33, 'DNSKEY' => 48, 'CAA' => 257
+    }.freeze
 
     @mutex = Mutex.new
     @self_ip_cache = nil
@@ -93,9 +99,11 @@ module NetworkAnalyzer
           allowlisted_ips: assets[:ips],
           allowlisted_domains: assets[:domains],
           hibp_key_present: !ENV['NETANALYZER_HIBP_API_KEY'].to_s.strip.empty?,
+          abuseipdb_key_present: !ENV['ABUSEIPDB_API_KEY'].to_s.strip.empty?,
           stun_servers: STUN_SERVERS,
           ip_endpoints: IP_ENDPOINTS.keys,
-          capabilities: %w[self_ip dns_resolver leak_config dns_posture mail_headers client_view exposure playbook audit],
+          ipv6_endpoint: IPV6_ENDPOINT,
+          capabilities: %w[self_ip ipv6 dns_resolver leak_config dns_inventory dns_posture tls_certificate http_headers mail_headers client_view browser_fingerprint ip_reputation reverse_dns exposure playbook audit],
           note: 'Sonuçlar gerçek yanıtlardır. Kaynak erişilemezse unavailable döner; karşı taraf IP tespiti bu modülün kapsamı dışıdır.'
         )
       rescue => e
@@ -132,14 +140,15 @@ module NetworkAnalyzer
         if consensus.nil?
           return sanitize(
             status: 'unavailable', reason: 'all_ip_sources_unavailable', simulated: false,
-            self_only: true, sources: results,
+            self_only: true, sources: results, ipv6: ipv6_lookup,
             note: 'Hiçbir genel IP kaynağı yanıt vermedi; IP uydurulmaz. Ağ/proxy erişimini kontrol edin.'
           )
         end
 
         enrichment = {
           geo: geo_lookup(consensus),
-          rdap: rdap_lookup('ip', consensus)
+          rdap: rdap_lookup('ip', consensus),
+          reverse_dns: reverse_dns(consensus)
         }
 
         out = sanitize(
@@ -149,11 +158,13 @@ module NetworkAnalyzer
           ip: consensus,
           ip_version: IPAddr.new(consensus).ipv6? ? 6 : 4,
           ip_scope: public_ip?(consensus) ? 'public' : 'non_public',
+          ipv6: ipv6_lookup,
           consistent: consistent,
           observed_values: tally,
           sources: results,
           geo: enrichment[:geo],
           rdap: enrichment[:rdap],
+          reverse_dns: enrichment[:reverse_dns],
           note: consistent ? 'Tüm kaynaklar aynı IP üzerinde uzlaştı.' : 'Kaynaklar farklı IP döndürdü; split-tunnel/proxy olabilir. Yorum yapılmaz, ham gözlem verilir.'
         )
         store_self_ip(consensus)
@@ -182,6 +193,196 @@ module NetworkAnalyzer
           elapsed_ms: ms_since(started),
           observation: resolver_observation(data, trace),
           note: 'Resolver farklı ülke/ASN gösteriyorsa VPN veya ECS etkisi olabilir; bu bir kesin "sızıntı" hükmü değildir.'
+        )
+      rescue => e
+        error(e)
+      end
+
+      # ----------------------------------------------------------- dns_inventory
+      # Kendi domain'inin tam DNS envanteri (yalnızca kayıt olguları).
+      def dns_inventory(input)
+        input ||= {}
+        domain = normalize_domain(text(input['domain'] || input[:domain], 253))
+        return err('domain_required') if domain.nil?
+
+        gate = authorize_domain(domain)
+        return gate unless gate[:ok]
+
+        types = %w[A AAAA MX NS TXT CAA SOA CNAME]
+        records = {}
+        types.each { |t| records[t] = doh_records(domain, t) }
+        available = records.values.any? { |r| r[:source] }
+
+        observations = []
+        observations << { id: 'no_mx', fact: 'MX kaydı görünmedi.', attention: false } if records['MX'][:values].empty?
+        observations << { id: 'no_ns', fact: 'NS kaydı görünmedi (yetkili DNS okunamadı).', attention: false } if records['NS'][:values].empty?
+        observations << { id: 'no_caa', fact: 'CAA kaydı yok; sertifika otoritesi kısıtı tanımlı değil.', attention: false } if records['CAA'][:values].empty?
+        observations << { id: 'single_ns', fact: 'Yalnızca 1 NS kaydı görünüyor.', attention: true } if records['NS'][:values].length == 1
+
+        sanitize(
+          status: available ? 'completed' : 'unavailable',
+          simulated: false, self_only: true,
+          domain: domain,
+          records: records.transform_values { |r| { values: r[:values], ad: r[:ad], source: r[:source], error: r[:error] } },
+          dnssec_ad: records.values.any? { |r| r[:ad] },
+          observations: observations,
+          compliance_decision: 'not_evaluated',
+          note: 'Bu bir DNS kayıt envanteridir; kayıt yokluğu tek başına güvenlik veya uyumluluk kararı değildir.'
+        )
+      rescue => e
+        error(e)
+      end
+
+      # --------------------------------------------------------- tls_certificate
+      # Kendi domain'inin 443 sertifikası; doğrulama başarısızsa unavailable/error.
+      def tls_certificate(input)
+        input ||= {}
+        domain = normalize_domain(text(input['domain'] || input[:domain], 253))
+        return err('domain_required') if domain.nil?
+
+        gate = authorize_domain(domain)
+        return gate unless gate[:ok]
+
+        ctx = OpenSSL::SSL::SSLContext.new
+        ctx.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER)
+        ctx.verify_hostname = true if ctx.respond_to?(:verify_hostname=)
+
+        ssl = nil
+        tcp = nil
+        cert = nil
+        details = {}
+        Timeout.timeout(15) do
+          tcp = Socket.tcp(domain, 443, connect_timeout: 8)
+          ssl = OpenSSL::SSL::SSLSocket.new(tcp, ctx)
+          ssl.hostname = domain if ssl.respond_to?(:hostname=)
+          ssl.sync_close = true
+          ssl.connect
+          ssl.post_connection_check(domain)
+          cert = ssl.peer_cert
+          raise OpenSSL::SSL::SSLError, 'no_peer_certificate' unless cert
+
+          details = {
+            tls_version: ssl.ssl_version,
+            cipher: ssl.cipher&.first,
+            chain_length: ssl.peer_cert_chain&.length
+          }
+        end
+
+        days_remaining = ((cert.not_after - Time.now) / 86_400).floor
+        san_ext = cert.extensions.find { |e| e.oid == 'subjectAltName' }
+        observations = []
+        observations << { id: 'certificate_expired', fact: 'Sertifika süresi dolmuş.', attention: true } if days_remaining.negative?
+        observations << { id: 'certificate_expiring', fact: "Sertifikanın bitmesine #{days_remaining} gün kaldı.", attention: true } if days_remaining >= 0 && days_remaining <= 30
+        observations << { id: 'self_signed', fact: 'Sertifika kendinden imzalı görünüyor.', attention: true } if cert.subject.to_s == cert.issuer.to_s
+        observations << { id: 'legacy_tls', fact: "TLS sürümü #{details[:tls_version]}.", attention: true } if %w[TLSv1 TLSv1.1].include?(details[:tls_version])
+
+        sanitize(
+          status: 'completed', simulated: false, self_only: true,
+          domain: domain,
+          hostname_verified: true,
+          subject: cert.subject.to_s,
+          issuer: cert.issuer.to_s,
+          serial: cert.serial.to_s,
+          not_before: cert.not_before.utc.iso8601,
+          not_after: cert.not_after.utc.iso8601,
+          days_remaining: days_remaining,
+          expired: days_remaining.negative?,
+          self_signed: cert.subject.to_s == cert.issuer.to_s,
+          san: san_ext ? san_ext.value : [],
+          tls: details,
+          observations: observations,
+          compliance_decision: 'not_evaluated',
+          note: 'Sertifika doğrulaması yapıldı; bu bir zafiyet veya uyumluluk kararı değildir.'
+        )
+      rescue OpenSSL::SSL::SSLError => e
+        sanitize(
+          status: 'error', reason: 'tls_verification_failed', simulated: false, self_only: true,
+          domain: domain, detail: text(e.message, 240),
+          note: 'TLS doğrulaması başarısız; sertifika bilgisi güvenilir kabul edilmedi.'
+        )
+      rescue Timeout::Error, SocketError, SystemCallError => e
+        sanitize(
+          status: 'unavailable', reason: 'tls_connect_failed', simulated: false, self_only: true,
+          domain: domain, detail: text(e.message, 240)
+        )
+      rescue => e
+        error(e)
+      ensure
+        begin; ssl.close if ssl; rescue; end
+        begin; tcp.close if tcp; rescue; end
+      end
+
+      # ------------------------------------------------------ http_security_headers
+      # Kendi domain'inin HTTP güvenlik başlıkları; yalnızca olgu listeler.
+      def http_security_headers(input)
+        input ||= {}
+        domain = normalize_domain(text(input['domain'] || input[:domain], 253))
+        return err('domain_required') if domain.nil?
+
+        gate = authorize_domain(domain)
+        return gate unless gate[:ok]
+
+        res = http_get_headers("https://#{domain}/", timeout: 9, max_redirects: 2)
+        return sanitize(status: 'unavailable', reason: res[:error] || 'no_response', simulated: false,
+                        self_only: true, domain: domain) unless res[:ok]
+
+        h = res[:headers] || {}
+        csp = h['content-security-policy'].to_s
+        missing = []
+        missing << 'strict-transport-security' if h['strict-transport-security'].to_s.empty?
+        missing << 'content-security-policy' if csp.empty?
+        missing << 'x-content-type-options' if h['x-content-type-options'].to_s.empty?
+        missing << 'x-frame-options' if h['x-frame-options'].to_s.empty? && !csp.downcase.include?('frame-ancestors')
+        missing << 'referrer-policy' if h['referrer-policy'].to_s.empty?
+        missing << 'permissions-policy' if h['permissions-policy'].to_s.empty? && h['feature-policy'].to_s.empty?
+
+        observations = missing.map do |name|
+          { id: "missing_#{name.tr('-', '_')}", fact: "#{name} başlığı yok.", attention: true }
+        end
+        cookie = h['set-cookie'].to_s
+        if !cookie.empty? && (!cookie.match?(/;\s*secure\b/i) || !cookie.match?(/;\s*httponly\b/i))
+          observations << { id: 'cookie_flags_missing', fact: 'Set-Cookie içinde Secure veya HttpOnly eksik olabilir.', attention: true }
+        end
+        if h['access-control-allow-origin'].to_s == '*' && h['access-control-allow-credentials'].to_s.downcase == 'true'
+          observations << { id: 'cors_wildcard_with_credentials', fact: 'ACAO=* ve ACAC=true birlikte görünüyor.', attention: true }
+        end
+        if h['server'] || h['x-powered-by']
+          observations << { id: 'technology_disclosure',
+                             fact: "Sunucu teknoloji başlıkları: #{[h['server'], h['x-powered-by']].compact.join(' / ')}",
+                             attention: false }
+        end
+
+        sanitize(
+          status: 'completed', simulated: false, self_only: true,
+          requested_url: "https://#{domain}/",
+          final_url: res[:final_url],
+          http_status: res[:code],
+          headers: h,
+          observations: observations,
+          compliance_decision: 'not_evaluated',
+          note: 'Başlık yokluğu tek başına zafiyet kanıtı değildir; tarayıcı davranışı ve uygulama bağlamı gerekir.'
+        )
+      rescue => e
+        error(e)
+      end
+
+      # ----------------------------------------------------------- ip_reputation
+      # Kendi IP'niz için PTR + AbuseIPDB + Shodan InternetDB gözlemi.
+      def ip_reputation(input)
+        input ||= {}
+        ip = normalize_ip(input['ip'] || input[:ip])
+        return err('ip_required') if ip.nil?
+
+        gate = authorize_ip(ip)
+        return gate unless gate[:ok]
+
+        sanitize(
+          status: 'completed', simulated: false, self_only: true,
+          ip: ip,
+          reverse_dns: reverse_dns(ip),
+          abuseipdb: abuseipdb_lookup(ip),
+          internetdb: shodan_internetdb(ip),
+          note: 'İtibar kaydı yokluğu "temiz" demek değildir; her kaynak kendi durumunu taşır.'
         )
       rescue => e
         error(e)
@@ -410,8 +611,9 @@ module NetworkAnalyzer
         input ||= {}
         ip     = normalize_ip(input['ip'] || input[:ip])
         domain = normalize_domain(text(input['domain'] || input[:domain], 253))
+        email  = text(input['email'] || input[:email], 254).strip
 
-        return err('ip_or_domain_required') if ip.nil? && domain.nil?
+        return err('ip_domain_or_email_required') if ip.nil? && domain.nil? && email.empty?
 
         if ip
           gate = authorize_ip(ip)
@@ -421,12 +623,18 @@ module NetworkAnalyzer
           gate = authorize_domain(domain)
           return gate unless gate[:ok]
         end
+        unless email.empty?
+          gate = authorize_email(email, input)
+          return gate unless gate[:ok]
+        end
 
-        result = { status: 'completed', simulated: false, self_only: true, ip: ip, domain: domain }
+        result = { status: 'completed', simulated: false, self_only: true, ip: ip, domain: domain, email: email }
 
         if ip
           result[:rdap] = rdap_lookup('ip', ip)
+          result[:reverse_dns] = reverse_dns(ip)
           result[:internetdb] = shodan_internetdb(ip)
+          result[:abuseipdb] = abuseipdb_lookup(ip)
         end
 
         if domain
@@ -434,11 +642,7 @@ module NetworkAnalyzer
           result[:certificate_transparency] = crt_sh(domain)
         end
 
-        email = text(input['email'] || input[:email], 254).strip
-        if !email.empty?
-          consent = input['consent'] == true || input[:consent] == true
-          result[:breach_check] = hibp_lookup(email, consent)
-        end
+        result[:breach_check] = hibp_lookup(email, true) unless email.empty?
 
         result[:note] = 'InternetDB kaydı yokluğu "güvenli" demek değildir; yalnızca o kaynakta kayıt olmadığını gösterir.'
         sanitize(result)
@@ -600,7 +804,7 @@ module NetworkAnalyzer
 
       # ------------------------------------------------------------- HTTP layer
 
-      def http_get(url, timeout: HTTP_TIMEOUT, max_redirects: 3, limit: MAX_BODY, accept: nil)
+      def http_get(url, timeout: HTTP_TIMEOUT, max_redirects: 3, limit: MAX_BODY, accept: nil, headers: {})
         uri = URI.parse(url)
         return { ok: false, error: 'invalid_scheme' } unless %w[http https].include?(uri.scheme)
 
@@ -610,6 +814,7 @@ module NetworkAnalyzer
           req['User-Agent'] = 'NetAnalyzer-OSINT/1.0 (self-audit)'
           req['Accept'] = accept || 'application/json, text/plain, */*'
           req['Accept-Encoding'] = 'identity'
+          headers.each { |k, v| req[k.to_s] = v.to_s }
 
           res = Net::HTTP.start(
             uri.host, uri.port,
@@ -637,6 +842,72 @@ module NetworkAnalyzer
         { ok: false, error: e.class.to_s }
       end
 
+      def http_get_headers(url, timeout: 9, max_redirects: 2)
+        uri = URI.parse(url)
+        return { ok: false, error: 'invalid_scheme' } unless %w[http https].include?(uri.scheme)
+
+        origin_host = uri.host.to_s.downcase
+        redirects = 0
+        loop do
+          req = Net::HTTP::Head.new(uri.request_uri)
+          req['User-Agent'] = 'NetAnalyzer-OSINT/1.0 (self-audit)'
+          req['Accept'] = 'text/html,application/xhtml+xml,*/*'
+          req['Accept-Encoding'] = 'identity'
+
+          res = Net::HTTP.start(
+            uri.host, uri.port,
+            use_ssl: uri.scheme == 'https',
+            open_timeout: timeout, read_timeout: timeout, ssl_timeout: timeout,
+            verify_mode: OpenSSL::SSL::VERIFY_PEER
+          ) { |http| http.request(req) }
+
+          code = res.code.to_i
+          if [301, 302, 303, 307, 308].include?(code) && res['location'] && redirects < max_redirects
+            target = URI.join(uri.to_s, res['location']) rescue nil
+            unless target && same_site_host?(origin_host, target.host)
+              return { ok: false, error: 'external_redirect_not_followed', code: code, headers: {}, final_url: uri.to_s }
+            end
+            redirects += 1
+            uri = target
+            next
+          end
+
+          if [405, 501].include?(code)
+            req = Net::HTTP::Get.new(uri.request_uri)
+            req['User-Agent'] = 'NetAnalyzer-OSINT/1.0 (self-audit)'
+            req['Accept'] = 'text/html,application/xhtml+xml,*/*'
+            req['Accept-Encoding'] = 'identity'
+            res = Net::HTTP.start(
+              uri.host, uri.port,
+              use_ssl: uri.scheme == 'https',
+              open_timeout: timeout, read_timeout: timeout, ssl_timeout: timeout,
+              verify_mode: OpenSSL::SSL::VERIFY_PEER
+            ) { |http| http.request(req) }
+            code = res.code.to_i
+          end
+
+          headers = {}
+          res.each_header { |k, v| headers[k.downcase] = text(v, 4000) }
+          return {
+            ok: code.between?(200, 399), code: code, headers: headers,
+            final_url: uri.to_s, error: code.between?(200, 399) ? nil : "http_#{code}"
+          }
+        end
+      rescue Timeout::Error, Net::OpenTimeout, Net::ReadTimeout
+        { ok: false, error: 'timeout' }
+      rescue OpenSSL::SSL::SSLError => e
+        { ok: false, error: "tls_error: #{e.class}" }
+      rescue => e
+        { ok: false, error: e.class.to_s }
+      end
+
+      def same_site_host?(a, b)
+        x = a.to_s.downcase
+        y = b.to_s.downcase
+        return false if x.empty? || y.empty?
+        y == x || y.end_with?(".#{x}") || x.end_with?(".#{y}")
+      end
+
       def parse_ip_from_body(name, body)
         case name
         when 'ifconfig.co'
@@ -646,6 +917,11 @@ module NetworkAnalyzer
         else
           body[/\b(?:\d{1,3}\.){3}\d{1,3}\b/] || body[/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/i]
         end.then { |v| normalize_ip(v) }
+      end
+
+      def parse_any_ip(body)
+        normalize_ip(body[/\b(?:\d{1,3}\.){3}\d{1,3}\b/]) ||
+          normalize_ip(body[/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/i])
       end
 
       def geo_lookup(ip)
@@ -720,6 +996,89 @@ module NetworkAnalyzer
           vulns: Array(j['vulns']).first(100),
           note: 'Shodan InternetDB gözlemidir; CVE doğrulaması bu modülde yapılmaz.'
         )
+      end
+
+      def ipv6_lookup
+        started = Time.now
+        res = http_get(IPV6_ENDPOINT, timeout: HTTP_TIMEOUT)
+        ip = res[:ok] ? parse_any_ip(res[:body]) : nil
+        if ip && IPAddr.new(ip).ipv6?
+          { status: 'completed', source: 'api6.ipify.org', ip: ip, elapsed_ms: ms_since(started) }
+        else
+          { status: 'unavailable', source: 'api6.ipify.org', reason: res[:error] || 'no_ipv6_address',
+            elapsed_ms: ms_since(started), note: 'IPv6 çıkışı yok veya kaynak yanıt vermedi.' }
+        end
+      rescue => e
+        { status: 'error', source: 'api6.ipify.org', reason: e.class.to_s }
+      end
+
+      def reverse_dns(ip)
+        name = ptr_name(ip)
+        rec = name ? doh_records(name, 'PTR') : nil
+        values = rec ? rec[:values] : []
+        source = 'dns_over_https'
+        if values.empty?
+          begin
+            Timeout.timeout(4) { values = [Resolv.getname(ip).to_s] }
+            source = 'system_resolver'
+          rescue
+            values = []
+          end
+        end
+        values = values.map { |v| v.to_s.sub(/\.\z/, '') }.reject(&:empty?).uniq
+
+        if values.empty?
+          return { status: 'unavailable', source: source, ip: ip, reason: 'no_ptr_record',
+                   note: 'PTR kaydı yok; bu IP hakkında kimlik iddiası üretilemez.' }
+        end
+
+        sanitize(status: 'completed', source: source, ip: ip, hostnames: values.first(10),
+                 note: 'PTR kaydı sahibi tarafından serbestçe ayarlanabilir; kimlik kanıtı değildir.')
+      rescue => e
+        { status: 'error', source: 'ptr', ip: ip, reason: e.class.to_s }
+      end
+
+      def ptr_name(ip)
+        addr = IPAddr.new(ip)
+        if addr.ipv4?
+          "#{addr.to_s.split('.').reverse.join('.')}.in-addr.arpa"
+        else
+          hex = addr.to_i.to_s(16).rjust(32, '0')
+          "#{hex.chars.reverse.join('.')}.ip6.arpa"
+        end
+      rescue
+        nil
+      end
+
+      def abuseipdb_lookup(ip)
+        key = ENV['ABUSEIPDB_API_KEY'].to_s.strip
+        if key.empty?
+          return { status: 'unavailable', source: 'abuseipdb', reason: 'api_key_missing',
+                   note: 'ABUSEIPDB_API_KEY tanımlı değil.' }
+        end
+
+        url = "#{ABUSEIPDB_ENDPOINT}?ipAddress=#{URI.encode_www_form_component(ip)}&maxAgeInDays=90"
+        res = http_get(url, timeout: 9, headers: { 'Key' => key, 'Accept' => 'application/json' })
+        return { status: 'unavailable', source: 'abuseipdb', reason: res[:error] || 'no_response' } unless res[:ok]
+
+        j = JSON.parse(res[:body]) rescue nil
+        data = j.is_a?(Hash) ? j['data'] : nil
+        return { status: 'error', source: 'abuseipdb', reason: 'parse_error' } unless data.is_a?(Hash)
+
+        sanitize(
+          status: 'completed', source: 'abuseipdb',
+          abuse_confidence_score: data['abuseConfidenceScore'],
+          total_reports: data['totalReports'],
+          num_distinct_users: data['numDistinctUsers'],
+          last_reported_at: data['lastReportedAt'],
+          country_code: data['countryCode'],
+          usage_type: data['usageType'],
+          isp: data['isp'],
+          domain: data['domain'],
+          note: 'AbuseIPDB skoru bildirim tabanlıdır; tek başına kötü niyet kanıtı değildir.'
+        )
+      rescue => e
+        { status: 'error', source: 'abuseipdb', reason: e.class.to_s }
       end
 
       def crt_sh(domain)
@@ -917,6 +1276,27 @@ module NetworkAnalyzer
           target: domain, resolved_ips: ips,
           note: "Yalnızca kendi varlıklarınız taranır. Domain kendi genel IP'nize çözülmüyor ve allowlist'te yok. config/osint_assets.json içine ekleyin."
         }
+      end
+
+      def authorize_email(email, input)
+        consent = input['consent'] == true || input[:consent] == true
+        unless consent
+          return {
+            ok: false, status: 'error', reason: 'consent_required', simulated: false, self_only: true,
+            note: 'HIBP kontrolü yalnızca kendi e-postanız ve consent:true ile çalışır.'
+          }
+        end
+
+        assets = load_assets
+        if assets[:emails].any? && !assets[:emails].include?(email.to_s.downcase)
+          return {
+            ok: false, status: 'error', reason: 'refused_not_self_asset', simulated: false, self_only: true,
+            target: email,
+            note: 'Bu e-posta allowlist içinde değil. config/osint_assets.json içine kendi e-postanızı ekleyin.'
+          }
+        end
+
+        { ok: true, basis: assets[:emails].any? ? 'allowlisted_email' : 'consent_only' }
       end
 
       def resolve_domain_ips(domain)
