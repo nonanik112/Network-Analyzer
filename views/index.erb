@@ -450,6 +450,7 @@
           <div class="tab" data-tab="stress"><span class="icon">▲</span> Stress</div>
           <div class="tab" data-tab="dns"><span class="icon">◈</span> DNS / DNS Flood</div>
           <div class="tab" data-tab="security"><span class="icon">🛡</span> Security</div>
+          <div class="tab" data-tab="osint"><span class="icon">🕵</span> OSINT</div>
           <div class="tab" data-tab="malware"><span class="icon">🦠</span> Malware / IOC</div>
           <div class="tab" data-tab="dr"><span class="icon">♻</span> DR / Resilience</div>
           <div class="tab" data-tab="impact"><span class="icon">🎯</span> Impact Verify</div>
@@ -2378,6 +2379,211 @@ function exSteps(){
             <div class="console-panel p">
               <div class="pt"><span class="ico">▶</span> Security Report <button class="console-clear-btn" onclick="consoleClear('sec-console')">CLEAR</button></div>
               <div class="console-body" id="sec-console"><div class="con-empty">Security check results will appear here...</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OSINT / EXPOSURE AUDIT -->
+        <div class="page" id="p-osint">
+          <script>
+            async function osintPost(url, body){
+              const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+              return await r.json();
+            }
+            function osintShow(id, data){
+              const el = document.getElementById(id);
+              if(el) el.textContent = JSON.stringify(data, null, 2);
+            }
+            function osintLog(label, data){
+              const c = document.getElementById('osint-console');
+              if(!c) return;
+              const text = '[' + new Date().toLocaleTimeString() + '] ' + label + '\n' + JSON.stringify(data, null, 2);
+              c.textContent = text.slice(0, 30000);
+            }
+            async function osintSelfIp(){
+              const o = document.getElementById('osint-ip-result');
+              o.textContent = 'Bağımsız kaynaklardan genel IP sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/self-ip', {force:true}); osintShow('osint-ip-result', d); osintLog('self_ip', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintResolver(){
+              const o = document.getElementById('osint-resolver-result');
+              o.textContent = 'DNS resolver ve çıkış izi sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/dns-resolver', {}); osintShow('osint-resolver-result', d); osintLog('dns_resolver', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintClientView(){
+              const o = document.getElementById('osint-client-result');
+              o.textContent = 'Bu isteğin sunucuda görünen alanları okunuyor...';
+              try { const d = await fetch('/api/osint/client-view').then(x=>x.json()); osintShow('osint-client-result', d); osintLog('client_view', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintWebrtc(){
+              const o = document.getElementById('osint-webrtc-result');
+              if(!window.RTCPeerConnection){ o.textContent = 'Bu tarayıcı WebRTC desteklemiyor; sonuç üretilmedi.'; return; }
+              o.textContent = 'ICE adayları toplanıyor (yaklaşık 4 sn)...';
+              const cands = [];
+              let pc;
+              try {
+                pc = new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]});
+                pc.onicecandidate = e => { if(e.candidate && e.candidate.candidate) cands.push(e.candidate.candidate); };
+                pc.createDataChannel('osint');
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                await new Promise(r => setTimeout(r, 4000));
+              } catch(e) {
+                o.textContent = 'WebRTC hatası: ' + e.message;
+                if(pc) { try{pc.close();}catch(_){} }
+                return;
+              }
+              try{ pc.close(); }catch(e){}
+              const ips = [];
+              cands.forEach(c => {
+                const m4 = c.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+                if(m4) ips.push(m4[0]);
+                const m6 = c.match(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/i);
+                if(m6) ips.push(m6[0]);
+              });
+              const d = {status:'completed', simulated:false, self_only:true, candidate_count:cands.length,
+                candidate_ips:[...new Set(ips)], candidates:cands,
+                note:'Yalnızca bu tarayıcının ICE adaylarıdır. mDNS (.local) adayları IP içermez; karşı taraf izlenmez.'};
+              osintShow('osint-webrtc-result', d); osintLog('webrtc_leak', d);
+            }
+            async function osintMail(){
+              const o = document.getElementById('osint-mail-result');
+              const raw = (document.getElementById('osint-mail-raw').value || '');
+              if(!raw.trim()){ o.textContent = 'Önce sana gelen e-postanın ham başlığını yapıştır.'; return; }
+              o.textContent = 'Başlık yerel olarak ayrıştırılıyor...';
+              try { const d = await osintPost('/api/osint/mail-headers', {raw:raw}); osintShow('osint-mail-result', d); osintLog('mail_headers', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintDnsPosture(){
+              const o = document.getElementById('osint-domain-result');
+              const domain = (document.getElementById('osint-domain').value || '').trim();
+              if(!domain){ o.textContent = 'Kendi domain adını gir.'; return; }
+              o.textContent = 'Gerçek DNS kayıtları sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/dns-posture', {domain:domain}); osintShow('osint-domain-result', d); osintLog('dns_posture', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintExposure(){
+              const o = document.getElementById('osint-exp-result');
+              const ip = (document.getElementById('osint-exp-ip').value || '').trim();
+              const domain = (document.getElementById('osint-exp-domain').value || '').trim();
+              const email = (document.getElementById('osint-exp-email').value || '').trim();
+              const consent = !!(document.getElementById('osint-exp-consent') && document.getElementById('osint-exp-consent').checked);
+              if(!ip && !domain){ o.textContent = 'Kendi IP veya domain adresini gir.'; return; }
+              o.textContent = 'RDAP / InternetDB / CT log kaynakları sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/exposure', {ip:ip, domain:domain, email:email, consent:consent}); osintShow('osint-exp-result', d); osintLog('exposure', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintPlaybook(){
+              const o = document.getElementById('osint-playbook-result');
+              o.textContent = 'Olay rehberi yükleniyor...';
+              try { const d = await fetch('/api/osint/playbook').then(x=>x.json()); osintShow('osint-playbook-result', d); osintLog('playbook', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function osintAudit(){
+              const o = document.getElementById('osint-audit-result');
+              o.textContent = 'Toplu denetim çalışıyor...';
+              try { const d = await osintPost('/api/osint/audit', {checks:['self_ip','dns_resolver','playbook']}); osintShow('osint-audit-result', d); osintLog('audit', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+          </script>
+          <div class="tool-layout">
+            <div>
+              <div class="p">
+                <div class="pt"><span class="ico">🕵</span> OSINT / Exposure Audit — uçtan uca kendi maruziyetin</div>
+                <div class="pb">
+                  <div class="infobox">
+                    <b>Kapsam:</b> yalnızca <b>kendi genel IP'n</b>, <b>kendi domain'in</b>, <b>sana gelen e-posta</b> ve <b>bu tarayıcı</b>.
+                    Üçüncü bir kişinin IP'sini/konumunu çıkaran uç yoktur; telefon/sosyal medya/sohbet katılımcısı hedef alınamaz.
+                    Kendi IP/domain allowlist'i: <code>config/osint_assets.json</code> (<code>{"ips":[],"domains":[]}</code>).
+                    Kaynak yoksa <code>unavailable</code>, hedef kendi varlığın değilse <code>refused_not_self_asset</code> döner. <code>simulated:false</code>.
+                  </div>
+                  <div class="row">
+                    <button class="btn bc" onclick="osintSelfIp()">🌐 Kendi IP'mi Bul</button>
+                    <button class="btn bo" onclick="osintResolver()">🧭 DNS Resolver</button>
+                    <button class="btn bo" onclick="osintClientView()">👁 Bu Sayfa Ne Görüyor?</button>
+                    <button class="btn bo" onclick="osintAudit()">▶ Toplu Denetim</button>
+                  </div>
+                  <div class="field"><label>Genel IP / ASN / Konum (gerçek kaynaklar)</label>
+                    <pre id="osint-ip-result" class="out" style="min-height:160px;max-height:360px;overflow:auto">Henüz sorgulanmadı.</pre>
+                  </div>
+                  <div class="field"><label>DNS Resolver / Çıkış İzi</label>
+                    <pre id="osint-resolver-result" class="out" style="min-height:140px;max-height:320px;overflow:auto">Henüz sorgulanmadı.</pre>
+                  </div>
+                  <div class="field"><label>Bu isteğin sunucuda görünen alanları</label>
+                    <pre id="osint-client-result" class="out" style="min-height:140px;max-height:320px;overflow:auto">Henüz sorgulanmadı.</pre>
+                  </div>
+                  <div class="field"><label>Toplu denetim (self_ip + dns_resolver + playbook)</label>
+                    <pre id="osint-audit-result" class="out" style="min-height:120px;max-height:280px;overflow:auto">Henüz çalıştırılmadı.</pre>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">📡</span> WebRTC / IPv6 Sızıntı Testi (tarayıcı, kendi cihazın)</div>
+                <div class="pb">
+                  <div class="infobox">ICE adayları gerçek STUN sorgusuyla toplanır. Bir web sitesinin WebRTC üzerinden görebileceği yerel/Genel IP eşlemesini gösterir. Yalnızca bu tarayıcıyı inceler; hiçbir hedefe istek gitmez.</div>
+                  <button class="btn bo" onclick="osintWebrtc()" style="margin-bottom:8px">📡 Sızıntı Testini Çalıştır</button>
+                  <pre id="osint-webrtc-result" class="out" style="min-height:160px;max-height:340px;overflow:auto">Henüz test edilmedi.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">✉️</span> E-posta Başlık Analizi (yalnızca sana gelen mail)</div>
+                <div class="pb">
+                  <div class="infobox">Ham başlık <b>yerel</b> ayrıştırılır: Received zinciri, SPF/DKIM/DMARC sonuçları, Reply-To/Return-Path uyumsuzluğu, 1x1 takip görselleri, uzak görseller, bağlantı alan adları. Ağ isteği yapılmaz; kimlik/atıf iddiası üretilmez. Received IP'leri <b>mail sunucusu</b> IP'leridir, gönderenin cihazı değildir.</div>
+                  <div class="field"><label>Ham e-posta başlığı (header)</label>
+                    <textarea id="osint-mail-raw" style="width:100%;min-height:120px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder="Received: from ...&#10;Authentication-Results: ...&#10;From: ...&#10;Reply-To: ..."></textarea>
+                  </div>
+                  <button class="btn bo" onclick="osintMail()" style="margin-bottom:8px">✉️ Başlığı Analiz Et</button>
+                  <pre id="osint-mail-result" class="out" style="min-height:200px;max-height:420px;overflow:auto">Henüz analiz yapılmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">📧</span> Domain E-posta Duruşu (kendi domain'in)</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek DNS-over-HTTPS sorguları: SPF, DMARC (+p/pct), yaygın DKIM selector'ları, MX, MTA-STS, TLS-RPT, BIMI, DNSKEY/AD. Kayıt yokluğu <b>olgu</b> olarak raporlanır; "uyumlu/güvenli" kararı verilmez.</div>
+                  <div class="row">
+                    <input type="text" id="osint-domain" placeholder="ornek.com" style="flex:1">
+                    <button class="btn bo" onclick="osintDnsPosture()">📧 Duruşu Sorgula</button>
+                  </div>
+                  <pre id="osint-domain-result" class="out" style="min-height:200px;max-height:420px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🔎</span> IP / Domain Maruziyet (RDAP + InternetDB + CT log)</div>
+                <div class="pb">
+                  <div class="infobox">Kendi IP/domain'in için RDAP kaydı, Shodan InternetDB gözlemi ve sertifika şeffaflık logları sorgulanır. "Kayıt yok" sonucu <b>güvenli demek değildir</b>. HIBP yalnızca kendi e-postan ve <code>consent</code> ile, API anahtarı varsa çalışır.</div>
+                  <div class="row">
+                    <input type="text" id="osint-exp-ip" placeholder="Kendi genel IP'n" style="flex:1">
+                    <input type="text" id="osint-exp-domain" placeholder="Kendi domain'in" style="flex:1">
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <input type="text" id="osint-exp-email" placeholder="Kendi e-postan (opsiyonel)" style="flex:1">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:11px"><input type="checkbox" id="osint-exp-consent"> Bu e-posta bana ait</label>
+                    <button class="btn bo" onclick="osintExposure()">🔎 Sorgula</button>
+                  </div>
+                  <pre id="osint-exp-result" class="out" style="min-height:200px;max-height:420px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🧠</span> Olay: "IP ile hack" gerçeklik kontrolü + önlem</div>
+                <div class="pb">
+                  <div class="infobox">IP adresi tek başına hesap ele geçirmez. Bu bölüm WhatsApp/Web, e-posta ve canlı sohbet için <b>gerçek vektörleri</b>, <b>kanıt kontrolünü</b> ve <b>önlemleri</b> listeler. Olaya özel atıf yapmaz (<code>advisory:true</code>, <code>case_specific_attribution:not_attributed</code>).</div>
+                  <button class="btn bo" onclick="osintPlaybook()" style="margin-bottom:8px">🧠 Rehberi Getir</button>
+                  <pre id="osint-playbook-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz yüklenmedi.</pre>
+                </div>
+              </div>
+            </div>
+            <!-- RIGHT CONSOLE -->
+            <div class="console-panel p">
+              <div class="pt"><span class="ico">▶</span> OSINT Console <button class="console-clear-btn" onclick="consoleClear('osint-console')">CLEAR</button></div>
+              <div class="console-body" id="osint-console"><div class="con-empty">OSINT sorgu sonuçları burada görünecek...</div></div>
             </div>
           </div>
         </div>

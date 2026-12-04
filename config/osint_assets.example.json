@@ -1,0 +1,12 @@
+{
+  "ips": [
+    "203.0.113.10"
+  ],
+  "domains": [
+    "example.com"
+  ],
+  "emails": [
+    "you@example.com"
+  ],
+  "note": "Yalnızca kendi varlıklarınızı ekleyin. Bu dosyayı config/osint_assets.json olarak kopyalayın; gerçek dosya depoya girmez."
+}

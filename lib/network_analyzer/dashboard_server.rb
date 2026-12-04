@@ -76,6 +76,8 @@ begin; require_relative 'siem_engine';           rescue LoadError; end
 begin; require_relative 'detection_coverage_engine'; rescue LoadError; end
 # SAST / Dependency Audit — gerçek araç çıktıları, fail-closed
 begin; require_relative 'sast_audit_engine'; rescue LoadError; end
+# OSINT / Exposure Audit — yalnızca kendi varlıkların, fail-closed
+begin; require_relative 'osint_engine'; rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -4717,6 +4719,145 @@ module NetworkAnalyzer
       end
       body = JSON.parse(request.body.read) rescue {}
       NetworkAnalyzer::SastAuditEngine.scan(body).to_json
+    end
+
+    # ==========================================
+    # OSINT / EXPOSURE AUDIT — YALNIZCA KENDİ VARLIKLARIN
+    # Üçüncü kişi IP/konum tespiti yok; hedef allowlist veya kendi genel IP.
+    # ==========================================
+
+    get '/api/osint/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::OsintEngine.status.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/self-ip' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.self_ip(force: body['force'] == true).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/dns-resolver' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::OsintEngine.dns_resolver.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    get '/api/osint/leak-config' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::OsintEngine.leak_config.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/dns-posture' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.dns_posture(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/mail-headers' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.mail_headers(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    get '/api/osint/client-view' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        headers = {
+          'user-agent' => request.user_agent,
+          'accept-language' => request.env['HTTP_ACCEPT_LANGUAGE'],
+          'referer' => request.referer,
+          'x-forwarded-for' => request.env['HTTP_X_FORWARDED_FOR'],
+          'x-real-ip' => request.env['HTTP_X_REAL_IP'],
+          'sec-ch-ua' => request.env['HTTP_SEC_CH_UA'],
+          'dnt' => request.env['HTTP_DNT']
+        }
+        NetworkAnalyzer::OsintEngine.client_view(request.ip, headers).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/exposure' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.exposure(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    get '/api/osint/playbook' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::OsintEngine.playbook.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/audit' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintEngine)
+        return { status: 'unavailable', reason: 'osint_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::OsintEngine.audit(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
     end
 
     # Traffic — canlı yakalama oturumu yoksa gerçek sayaçları "cached" olarak verir.

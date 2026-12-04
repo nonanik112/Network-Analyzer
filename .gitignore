@@ -14,6 +14,7 @@ config/exercise_state.json
 config/fim_baseline.json
 config/cis_policy.json
 config/detection_cases.json
+config/osint_assets.json
 
 # Editör / işletim sistemi
 .DS_Store
