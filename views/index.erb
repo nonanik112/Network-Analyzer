@@ -2559,6 +2559,44 @@ function exSteps(){
               try { const d = await osintPost('/api/osint/audit', {checks:['self_ip','dns_resolver','playbook']}); osintShow('osint-audit-result', d); osintLog('audit', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
             }
+            function lawfulMeta(){
+              const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+              return {
+                case_no: val('lawful-case-no'),
+                court_order_no: val('lawful-court-no'),
+                authority: val('lawful-authority'),
+                operator: val('lawful-operator'),
+                data_type: val('lawful-data-type'),
+                period: val('lawful-period'),
+                live_or_historical: val('lawful-live'),
+                received_by: val('lawful-received-by')
+              };
+            }
+            async function lawfulAnalyze(){
+              const o = document.getElementById('lawful-result');
+              const raw = (document.getElementById('lawful-raw').value || '');
+              if(!raw.trim()){ o.textContent = 'Önce resmî rapor metnini yapıştır. Bu modül konum sorgulamaz; yalnızca verdiğin metni inceler.'; return; }
+              o.textContent = 'Rapor yerel olarak analiz ediliyor...';
+              try { const d = await osintPost('/api/lawful/analyze', Object.assign({raw:raw}, lawfulMeta())); osintShow('lawful-result', d); osintLog('lawful_analyze', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function lawfulTemplate(){
+              const o = document.getElementById('lawful-result');
+              o.textContent = 'Resmî talep şablonu hazırlanıyor...';
+              try { const d = await osintPost('/api/lawful/template', lawfulMeta()); osintShow('lawful-result', d); osintLog('lawful_template', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
+            async function lawfulChain(){
+              const o = document.getElementById('lawful-result');
+              const raw = (document.getElementById('lawful-chain').value || '');
+              let events;
+              try { events = JSON.parse(raw); }
+              catch(e) { o.textContent = 'Delil zinciri için geçerli JSON dizisi gir. Örnek: [{"at":"2026-01-01T10:00:00Z","actor":"...","action":"teslim alındı","from":"...","to":"...","hash":"..."}]'; return; }
+              if(!Array.isArray(events)){ o.textContent = 'Delil zinciri bir JSON dizisi olmalı.'; return; }
+              o.textContent = 'Delil zinciri yerel olarak denetleniyor...';
+              try { const d = await osintPost('/api/lawful/chain-of-custody', {events:events}); osintShow('lawful-result', d); osintLog('lawful_chain', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
           </script>
           <div class="tool-layout">
             <div>
@@ -2705,6 +2743,45 @@ function exSteps(){
                   <div class="infobox">IP adresi tek başına hesap ele geçirmez. Bu bölüm WhatsApp/Web, e-posta ve canlı sohbet için <b>gerçek vektörleri</b>, <b>kanıt kontrolünü</b> ve <b>önlemleri</b> listeler. Olaya özel atıf yapmaz (<code>advisory:true</code>, <code>case_specific_attribution:not_attributed</code>).</div>
                   <button class="btn bo" onclick="osintPlaybook()" style="margin-bottom:8px">🧠 Rehberi Getir</button>
                   <pre id="osint-playbook-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz yüklenmedi.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px" id="lawful-panel">
+                <div class="pt"><span class="ico">📜</span> Lawful Evidence Intake — resmî operatör/kurum raporu analizi</div>
+                <div class="pb">
+                  <div class="infobox" style="border-color:#8b6914">
+                    <b>Bu bölüm telefon numarasından canlı konum sorgulamaz.</b> Hiçbir operatör, kolluk veya ücretli konum API'sine bağlanmaz; ağ isteği atmaz.
+                    Yalnızca <b>elinde olan resmî rapor metnini</b> yerelde ayrıştırır: eksik alanlar, tarih/saat tutarlılığı, hash ve delil zinciri.
+                    Canlı konum yalnızca <b>yetkili operatör/kolluk</b> tarafından mahkeme kararına istinaden sağlanır; bu uygulama o kanalın yerine geçmez.
+                  </div>
+                  <div class="row">
+                    <input type="text" id="lawful-case-no" placeholder="Vaka / soruşturma no" style="flex:1">
+                    <input type="text" id="lawful-court-no" placeholder="Mahkeme kararı no / tarihi" style="flex:1">
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <input type="text" id="lawful-authority" placeholder="Yetkili kurum / kolluk" style="flex:1">
+                    <input type="text" id="lawful-operator" placeholder="Operatör / hizmet sağlayıcı" style="flex:1">
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <input type="text" id="lawful-data-type" placeholder="Veri türü (HLR/HSS, baz istasyonu, çağrı, IP oturumu)" style="flex:1">
+                    <input type="text" id="lawful-period" placeholder="Dönem ve saat dilimi" style="flex:1">
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <input type="text" id="lawful-live" placeholder="Canlı mı tarihsel mi" style="flex:1">
+                    <input type="text" id="lawful-received-by" placeholder="Teslim alan kişi / tutanak no" style="flex:1">
+                  </div>
+                  <div class="field" style="margin-top:8px"><label>Resmî rapor metni (yapıştır; dosya yüklenmez)</label>
+                    <textarea id="lawful-raw" style="width:100%;min-height:140px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder="Operatör/kurum raporunun metni..."></textarea>
+                  </div>
+                  <div class="row" style="margin-top:8px">
+                    <button class="btn bo" onclick="lawfulAnalyze()">📜 Raporu Analiz Et</button>
+                    <button class="btn bo" onclick="lawfulTemplate()">📝 Resmî Talep Şablonu</button>
+                  </div>
+                  <div class="field" style="margin-top:10px"><label>Delil zinciri olayları (JSON dizisi, opsiyonel)</label>
+                    <textarea id="lawful-chain" style="width:100%;min-height:90px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder='[{"at":"2026-01-01T10:00:00Z","actor":"...","action":"teslim alındı","from":"...","to":"...","hash":"..."}]'></textarea>
+                  </div>
+                  <button class="btn bo" onclick="lawfulChain()" style="margin-top:8px">🔗 Delil Zincirini Denetle</button>
+                  <pre id="lawful-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz analiz yapılmadı.</pre>
                 </div>
               </div>
             </div>

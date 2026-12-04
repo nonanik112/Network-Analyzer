@@ -78,6 +78,8 @@ begin; require_relative 'detection_coverage_engine'; rescue LoadError; end
 begin; require_relative 'sast_audit_engine'; rescue LoadError; end
 # OSINT / Exposure Audit — yalnızca kendi varlıkların, fail-closed
 begin; require_relative 'osint_engine'; rescue LoadError; end
+# Lawful Evidence Intake — resmî rapor analizi; canlı konum sorgusu YAPMAZ
+begin; require_relative 'lawful_evidence'; rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -4907,6 +4909,62 @@ module NetworkAnalyzer
       begin
         body = JSON.parse(request.body.read) rescue {}
         NetworkAnalyzer::OsintEngine.audit(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    # ---------------------------------------------------------------
+    # Lawful Evidence Intake — yalnızca yerel rapor analizi.
+    # Telefon numarasından canlı konum sorgusu yoktur; hiçbir operatör
+    # veya kolluk sistemine bağlanmaz, ağ isteği atmaz.
+    # ---------------------------------------------------------------
+    get '/api/lawful/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LawfulEvidence)
+        return { status: 'unavailable', reason: 'lawful_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::LawfulEvidence.status.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/lawful/analyze' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LawfulEvidence)
+        return { status: 'unavailable', reason: 'lawful_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::LawfulEvidence.analyze_report(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/lawful/template' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LawfulEvidence)
+        return { status: 'unavailable', reason: 'lawful_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::LawfulEvidence.request_template(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/lawful/chain-of-custody' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LawfulEvidence)
+        return { status: 'unavailable', reason: 'lawful_engine_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        NetworkAnalyzer::LawfulEvidence.chain_of_custody(body).to_json
       rescue => e
         { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
       end
