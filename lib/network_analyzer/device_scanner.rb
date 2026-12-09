@@ -1,6 +1,7 @@
 # lib/network_analyzer/device_scanner.rb
 require 'ipaddr'
 require 'socket'
+require 'open3'
 
 module NetworkAnalyzer
   class DeviceScanner
@@ -428,22 +429,29 @@ module NetworkAnalyzer
     def send_arp_request(ip)
       case RUBY_PLATFORM
       when /linux/
-        output = `arping -c 1 -I #{@interface || 'eth0'} #{ip} 2>/dev/null`
+        output, _err, _status = Open3.capture3('arping', '-c', '1', '-I', (@interface || 'eth0').to_s, ip.to_s)
         return $1 if output =~ /\[([0-9a-f:]+)\]/
       when /darwin/, /win32|mingw/
         nil
       end
       
       nil
+    rescue
+      nil
     end
     
     def ping_host(ip)
-      case RUBY_PLATFORM
-      when /darwin/, /linux/
-        system("ping -c 1 -W 1 #{ip} > /dev/null 2>&1")
-      when /win32|mingw/
-        system("ping -n 1 -w 1000 #{ip} > nul 2>&1")
-      end
+      argv = if RUBY_PLATFORM =~ /darwin/
+               ['ping', '-c', '1', '-W', '1', ip.to_s]
+             elsif RUBY_PLATFORM =~ /linux/
+               ['ping', '-c', '1', '-W', '1', ip.to_s]
+             else
+               ['ping', '-n', '1', '-w', '1000', ip.to_s]
+             end
+      _out, _err, status = Open3.capture3(*argv)
+      status.success?
+    rescue
+      false
     end
     
     def guess_connection_type(device)

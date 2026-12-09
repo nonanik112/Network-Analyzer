@@ -1,0 +1,213 @@
+/* public/js/report.js — Kapsam seçimli rapor oluşturucu */
+(function () {
+  'use strict';
+
+  var SECTIONS = [];
+  var PRESETS = [];
+  var currentPreset = 'all';
+  var current = null;
+  var loaded = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  async function loadMeta() {
+    if (loaded) return;
+    loaded = true;
+    try {
+      var r = await fetch('/api/report/sections');
+      var j = await r.json();
+      SECTIONS = j.sections || [];
+      PRESETS = j.presets || [];
+      renderPresets();
+      renderSections();
+      applyPreset(j.default_preset || 'all');
+    } catch (e) {
+      var box = $('report-sections');
+      if (box) box.textContent = 'Bölüm listesi alınamadı: ' + e.message;
+    }
+  }
+
+  function renderPresets() {
+    var box = $('report-presets');
+    if (!box) return;
+    box.innerHTML = PRESETS.map(function (p) {
+      return '<button type="button" class="report-preset" data-preset="' + esc(p.key) + '">' +
+        '<b>' + esc(p.label) + '</b><span>' + esc(p.hint || '') + '</span></button>';
+    }).join('');
+    box.querySelectorAll('[data-preset]').forEach(function (b) {
+      b.addEventListener('click', function () { applyPreset(b.dataset.preset); });
+    });
+  }
+
+  function renderSections() {
+    var box = $('report-sections');
+    if (!box) return;
+    var groups = {};
+    SECTIONS.forEach(function (s) {
+      if (!groups[s.group]) groups[s.group] = [];
+      groups[s.group].push(s);
+    });
+    box.innerHTML = Object.keys(groups).map(function (g) {
+      var items = groups[g].map(function (s) {
+        return '<label class="report-check"><input type="checkbox" data-sec="' + esc(s.key) + '"> ' +
+          esc(s.label) + '</label>';
+      }).join('');
+      return '<div class="report-group"><h4>' + esc(g) + '</h4>' + items + '</div>';
+    }).join('');
+    box.querySelectorAll('input[data-sec]').forEach(function (cb) {
+      cb.addEventListener('change', function () { markCustom(); updateCount(); });
+    });
+  }
+
+  function applyPreset(key) {
+    var p = PRESETS.find(function (x) { return x.key === key; });
+    if (!p) return;
+    var set = new Set(p.sections || []);
+    document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
+      cb.checked = set.has(cb.dataset.sec);
+    });
+    document.querySelectorAll('#report-presets .report-preset').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.preset === key);
+    });
+    currentPreset = key;
+    updateCount();
+  }
+
+  function markCustom() {
+    document.querySelectorAll('#report-presets .report-preset').forEach(function (b) {
+      b.classList.remove('on');
+    });
+    currentPreset = 'custom';
+  }
+
+  function selected() {
+    return Array.prototype.map.call(
+      document.querySelectorAll('#report-sections input[data-sec]:checked'),
+      function (c) { return c.dataset.sec; }
+    );
+  }
+
+  function updateCount() {
+    var el = $('report-selected-count');
+    if (el) el.textContent = selected().length + ' bölüm seçili';
+  }
+
+  window.reportSelectAll = function (on) {
+    document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
+      cb.checked = !!on;
+    });
+    markCustom();
+    updateCount();
+  };
+
+  window.generateReport = async function () {
+    var secs = selected();
+    var status = $('report-status');
+    if (!secs.length) {
+      if (status) status.textContent = 'En az bir bölüm seçin.';
+      return;
+    }
+    var btn = $('report-generate-btn');
+    if (btn) btn.disabled = true;
+    if (status) status.textContent = 'Rapor oluşturuluyor...';
+    var res = $('report-result');
+    var prev = $('report-preview');
+    var pbtn = $('report-preview-btn');
+    if (res) res.style.display = 'none';
+    if (prev) prev.style.display = 'none';
+    if (pbtn) pbtn.disabled = true;
+
+    var payload = {
+      format: ($('report-format') || {}).value || 'html',
+      scope: currentPreset === 'custom' ? 'custom' : currentPreset,
+      sections: secs,
+      meta: {
+        title: (($('report-title') || {}).value || '').trim(),
+        client: (($('report-client') || {}).value || '').trim(),
+        operator: (($('report-operator') || {}).value || '').trim(),
+        notes: (($('report-notes') || {}).value || '').trim()
+      }
+    };
+
+    try {
+      var r = await fetch('/api/report/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      var j = await r.json();
+      if (j.status !== 'generated') {
+        if (status) status.textContent = 'Hata: ' + (j.message || j.status || 'bilinmiyor');
+        return;
+      }
+      current = j;
+      if (status) status.textContent = j.summary + ' · ' + j.filename;
+      if (res) {
+        res.style.display = 'block';
+        res.innerHTML = 'Rapor hazır: <b>' + esc(j.report_id) + '</b> · kapsam: ' + esc(j.scope) +
+          ' · ' + j.sections.length + ' bölüm';
+      }
+      var dl = $('report-download-link');
+      if (dl) {
+        dl.href = j.download_url;
+        dl.download = j.filename;
+        dl.style.display = 'inline-block';
+      }
+      if (pbtn) pbtn.disabled = false;
+      if (j.format === 'html') await loadPreview();
+    } catch (e) {
+      if (status) status.textContent = 'İstek hatası: ' + e.message;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  async function loadPreview() {
+    if (!current) return;
+    var wrap = $('report-preview');
+    if (!wrap) return;
+    try {
+      var r = await fetch(current.download_url);
+      var text = await r.text();
+      if (current.format === 'json') {
+        wrap.innerHTML = '<pre style="margin:0;padding:12px;max-height:560px;overflow:auto;background:#0d1117;color:#c9d1d9;font-size:11px;white-space:pre-wrap"></pre>';
+        wrap.querySelector('pre').textContent = text;
+      } else {
+        var blob = new Blob([text], { type: 'text/html' });
+        var url = URL.createObjectURL(blob);
+        wrap.innerHTML = '<iframe title="Rapor önizleme"></iframe>';
+        wrap.querySelector('iframe').src = url;
+      }
+      wrap.style.display = 'block';
+      var pbtn = $('report-preview-btn');
+      if (pbtn) pbtn.textContent = '🙈 Önizlemeyi Gizle';
+    } catch (e) {
+      var st = $('report-status');
+      if (st) st.textContent = 'Önizleme alınamadı: ' + e.message;
+    }
+  }
+
+  window.reportPreviewToggle = function () {
+    var wrap = $('report-preview');
+    if (!current || !wrap) return;
+    if (wrap.style.display === 'block') {
+      wrap.style.display = 'none';
+      var pbtn = $('report-preview-btn');
+      if (pbtn) pbtn.textContent = '👁 Önizle';
+    } else {
+      loadPreview();
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadMeta);
+  } else {
+    loadMeta();
+  }
+})();

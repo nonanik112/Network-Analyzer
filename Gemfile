@@ -16,6 +16,7 @@ gem 'thin'
 
 # Async
 gem 'async', '~> 2.6'
+gem 'drb' # Ruby 3.4+ bundled gem; distributed.rb için gerekli
 
 # Credentialed Patch Audit — gerçek SSH envanteri (dashboard tarafından kullanılır)
 gem 'net-ssh', '~> 7.3'

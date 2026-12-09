@@ -2,7 +2,8 @@
 
 module NetworkAnalyzer
   module OUILookup
-    CACHE_FILE = File.join(NetworkAnalyzer.root, 'cache', 'oui.txt')
+    ROOT = defined?(NetworkAnalyzer.root) ? NetworkAnalyzer.root : File.expand_path('../../..', __dir__)
+    CACHE_FILE = File.join(ROOT, 'cache', 'oui.txt')
     CACHE_TTL = 30 * 24 * 60 * 60 # 30 days
     
     def self.lookup(mac)

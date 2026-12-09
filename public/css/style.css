@@ -319,3 +319,18 @@ main {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* --- Report builder ------------------------------------------------ */
+.report-presets{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.report-preset{border:1px solid var(--border);background:var(--bg3);color:var(--text);border-radius:8px;padding:8px 12px;cursor:pointer;font-family:inherit;font-size:12px;text-align:left;min-width:140px}
+.report-preset:hover{border-color:var(--c)}
+.report-preset.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
+.report-preset b{display:block;font-size:12px;font-weight:600}
+.report-preset span{display:block;font-size:10px;color:var(--text-dim);margin-top:2px}
+.report-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.report-group{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--bg3)}
+.report-group h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin-bottom:8px}
+.report-check{display:flex;align-items:center;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;text-transform:none;letter-spacing:0}
+.report-check input{width:auto;margin:0;accent-color:var(--c)}
+.report-preview{margin-top:12px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;min-height:120px}
+.report-preview iframe{width:100%;height:560px;border:0;background:#fff;display:block}

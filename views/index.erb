@@ -4,7 +4,7 @@
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>NetAnalyzer PRO v4.0 - Ultimate Network Security Suite</title>
-      <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+      <!-- Tamamen yerel: harici font/CDN yüklenmez. Sistem fontları kullanılır. -->
 
       <style>
       *{box-sizing:border-box;margin:0;padding:0}
@@ -13,7 +13,7 @@
         --b:#1e2d42;--b2:#2a3d56;
         --c:#00d4ff;--g:#00ff9d;--w:#ffb800;--r:#ff4060;--p:#c084fc;--y:#ff00ff;
         --t:#e0f0ff;--td:#5a7a99;
-        --mono:'JetBrains Mono',monospace;--ui:'Inter',sans-serif;
+        --mono:'JetBrains Mono',Consolas,'Cascadia Mono','Courier New',monospace;--ui:'Inter','Segoe UI',system-ui,-apple-system,Arial,sans-serif;
       }
 
       html,body{height:100%;margin:0;padding:0;overflow:hidden}
@@ -353,6 +353,13 @@
       .port-banner{color:var(--td);font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis}
       
       @media(max-width:1200px){.g4{grid-template-columns:1fr 1fr}}
+      .topo-tip{position:absolute;pointer-events:none;display:none;background:rgba(8,10,18,.97);
+        border:1px solid var(--c);border-radius:6px;padding:7px 9px;font-family:var(--mono);font-size:10px;
+        color:var(--t);z-index:6;max-width:260px;line-height:1.55;box-shadow:0 6px 18px rgba(0,0,0,.55)}
+      .topo-legend{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--td);margin-top:8px}
+      .topo-legend span{display:flex;align-items:center;gap:5px}
+      .topo-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+
       @media(max-width:900px){.g2,.g3{grid-template-columns:1fr}.s2,.s3{grid-column:span 1}}
       
       /* Tool Layout - Left panel + Right Console */
@@ -383,6 +390,17 @@
         font-family:var(--mono);font-size:9px;padding:3px 8px;border-radius:4px;cursor:pointer;
         margin-left:auto}
       .console-clear-btn:hover{color:var(--r);border-color:var(--r)}
+      .section-jump{width:auto!important;max-width:132px;height:28px;align-self:center;flex:0 0 auto;
+        margin:0 6px;padding:0 6px;background:var(--bg3);color:var(--t);border:1px solid var(--b2);
+        border-radius:6px;font-family:var(--mono);font-size:10px;cursor:pointer}
+      .section-jump:focus{outline:1px solid var(--c)}
+      .out table.htable{white-space:normal;margin:4px 0}
+      .out table.htable th,.out table.htable td{padding:6px 8px}
+      .tool-stat{background:var(--bg3);border:1px solid var(--b);border-radius:10px;padding:12px;text-align:center}
+      .tool-stat .v{font-family:var(--mono);font-size:22px;font-weight:700;color:var(--c);line-height:1}
+      .tool-stat .k{font-family:var(--mono);font-size:9px;color:var(--td);letter-spacing:1px;text-transform:uppercase;margin-top:5px}
+      .risk-high{color:var(--r);font-weight:700}.risk-medium{color:var(--w);font-weight:700}
+      .risk-low{color:var(--g);font-weight:700}.risk-info{color:var(--c)}
       </style>
       </head>
       <body>
@@ -427,8 +445,12 @@
       <header>
         <div class="logo">NET<span style="color:var(--g)">ANALYZER</span> PRO</div>
         <nav>
+          <select id="section-jump" class="section-jump" title="Bölüme atla" aria-label="Bölüme atla">
+            <option value="">☰ Bölümler…</option>
+          </select>
           <div class="tab on" data-tab="monitor"><span class="icon">◈</span> Monitor</div>
           <div class="tab" data-tab="wireshark"><span class="icon">📡</span> Wireshark</div>
+          <div class="tab" data-tab="sniffnet"><span class="icon">📶</span> Sniffnet</div>
           <div class="tab" data-tab="nmap"><span class="icon">🔍</span> Nmap</div>
           <div class="tab" data-tab="network"><span class="icon">🌐</span> Network</div>
           <div class="tab" data-tab="devices"><span class="icon">💻</span> Devices</div>
@@ -451,13 +473,22 @@
           <div class="tab" data-tab="dns"><span class="icon">◈</span> DNS / DNS Flood</div>
           <div class="tab" data-tab="security"><span class="icon">🛡</span> Security</div>
           <div class="tab" data-tab="osint"><span class="icon">🕵</span> OSINT</div>
+          <div class="tab" data-tab="osinthunter"><span class="icon">🧭</span> OsintHunter</div>
+          <div class="tab" data-tab="netsoc"><span class="icon">🕸</span> NetSoc OSINT</div>
           <div class="tab" data-tab="malware"><span class="icon">🦠</span> Malware / IOC</div>
           <div class="tab" data-tab="dr"><span class="icon">♻</span> DR / Resilience</div>
           <div class="tab" data-tab="impact"><span class="icon">🎯</span> Impact Verify</div>
           <div class="tab" data-tab="terminal"><span class="icon">⌨</span> Terminal</div>
           <div class="tab" data-tab="tools"><span class="icon">🔧</span> Tools</div>
           <div class="tab" data-tab="logs"><span class="icon">📋</span> Logs</div>
+          <div class="tab" data-tab="report"><span class="icon">📄</span> Rapor</div>
+          <div class="tab" data-tab="baseline"><span class="icon">📊</span> Baseline</div>
           <div class="tab" data-tab="pentest"><span class="icon">☢</span> Pentest</div>
+          <div class="tab" data-tab="remoteadmin"><span class="icon">🛠</span> Remote Admin</div>
+          <div class="tab" data-tab="xss"><span class="icon">🧪</span> XSS</div>
+          <div class="tab" data-tab="stego"><span class="icon">🖼</span> Stego</div>
+          <div class="tab" data-tab="hashcrack"><span class="icon">🔓</span> Hash Cracking</div>
+          <div class="tab" data-tab="wireless"><span class="icon">📡</span> Wireless</div>
         </nav>
         <div class="hstats">
           <div class="hstat"><div class="v"><span class="dot"></span></div><div class="k">LIVE</div></div>
@@ -907,9 +938,25 @@
             </div>
             
             <div class="p">
-              <div class="pt"><span class="ico">🗺</span> Network Topology</div>
-              <div class="pb">
-                <canvas id="topology-canvas" height="320"></canvas>
+              <div class="pt"><span class="ico">🗺</span> Network Topology
+                <span class="dim" id="topo-count" style="font-size:10px;letter-spacing:0;text-transform:none;margin-left:6px">0 düğüm</span>
+                <span style="margin-left:auto;display:flex;gap:4px;align-items:center">
+                  <button class="console-clear-btn" type="button" title="Yakınlaştır" onclick="window.topoZoom && window.topoZoom(1.3)">+</button>
+                  <button class="console-clear-btn" type="button" title="Uzaklaştır" onclick="window.topoZoom && window.topoZoom(1/1.3)">−</button>
+                  <button class="console-clear-btn" type="button" title="Sıfırla" onclick="window.topoReset && window.topoReset()">⟲</button>
+                  <button class="console-clear-btn" type="button" title="PNG indir" onclick="window.topoExport && window.topoExport()">PNG</button>
+                </span>
+              </div>
+              <div class="pb" style="position:relative">
+                <canvas id="topology-canvas" height="360" style="height:340px"></canvas>
+                <div id="topo-tip" class="topo-tip"></div>
+                <div class="topo-legend">
+                  <span><i style="background:#ffb800"></i>Gateway</span>
+                  <span><i style="background:#00ff9d"></i>Bu cihaz</span>
+                  <span><i style="background:#00d4ff"></i>Cihaz</span>
+                  <span><i style="background:#ff4060"></i>Kimliği belirsiz</span>
+                </div>
+                <div class="dim" style="font-family:var(--mono);font-size:10px;margin-top:6px">Sürükle = gez · Tekerlek = zoom · Düğüme tıkla = cihaz bilgisi</div>
               </div>
             </div>
             
@@ -2793,6 +2840,445 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- OSINTHUNTER (MIT) — onay kapılı üçüncü taraf OSINT -->
+        <div class="page" id="p-osinthunter">
+          <style>
+            .oh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+            .oh-card{background:var(--bg3);border:1px solid var(--b);border-radius:8px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.6}
+            .oh-card b{display:block;color:var(--c);font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+            .oh-card span{color:var(--td)}
+            .oh-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-bottom:12px}
+            .oh-metric{background:var(--bg3);border:1px solid var(--b);border-radius:8px;padding:10px;text-align:center}
+            .oh-metric b{display:block;font-family:var(--mono);font-size:20px;line-height:1;color:var(--c)}
+            .oh-metric span{display:block;font-family:var(--mono);font-size:9px;color:var(--td);text-transform:uppercase;letter-spacing:1px;margin-top:5px}
+            .oh-sec{border:1px solid var(--b);border-radius:8px;margin-bottom:10px;overflow:hidden;background:rgba(0,0,0,.12)}
+            .oh-sec-t{background:var(--bg3);padding:8px 12px;font-family:var(--mono);font-size:10px;color:var(--c);text-transform:uppercase;letter-spacing:1px}
+            .oh-sec-body{padding:10px 12px}
+            .oh-kv{display:grid;grid-template-columns:170px 1fr;gap:8px;font-family:var(--mono);font-size:11px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+            .oh-kv:last-child{border-bottom:none}
+            .oh-k{color:var(--td);word-break:break-word}
+            .oh-v{color:var(--t);word-break:break-word}
+            .oh-list{margin:0;padding-left:16px;font-family:var(--mono);font-size:11px;line-height:1.7}
+            .oh-list li{word-break:break-word;margin-bottom:2px}
+            .oh-links{display:flex;flex-direction:column;gap:7px}
+            .oh-link{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--mono);font-size:11px}
+            .oh-link a{color:var(--c);text-decoration:none;word-break:break-all}
+            .oh-link a:hover{text-decoration:underline}
+            .oh-loading{display:flex;align-items:center;gap:10px;color:var(--td);font-family:var(--mono);font-size:12px;padding:14px 0}
+            .oh-sec-body details summary{cursor:pointer;color:var(--c);font-family:var(--mono);font-size:11px;margin:4px 0}
+          </style>
+          <div class="tool-layout">
+            <div>
+              <div class="p">
+                <div class="pt"><span class="ico">🧭</span> OsintHunter — kullanıcı adı / domain / IP / e-posta / web</div>
+                <div class="pb">
+                  <div class="infobox">
+                    <b>Onay kapısı:</b> Üçüncü taraf kaynaklara gerçek istek gider. Yalnızca yetkili olduğun hedefler için kullan.
+                    <b>consent</b> ve <b>authorized</b> olmadan istek çalışmaz. Her sorgu <code>log/authorized_actions.jsonl</code> dosyasına yazılır.
+                    Sonuçlar uydurulmaz: erişilemeyen kaynak <code>unavailable</code>, bot engeli/zaman aşımı <code>unknown</code> döner.
+                    <br><b>Kaynak:</b> <a href="https://github.com/letox4/OsintHunter" target="_blank" rel="noopener noreferrer" style="color:var(--c)">letox4/OsintHunter</a> (MIT) — Ruby uyarlaması.
+                  </div>
+                  <div class="row">
+                    <div class="field" style="flex:1;min-width:190px;margin-bottom:0">
+                      <label>Mod</label>
+                      <select id="oh-mode" onchange="ohModeChange()">
+                        <option value="username">Kullanıcı adı</option>
+                        <option value="domain">Domain</option>
+                        <option value="ip">IP adresi</option>
+                        <option value="email">E-posta</option>
+                        <option value="websearch">Web araması</option>
+                        <option value="person">Kişi araması</option>
+                      </select>
+                    </div>
+                    <div class="field" style="flex:2;min-width:250px;margin-bottom:0">
+                      <label id="oh-value-label">Kullanıcı adı</label>
+                      <input type="text" id="oh-value" placeholder="torvalds" onkeydown="if(event.key==='Enter')ohRun()">
+                    </div>
+                    <div class="field" style="width:110px;margin-bottom:0">
+                      <label>Limit</label>
+                      <input type="number" id="oh-limit" value="25" min="1" max="150">
+                    </div>
+                  </div>
+                  <div class="row" id="oh-person-opts" style="display:none;margin-top:10px">
+                    <input type="text" id="oh-location" placeholder="Konum (opsiyonel)" style="flex:1;min-width:180px">
+                    <input type="text" id="oh-company" placeholder="Şirket (opsiyonel)" style="flex:1;min-width:180px">
+                  </div>
+                  <div class="row" style="margin-top:12px;align-items:flex-start">
+                    <input type="checkbox" id="oh-consent" onchange="ohConsentChange()" style="width:auto;margin:3px 0 0 0;flex-shrink:0">
+                    <label for="oh-consent" style="margin:0;text-transform:none;letter-spacing:0;font-size:11px;color:var(--t);cursor:pointer;line-height:1.5">
+                      Bu sorgu için <b>yetkili olduğumu</b> ve üçüncü taraf kaynaklara gerçek istek gideceğini onaylıyorum.
+                    </label>
+                  </div>
+                  <div class="row" style="margin-top:12px">
+                    <button class="btn bc" id="oh-run-btn" onclick="ohRun()" disabled>▶ Sorgula</button>
+                    <button class="btn bo" onclick="ohStatus()">🧭 Durum</button>
+                    <button class="btn bo" onclick="ohClear()">Temizle</button>
+                    <span id="oh-status" class="dim" style="font-family:var(--mono);font-size:10px"></span>
+                  </div>
+                  <div id="oh-summary" style="margin-top:14px"></div>
+                  <div id="oh-results"><div class="dim" style="padding:10px 0;font-family:var(--mono);font-size:11px">Henüz sorgu yapılmadı.</div></div>
+                  <div class="field" style="margin-top:14px">
+                    <label>Ham JSON</label>
+                    <pre id="oh-raw" class="out" style="min-height:120px;max-height:360px;overflow:auto">—</pre>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">📌</span> Modlar ve gerçek kaynaklar</div>
+                <div class="pb">
+                  <div class="oh-grid">
+                    <div class="oh-card"><b>Kullanıcı adı</b><span>42 site: GitHub, GitLab, Keybase, Hacker News, Instagram, Steam, Spotify, YouTube… Soft-404 ve bot koruması ayıklanır.</span></div>
+                    <div class="oh-card"><b>Domain</b><span>DNS, RDAP, Cert Spotter + crt.sh + HackerTarget, TLS sertifikası, HTTP güvenlik başlıkları, SPF/DMARC/DKIM.</span></div>
+                    <div class="oh-card"><b>IP</b><span>RDAP, PTR, RIPE Stat + ipinfo ASN/prefix, ip-api coğrafi/ISP. Özel IP'ler varsayılan olarak reddedilir.</span></div>
+                    <div class="oh-card"><b>E-posta</b><span>MX/A, SPF/DMARC/DKIM, Gravatar, Kickbox disposable. Anahtar varsa HIBP ve EmailRep.</span></div>
+                    <div class="oh-card"><b>Web / kişi</b><span>Serper veya Brave anahtarı yoksa DuckDuckGo HTML. Sağlayıcı engellerse <code>unavailable</code>.</span></div>
+                    <div class="oh-card"><b>Rapor</b><span>Son 20 sonuç <code>/api/report/generate</code> çıktısına <code>osint_hunter</code> alanıyla eklenir.</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="console-panel p">
+              <div class="pt"><span class="ico">▶</span> OsintHunter Console <button class="console-clear-btn" onclick="consoleClear('osinthunter-console')">CLEAR</button></div>
+              <div class="console-body" id="osinthunter-console"><div class="con-empty">Sorgu günlüğü burada görünecek...</div></div>
+            </div>
+          </div>
+          <script>
+            function ohEsc(v){
+              return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+              });
+            }
+            function ohSafeUrl(u){
+              const s = String(u || '');
+              return /^https?:\/\//i.test(s) ? s : '';
+            }
+            function ohTag(status){
+              const s = String(status || 'unknown').toLowerCase();
+              let cls = 'tgw';
+              if(['ok','active','available','found'].indexOf(s) >= 0) cls = 'tlan';
+              else if(['error','blocked','private','danger'].indexOf(s) >= 0) cls = 'tdanger';
+              else if(['unavailable','unknown','not_found','empty','skipped','partial'].indexOf(s) >= 0) cls = 'twarn';
+              return '<span class="tag ' + cls + '">' + ohEsc(status || 'unknown') + '</span>';
+            }
+            function ohSec(title, body){
+              return '<div class="oh-sec"><div class="oh-sec-t">' + ohEsc(title) + '</div><div class="oh-sec-body">' + (body || '<span class="dim">—</span>') + '</div></div>';
+            }
+            function ohKV(k, v){
+              if(v == null || v === '') return '';
+              const val = Array.isArray(v) ? v.join(', ') : String(v);
+              if(val === '') return '';
+              return '<div class="oh-kv"><span class="oh-k">' + ohEsc(k) + '</span><span class="oh-v">' + ohEsc(val) + '</span></div>';
+            }
+            function ohList(items){
+              const arr = (items || []).filter(function(x){ return x != null && String(x) !== ''; });
+              if(!arr.length) return '<span class="dim">—</span>';
+              return '<ul class="oh-list">' + arr.map(function(x){ return '<li>' + ohEsc(x) + '</li>'; }).join('') + '</ul>';
+            }
+            function ohSourceLine(name, obj){
+              if(!obj) return '';
+              return '<div class="oh-kv"><span class="oh-k">' + ohEsc(name) + '</span><span class="oh-v">' +
+                ohTag(obj.status) + (obj.reason ? ' <span class="dim">' + ohEsc(obj.reason) + '</span>' : '') + '</span></div>';
+            }
+            function ohModeChange(){
+              const mode = document.getElementById('oh-mode').value;
+              const map = {
+                username: ['Kullanıcı adı', 'torvalds'],
+                domain: ['Alan adı', 'example.com'],
+                ip: ['IP adresi', '8.8.8.8'],
+                email: ['E-posta', 'ornek@example.com'],
+                websearch: ['Arama sorgusu', 'ruby programming language'],
+                person: ['Ad soyad', 'Linus Torvalds']
+              };
+              const m = map[mode] || ['Hedef', ''];
+              document.getElementById('oh-value-label').textContent = m[0];
+              document.getElementById('oh-value').placeholder = m[1];
+              document.getElementById('oh-person-opts').style.display = mode === 'person' ? 'flex' : 'none';
+              document.getElementById('oh-limit').disabled = ['username','websearch','person'].indexOf(mode) < 0;
+            }
+            function ohConsentChange(){
+              document.getElementById('oh-run-btn').disabled = !document.getElementById('oh-consent').checked;
+            }
+            function ohClear(){
+              document.getElementById('oh-results').innerHTML = '<div class="dim" style="padding:10px 0;font-family:var(--mono);font-size:11px">Henüz sorgu yapılmadı.</div>';
+              document.getElementById('oh-summary').innerHTML = '';
+              document.getElementById('oh-raw').textContent = '—';
+            }
+            function ohLog(label, data){
+              const c = document.getElementById('osinthunter-console');
+              if(!c) return;
+              const text = '[' + new Date().toLocaleTimeString() + '] ' + label + '\n' + JSON.stringify(data, null, 2);
+              c.textContent = text.slice(0, 50000);
+              c.scrollTop = c.scrollHeight;
+            }
+            async function ohStatus(){
+              const el = document.getElementById('oh-status');
+              el.textContent = 'durum okunuyor...';
+              try {
+                const d = await fetch('/api/osinthunter/status').then(function(r){ return r.json(); });
+                if(d.status === 'available'){
+                  const keys = Object.keys(d.optional_keys || {}).filter(function(k){ return d.optional_keys[k]; });
+                  el.innerHTML = '<span class="tag tlan">AKTİF</span> ' + d.sites_loaded + ' site · anahtarlar: ' +
+                    (keys.length ? keys.map(ohEsc).join(', ') : 'yok');
+                } else {
+                  el.innerHTML = ohTag(d.status || 'unavailable') + ' ' + ohEsc(d.reason || '');
+                }
+              } catch(e) {
+                el.innerHTML = '<span class="tag tdanger">ULAŞILAMADI</span> ' + ohEsc(e.message);
+              }
+            }
+            async function ohRun(){
+              const mode = document.getElementById('oh-mode').value;
+              const value = (document.getElementById('oh-value').value || '').trim();
+              const consent = document.getElementById('oh-consent').checked;
+              const out = document.getElementById('oh-results');
+              const raw = document.getElementById('oh-raw');
+              const summary = document.getElementById('oh-summary');
+              if(!consent){ out.innerHTML = '<div class="warnbox">Devam etmek için yetki onay kutusunu işaretle.</div>'; return; }
+              if(!value){ out.innerHTML = '<div class="warnbox">Hedef değer boş olamaz.</div>'; return; }
+
+              const btn = document.getElementById('oh-run-btn');
+              btn.disabled = true;
+              btn.textContent = '⏳ Sorgulanıyor...';
+              out.innerHTML = '<div class="oh-loading"><span class="sp"></span> Gerçek kaynaklar sorgulanıyor... (bot engeli/timeout olabilir)</div>';
+              summary.innerHTML = '';
+              raw.textContent = '—';
+
+              const options = {};
+              const limit = parseInt(document.getElementById('oh-limit').value, 10);
+              if(['username','websearch','person'].indexOf(mode) >= 0 && limit > 0) options.limit = limit;
+              if(mode === 'person'){
+                const loc = (document.getElementById('oh-location').value || '').trim();
+                const comp = (document.getElementById('oh-company').value || '').trim();
+                if(loc) options.location = loc;
+                if(comp) options.company = comp;
+              }
+
+              const ctrl = new AbortController();
+              const timer = setTimeout(function(){ ctrl.abort(); }, 120000);
+              try {
+                const res = await fetch('/api/osinthunter/' + mode, {
+                  method: 'POST',
+                  headers: {'Content-Type':'application/json'},
+                  body: JSON.stringify({value: value, consent: true, authorized: true, options: options}),
+                  signal: ctrl.signal
+                });
+                const d = await res.json();
+                ohLog(mode + ':' + value, d);
+                raw.textContent = JSON.stringify(d, null, 2);
+                ohSummary(d);
+                out.innerHTML = ohRender(d);
+                ohMountMap(d);
+              } catch(e) {
+                const msg = (e && e.name === 'AbortError') ? 'İstek 120 sn içinde tamamlanmadı.' : e.message;
+                out.innerHTML = '<div class="dangerbox">Sorgu başarısız: ' + ohEsc(msg) + '</div>';
+              } finally {
+                clearTimeout(timer);
+                btn.disabled = !document.getElementById('oh-consent').checked;
+                btn.textContent = '▶ Sorgula';
+              }
+            }
+            function ohSummary(d){
+              const el = document.getElementById('oh-summary');
+              const st = String(d.status || '?');
+              let cls = 'twarn';
+              if(st === 'ok') cls = 'tlan';
+              else if(st === 'error') cls = 'tdanger';
+              const bits = ['<span class="tag ' + cls + '">' + ohEsc(st.toUpperCase()) + '</span>'];
+              if(d.module) bits.push('<span class="dim">modül: ' + ohEsc(d.module) + '</span>');
+              if(d.elapsed_ms != null) bits.push('<span class="dim">' + Math.round(d.elapsed_ms) + ' ms</span>');
+              if(d.id) bits.push('<span class="dim">id: ' + ohEsc(d.id) + '</span>');
+              if(d.error) bits.push('<span class="err">' + ohEsc(d.error) + '</span>');
+              el.innerHTML = bits.join(' <span class="dim">·</span> ');
+            }
+            function ohMountMap(d){
+              const host = document.getElementById('oh-map-host');
+              if(!host) return;
+              const g = (d.sources && d.sources.geo) || {};
+              const lat = Number(g.lat), lon = Number(g.lon);
+              if(!isFinite(lat) || !isFinite(lon)) return;
+              if(typeof window.OH_MAP_RENDER !== 'function'){
+                host.innerHTML = '<div class="dim" style="font-family:var(--mono);font-size:11px">Harita modülü yüklenmedi (/js/osintmap.js).</div>';
+                return;
+              }
+              const place = [g.city, g.region, g.country].filter(Boolean).join(', ');
+              window.OH_MAP_RENDER(host, [{
+                lat: lat, lon: lon,
+                label: d.input || '',
+                sub: [place, g.isp].filter(Boolean).join(' · ')
+              }], d.input);
+            }
+            function ohRender(d){
+              if(d.status !== 'ok'){
+                return '<div class="dangerbox">' + ohEsc(d.error || 'Sorgu tamamlanamadı') +
+                  (d.detail ? ' — ' + ohEsc(d.detail) : '') + '</div>';
+              }
+              if(d.module === 'username') return ohRenderUsername(d);
+              if(d.module === 'domain') return ohRenderDomain(d);
+              if(d.module === 'ip') return ohRenderIP(d);
+              if(d.module === 'email') return ohRenderEmail(d);
+              if(d.module === 'websearch' || d.module === 'person') return ohRenderSearch(d);
+              return ohSec('Sonuç', '<pre style="white-space:pre-wrap">' + ohEsc(JSON.stringify(d, null, 2)) + '</pre>');
+            }
+            function ohRenderUsername(d){
+              const s = d.summary || {};
+              let h = '<div class="oh-metrics">' +
+                '<div class="oh-metric"><b>' + (s.found || 0) + '</b><span>profil</span></div>' +
+                '<div class="oh-metric"><b>' + (s.not_found || 0) + '</b><span>yok</span></div>' +
+                '<div class="oh-metric"><b>' + (s.unknown || 0) + '</b><span>doğrulanamadı</span></div>' +
+                '<div class="oh-metric"><b>' + (d.checked || 0) + '</b><span>kontrol</span></div></div>';
+              if((d.profiles || []).length){
+                h += ohSec('Bulunan profiller', '<div class="oh-links">' + d.profiles.map(function(p){
+                  const u = ohSafeUrl(p.url);
+                  return '<div class="oh-link"><span class="tag tgw">' + ohEsc(p.site) + '</span>' +
+                    (u ? '<a href="' + ohEsc(u) + '" target="_blank" rel="noopener noreferrer">' + ohEsc(p.title || u) + '</a>' : ohEsc(p.title || '')) +
+                    '<span class="dim">' + ohEsc(p.http_status || '') + '</span></div>';
+                }).join('') + '</div>');
+              } else {
+                h += ohSec('Bulunan profiller', '<span class="dim">Profil bulunamadı.</span>');
+              }
+              if((d.unknown_sites || []).length){
+                h += ohSec('Doğrulanamayan siteler', ohList(d.unknown_sites.map(function(x){ return x.site + ': ' + (x.reason || 'unknown'); })));
+              }
+              if((d.observations || []).length) h += ohSec('Gözlemler', ohList(d.observations));
+              return h;
+            }
+            function ohRenderDomain(d){
+              const s = d.sources || {};
+              let h = ohSec('Kaynak durumları', [
+                ['DNS', s.dns], ['RDAP', s.rdap], ['Sertifika şeffaflığı', s.certificate_transparency],
+                ['TLS', s.tls], ['Ana sayfa', s.homepage], ['E-posta kimlik doğrulama', s.mail_authentication]
+              ].map(function(x){ return ohSourceLine(x[0], x[1]); }).join(''));
+              h += ohSec('Adresler', ohList(d.addresses));
+              const dns = (s.dns && s.dns.records) || {};
+              const dnsItems = Object.keys(dns).map(function(k){ return k + ': ' + (dns[k] || []).join(', '); })
+                .filter(function(x){ return !x.endsWith(': '); });
+              h += ohSec('DNS kayıtları', ohList(dnsItems));
+              const r = s.rdap || {};
+              h += ohSec('RDAP / Kayıt', ohKV('Registrar', r.registrar) + ohKV('Handle', r.handle) +
+                ohKV('Durumlar', (r.statuses || []).join(', ')) +
+                ohKV('Olaylar', Object.keys(r.events || {}).map(function(k){ return k + ': ' + r.events[k]; }).join(' | ')) +
+                ohKV('Nameserver', (r.nameservers || []).join(', ')));
+              const ct = s.certificate_transparency || {};
+              let ctBody = ohKV('Alt alan adı sayısı', ct.count);
+              const providers = Object.keys(ct.sources || {}).map(function(k){
+                const v = ct.sources[k] || {};
+                return k + ': ' + (v.status || '?') + (v.reason ? ' (' + v.reason + ')' : '');
+              });
+              if(providers.length) ctBody += ohKV('Kaynaklar', providers.join(' · '));
+              if((ct.subdomains || []).length){
+                ctBody += '<details><summary>Alt alan adlarını göster (' + ct.subdomains.length + ')</summary>' + ohList(ct.subdomains.slice(0, 200)) + '</details>';
+              }
+              h += ohSec('Sertifika şeffaflığı', ctBody);
+              const t = s.tls || {};
+              h += ohSec('TLS sertifikası', t.ok ? (ohKV('Subject', t.subject) + ohKV('Issuer', t.issuer) +
+                ohKV('Geçerlilik', (t.not_before || '?') + ' → ' + (t.not_after || '?') + ' (' + (t.days_left != null ? t.days_left : '?') + ' gün)') +
+                ohKV('Protokol', t.protocol) + ohKV('SAN', (t.san || []).join(', '))) :
+                '<span class="warn">' + ohEsc(t.reason || t.error || 'Sertifika alınamadı') + '</span>');
+              const hp = s.homepage || {};
+              if(hp.status === 'ok'){
+                h += ohSec('Ana sayfa', ohKV('URL', hp.url) + ohKV('HTTP', hp.http_status) + ohKV('Başlık', hp.title) +
+                  ohKV('Server', hp.server) + ohKV('X-Powered-By', hp.powered_by) + ohKV('Yönlendirme', hp.redirects_to) +
+                  Object.keys(hp.security_headers || {}).map(function(k){ return ohKV(k, hp.security_headers[k]); }).join(''));
+              } else {
+                h += ohSec('Ana sayfa', ohSourceLine('durum', hp));
+              }
+              const m = s.mail_authentication || {};
+              h += ohSec('E-posta kimlik doğrulama', ohKV('SPF', m.spf || (m.spf_present ? 'var' : 'yok')) +
+                ohKV('DMARC', m.dmarc || (m.dmarc_present ? 'var' : 'yok')) +
+                ohKV('DKIM selector', (m.dkim || []).map(function(x){ return x.selector; }).join(', ') || 'yok'));
+              h += ohSec('Gözlemler', ohList(d.observations));
+              return h;
+            }
+            function ohRenderIP(d){
+              const s = d.sources || {};
+              const g = s.geo || {};
+              let h = ohSec('Gözlemler', ohList(d.observations));
+              if(g.lat != null && g.lon != null){
+                h += '<div class="oh-sec"><div class="oh-sec-t">Konum haritası</div>' +
+                  '<div class="oh-sec-body"><div id="oh-map-host" class="oh-map-host"></div>' +
+                  '<div class="dim" style="font-family:var(--mono);font-size:10px;margin-top:6px">' +
+                  'Sürükleyerek gez, tekerlekle yakınlaştır. Dış tile isteği yoktur.</div></div></div>';
+              }
+              const r = s.rdap || {};
+              h += ohSec('RDAP', ohKV('Ad', r.name) + ohKV('Handle', r.handle) + ohKV('Ülke', r.country) +
+                ohKV('Tip', r.type) + ohKV('Aralık', [r.start_address, r.end_address].filter(Boolean).join(' → ')) +
+                ohKV('Durumlar', (r.statuses || []).join(', ')) +
+                ohKV('Olaylar', Object.keys(r.events || {}).map(function(k){ return k + ': ' + r.events[k]; }).join(' | ')));
+              const b = s.bgp || {};
+              const a = b.asn || {};
+              h += ohSec('ASN / BGP', ohKV('ASN', a.asn ? 'AS' + a.asn : '') + ohKV('Ad', a.name) +
+                ohKV('Açıklama', a.description) + ohKV('Organizasyon', b.organization) +
+                ohKV('Prefix', (b.prefixes || []).join(', ')) +
+                ohKV('Anycast', b.anycast === true ? 'evet' : (b.anycast === false ? 'hayır' : '')));
+              h += ohSec('Coğrafi / ISP', ohKV('Konum', [g.city, g.region, g.country].filter(Boolean).join(', ')) +
+                ohKV('Koordinat', (g.lat != null && g.lon != null) ? (g.lat + ', ' + g.lon) : '') +
+                ohKV('ISP', g.isp) + ohKV('Org', g.org) + ohKV('AS', g.as) +
+                ohKV('Hosting', g.hosting === true ? 'evet' : (g.hosting === false ? 'hayır' : '')) +
+                ohKV('Proxy', g.proxy === true ? 'evet' : (g.proxy === false ? 'hayır' : '')));
+              const p = s.reverse_dns || {};
+              h += ohSec('Ters DNS', ohKV('PTR', p.ptr) || ohSourceLine('durum', p));
+              ['abuseipdb','shodan','virustotal'].forEach(function(k){
+                const v = s[k];
+                if(!v) return;
+                if(v.status === 'ok'){
+                  h += ohSec(k, Object.keys(v).filter(function(kk){ return kk !== 'status' && kk !== 'source'; })
+                    .map(function(kk){ return ohKV(kk, v[kk]); }).join(''));
+                } else {
+                  h += ohSec(k, ohSourceLine('durum', v));
+                }
+              });
+              return h;
+            }
+            function ohRenderEmail(d){
+              const s = d.sources || {};
+              const dns = s.dns || {};
+              let h = ohSec('DNS', ohKV('MX', (dns.mx || []).join(', ')) + ohKV('A', (dns.a || []).join(', ')));
+              const m = s.mail_authentication || {};
+              h += ohSec('Kimlik doğrulama', ohKV('SPF', m.spf || (m.spf_present ? 'var' : 'yok')) +
+                ohKV('DMARC', m.dmarc || (m.dmarc_present ? 'var' : 'yok')) +
+                ohKV('DKIM', (m.dkim || []).map(function(x){ return x.selector; }).join(', ') || 'yok'));
+              const g = s.gravatar || {};
+              h += ohSec('Gravatar', g.status === 'ok' ?
+                (ohKV('Profil', g.exists ? 'var' : 'yok') + ohKV('Hash', g.hash) + ohKV('URL', g.profile_url)) : ohSourceLine('durum', g));
+              const disp = s.disposable || {};
+              h += ohSec('Disposable', disp.status === 'ok' ?
+                ohKV('Tek kullanımlık', disp.disposable ? 'evet' : 'hayır') : ohSourceLine('durum', disp));
+              const hibp = s.hibp;
+              if(hibp){
+                h += ohSec('HIBP', hibp.status === 'ok' ?
+                  (ohKV('Sızıntı', hibp.breached ? 'var' : 'yok') + ohKV('Adet', hibp.count) + ohKV('Liste', (hibp.breaches || []).join(', '))) :
+                  ohSourceLine('durum', hibp));
+              }
+              const rep = s.emailrep;
+              if(rep){
+                h += ohSec('EmailRep', rep.status === 'ok' ?
+                  (ohKV('İtibar', rep.reputation) + ohKV('Şüpheli', rep.suspicious ? 'evet' : 'hayır') + ohKV('Referans', rep.references)) :
+                  ohSourceLine('durum', rep));
+              }
+              h += ohSec('Gözlemler', ohList(d.observations));
+              return h;
+            }
+            function ohRenderSearch(d){
+              let h = '';
+              const results = d.results || [];
+              h += ohSec('Sonuçlar', results.length ? results.map(function(r){
+                const u = ohSafeUrl(r.url);
+                return '<div class="oh-link" style="display:block;margin-bottom:8px">' +
+                  (u ? '<a href="' + ohEsc(u) + '" target="_blank" rel="noopener noreferrer">' + ohEsc(r.title || u) + '</a>' : ohEsc(r.title || '')) +
+                  '<div class="dim" style="font-size:10px;margin-top:2px">' + ohEsc(r.snippet || '') + '</div></div>';
+              }).join('') : '<span class="dim">Sonuç yok.</span>');
+              if((d.derived_usernames || []).length){
+                h += ohSec('Türetilen kullanıcı adları (doğrulanmamış)', ohList(d.derived_usernames));
+              }
+              if((d.notes || []).length) h += ohSec('Notlar', ohList(d.notes));
+              return h;
+            }
+            ohModeChange();
+            ohStatus();
+          </script>
+        </div>
+
         <!-- MALWARE / IOC -->
         <div class="page" id="p-malware">
           <div class="g2">
@@ -3035,6 +3521,133 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- REPORT -->
+        <div class="page" id="p-report">
+          <style>
+            .report-presets{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+            .report-preset{border:1px solid var(--b);background:var(--bg3);color:var(--t);border-radius:8px;padding:8px 12px;cursor:pointer;font-family:inherit;font-size:12px;text-align:left;min-width:150px}
+            .report-preset:hover{border-color:var(--c)}
+            .report-preset.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
+            .report-preset b{display:block;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+            .report-preset span{display:block;font-size:10px;color:var(--td);margin-top:2px;letter-spacing:0;text-transform:none}
+            .report-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+            .report-group{border:1px solid var(--b);border-radius:8px;padding:10px 12px;background:var(--bg3)}
+            .report-group h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--td);margin-bottom:8px}
+            .report-check{display:flex!important;align-items:center;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;text-transform:none;letter-spacing:0;margin:0;color:var(--t)}
+            .report-check input[type="checkbox"]{width:auto!important;margin:0;accent-color:var(--c);flex:0 0 auto}
+            .report-preview{margin-top:12px;border:1px solid var(--b);border-radius:8px;overflow:hidden;background:#fff;min-height:120px}
+            .report-preview iframe{width:100%;height:560px;border:0;background:#fff;display:block}
+          </style>
+          <div class="p">
+            <div class="pt"><span class="ico">📄</span> Rapor Oluştur — Kapsam Seçimi</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Rapor yalnızca <b>seçilen bölümlerdeki gerçek yerel verileri</b> içerir. Boş bölümler
+                “kayıt yok” olarak yazılır; sahte bulgu üretilmez. Dış servise veri gönderilmez.
+              </div>
+              <label style="display:block;margin-bottom:6px">Hazır kapsam şablonu</label>
+              <div id="report-presets" class="report-presets"></div>
+              <div class="g2" style="margin-top:14px">
+                <div class="field"><label>Rapor Başlığı</label><input type="text" id="report-title" value="NetAnalyzer Güvenlik Raporu"></div>
+                <div class="field"><label>Müşteri / Varlık</label><input type="text" id="report-client" placeholder="örn. Şirket A — web.sunucu.local"></div>
+                <div class="field"><label>Operatör</label><input type="text" id="report-operator" placeholder="Ad Soyad / ekip"></div>
+                <div class="field"><label>Format</label>
+                  <select id="report-format">
+                    <option value="html">HTML (yazdırılabilir)</option>
+                    <option value="json">JSON (makine okunur)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field"><label>Not / Kapsam Açıklaması</label><textarea id="report-notes" rows="2" placeholder="Örn. Yalnızca DMZ web uygulaması; iç ağ kapsam dışı."></textarea></div>
+            </div>
+          </div>
+
+          <div class="p">
+            <div class="pt"><span class="ico">☑</span> Rapor Bölümleri <span id="report-selected-count" style="margin-left:auto;font-size:11px;font-weight:400;color:var(--td)"></span></div>
+            <div class="pb">
+              <div class="row" style="margin-bottom:10px">
+                <button class="btn bo" type="button" onclick="window.reportSelectAll(true)">Tümünü Seç</button>
+                <button class="btn bo" type="button" onclick="window.reportSelectAll(false)">Temizle</button>
+              </div>
+              <div id="report-sections" class="report-groups">
+                <div class="dim" style="font-size:11px">Bölüm listesi yükleniyor...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p">
+            <div class="pt"><span class="ico">⚙</span> Üret</div>
+            <div class="pb">
+              <div class="row" style="align-items:center;flex-wrap:wrap">
+                <button class="btn bc" id="report-generate-btn" type="button" onclick="window.generateReport()">📄 Rapor Oluştur</button>
+                <button class="btn bo" type="button" onclick="window.reportPreviewToggle()" id="report-preview-btn" disabled>👁 Önizle</button>
+                <a class="btn bg" id="report-download-link" href="#" style="display:none" download>⬇ İndir</a>
+                <span id="report-status" class="dim" style="font-size:11px;margin-left:4px"></span>
+              </div>
+              <div id="report-result" class="out" style="margin-top:10px;display:none"></div>
+              <div id="report-preview" class="report-preview" style="display:none"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BASELINE / DIFF -->
+        <div class="page" id="p-baseline">
+          <style>
+            .bl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+            .bl-kpi{background:var(--bg3);border:1px solid var(--b);border-radius:10px;padding:10px;text-align:center}
+            .bl-kpi .v{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--c)}
+            .bl-kpi .k{font-family:var(--mono);font-size:9px;color:var(--td);text-transform:uppercase;letter-spacing:1px;margin-top:4px}
+            .bl-diff h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--td);margin:12px 0 4px}
+            .bl-diff .bl-empty{color:var(--td);font-size:11px;padding:4px 0}
+            .bl-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+          </style>
+
+          <div class="p">
+            <div class="pt"><span class="ico">📊</span> Baseline — Değişiklik Takibi</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Baseline, mevcut <b>gerçek gözlemlerin</b> yerel bir kopyasını saklar. Yeni tarama
+                başlatmaz, ağa çıkmaz. İki kayıt karşılaştırıldığında yeni/kaybolan cihaz, port,
+                bulgu, HTTP ve DNS değişimleri gösterilir. Kayıtlar <code>data/baselines/</code>
+                altında tutulur.
+              </div>
+              <div class="g2">
+                <div class="field"><label>Etiket</label><input type="text" id="bl-label" placeholder="örn. Haftalık kontrol — DMZ"></div>
+                <div class="field"><label>Hedef / Kapsam notu</label><input type="text" id="bl-target" placeholder="örn. 92.45.62.51 / iç ağ"></div>
+              </div>
+              <div class="field"><label>Not</label><textarea id="bl-note" rows="2" placeholder="Bu anlık görüntüye dair kısa not"></textarea></div>
+              <div class="row" style="align-items:center;flex-wrap:wrap">
+                <button class="btn bc" type="button" onclick="window.baselineSave()">💾 Baseline Kaydet</button>
+                <button class="btn bo" type="button" onclick="window.baselineLoad()">↻ Yenile</button>
+                <span id="bl-status" class="dim" style="font-size:11px"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p">
+            <div class="pt"><span class="ico">🗂</span> Kayıtlı Baseline'lar <span id="bl-count" style="margin-left:auto;font-size:11px;font-weight:400;color:var(--td)"></span></div>
+            <div class="pb">
+              <div id="bl-list"><div class="dim" style="font-size:11px">Yükleniyor...</div></div>
+            </div>
+          </div>
+
+          <div class="p">
+            <div class="pt"><span class="ico">⇄</span> Karşılaştır</div>
+            <div class="pb">
+              <div class="g2">
+                <div class="field"><label>Önce</label><select id="bl-from"></select></div>
+                <div class="field"><label>Sonra</label><select id="bl-to"></select></div>
+              </div>
+              <div class="row" style="align-items:center;flex-wrap:wrap;margin-bottom:8px">
+                <button class="btn bc" type="button" onclick="window.baselineDiff()">⇄ Karşılaştır</button>
+                <button class="btn bo" type="button" onclick="window.baselineDeleteSelected()">🗑 Seçili "Önce" kaydını sil</button>
+                <span id="bl-diff-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="bl-diff" class="bl-diff out"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- PENTEST -->
         <div class="page" id="p-pentest">
           <div class="g2">
@@ -3214,8 +3827,182 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- SNIFFNET (yerel trafik ozeti) -->
+        <div class="page" id="p-sniffnet">
+          <div class="p">
+            <div class="pt"><span class="ico">📶</span> Sniffnet — Yerel Trafik Özeti
+              <button class="btn bo" style="margin-left:auto" onclick="window.sniffRefresh()">↻ Yenile</button>
+            </div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:12px">
+                Sniffnet benzeri <b>salt okunur</b> görünüm. Yalnızca yerel bağlantı tablosu ve
+                mevcut yakalama durumu okunur; dış istek atılmaz, paket enjekte edilmez.
+              </div>
+              <div class="g3" id="sniff-stats" style="margin-bottom:14px"></div>
+              <div class="g2">
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">YAKALAMA DURUMU</h4>
+                  <pre class="out" id="sniff-capture" style="min-height:140px">Yükleniyor...</pre>
+                  <h4 style="font-size:11px;color:var(--td);margin:12px 0 6px">ARAYÜZLER</h4>
+                  <div id="sniff-ifaces"><div class="dim">Yükleniyor...</div></div>
+                </div>
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">PROTOKOL DAĞILIMI</h4>
+                  <div id="sniff-protocols" class="out" style="min-height:90px">—</div>
+                  <h4 style="font-size:11px;color:var(--td);margin:12px 0 6px">EN ÇOK KONUŞULAN UZAK HOSTLAR</h4>
+                  <div id="sniff-top"><div class="dim">—</div></div>
+                </div>
+              </div>
+              <h4 style="font-size:11px;color:var(--td);margin:14px 0 6px">AKTİF BAĞLANTILAR</h4>
+              <div id="sniff-conns" style="max-height:380px;overflow:auto"><div class="dim">Yükleniyor...</div></div>
+              <div class="dim" id="sniff-status" style="font-size:11px;margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NETSOC OSINT -->
+        <div class="page" id="p-netsoc">
+          <div class="p">
+            <div class="pt"><span class="ico">🕸</span> NetSoc OSINT — Sosyal Profil Taraması</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                NetSoc_OSINT işlevinin Ruby uyarlaması: kullanıcı adı <b>sosyal platformlarda</b> aranır.
+                Yalnızca gerçek HTTP yanıtları kullanılır; engel/zaman aşımı <b>unknown</b> döner,
+                “profil yok” denmez. Üçüncü taraf sorgu için onay zorunludur.
+              </div>
+              <div class="field"><label>Kullanıcı adı</label><input type="text" id="netsoc-user" placeholder="örn. torvalds"></div>
+              <label class="report-check" style="margin:6px 0"><input type="checkbox" id="netsoc-consent"> Üçüncü taraf platformları sorgulama yetkim var (consent + authorized)</label>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" id="netsoc-btn" onclick="window.netsocSearch()">🕸 Profilleri Ara</button>
+                <span id="netsoc-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="netsoc-result" class="out" style="display:none;margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- REMOTE ADMIN -->
+        <div class="page" id="p-remoteadmin">
+          <div class="p">
+            <div class="pt"><span class="ico">🛠</span> Remote Admin Attack — Yüzey Denetimi</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Yönetim portlarına <b>yalnızca TCP erişilebilirliği ve banner</b> kontrolü yapılır.
+                <b>Parola denemesi, oturum açma veya komut çalıştırma yoktur.</b>
+                Yetkili hedef ve açık onay zorunludur.
+              </div>
+              <div class="g2">
+                <div class="field"><label>Hedef IP / host</label><input type="text" id="ra-target" placeholder="92.45.62.51"></div>
+                <div class="field"><label>Portlar (virgül; boş = varsayılan)</label><input type="text" id="ra-ports" placeholder="22,23,3389,5900,5985,2375"></div>
+              </div>
+              <label class="report-check" style="margin:6px 0"><input type="checkbox" id="ra-consent"> Hedef için yetkim var (consent + authorized)</label>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" id="ra-btn" onclick="window.remoteAdminScan()">🛠 Yüzeyi Tara</button>
+                <span id="ra-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="ra-result" class="out" style="display:none;margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- XSS -->
+        <div class="page" id="p-xss">
+          <div class="p">
+            <div class="pt"><span class="ico">🧪</span> XSS Attack — Yansıma Testi</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Yalnızca <b>zararsız ve eşsiz bir işaretleyicinin</b> yanıta ham dönüp dönmediği test edilir.
+                <code>&lt;script&gt;</code>, olay tetikleyici veya tarayıcı çalıştırması yoktur.
+                Yetkili hedef ve açık onay zorunludur.
+              </div>
+              <div class="field"><label>URL</label><input type="text" id="xss-url" placeholder="http://127.0.0.1:4599/"></div>
+              <div class="field"><label>Parametreler (virgül; boş = q,s,search,query,name,id,lang,redirect,url)</label><input type="text" id="xss-params" placeholder="q,search"></div>
+              <label class="report-check" style="margin:6px 0"><input type="checkbox" id="xss-consent"> Hedef için yetkim var (consent + authorized)</label>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" id="xss-btn" onclick="window.xssTest()">🧪 Yansımayı Test Et</button>
+                <span id="xss-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="xss-result" class="out" style="display:none;margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEGO -->
+        <div class="page" id="p-stego">
+          <div class="p">
+            <div class="pt"><span class="ico">🖼</span> Steganography — Yerel Dosya Analizi</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Dosya <b>tarayıcıda okunur ve yalnızca yerel sunucuda</b> analiz edilir; dışarı gönderilmez.
+                JPEG/PNG/GIF/BMP sonuna eklenmiş veri, gömülü imzalar ve BMP LSB metni kontrol edilir.
+              </div>
+              <div class="field"><label>Görsel / dosya</label><input type="file" id="stego-file" accept="image/*,.bin,.dat"></div>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" id="stego-btn" onclick="window.stegoAnalyze()">🖼 Analiz Et</button>
+                <span id="stego-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="stego-result" class="out" style="display:none;margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HASH CRACKING -->
+        <div class="page" id="p-hashcrack">
+          <div class="p">
+            <div class="pt"><span class="ico">🔓</span> Hash Cracking — Yerel Sözlük</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 desteklenir. Yalnızca
+                <b>yerel sözlük</b> ve isteğe bağlı kurallar kullanılır; dış servis, API veya
+                rainbow table indirmesi yoktur. bcrypt/argon2 gibi formatlar <b>unsupported</b> döner.
+              </div>
+              <div class="field"><label>Hash</label><input type="text" id="hash-input" placeholder="5f4dcc3b5aa765d61d8327deb882cf99"></div>
+              <div class="g2">
+                <div class="field"><label>Sözlük dosyası (config/wordlists)</label>
+                  <select id="hash-wordlist">
+                    <option value="">Gömülü yaygın liste</option>
+                  </select>
+                </div>
+                <div class="field"><label>Ek kelimeler (satır satır, isteğe bağlı)</label><textarea id="hash-words" rows="3" placeholder="kelime1&#10;kelime2"></textarea></div>
+              </div>
+              <label class="report-check"><input type="checkbox" id="hash-rules" checked> Basit kurallar (büyük/küçük harf, 123, !, yıl)</label>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" id="hash-btn" onclick="window.hashCrack()">🔓 Dene</button>
+                <span id="hash-status" class="dim" style="font-size:11px"></span>
+              </div>
+              <div id="hash-result" class="out" style="display:none;margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WIRELESS -->
+        <div class="page" id="p-wireless">
+          <div class="p">
+            <div class="pt"><span class="ico">📡</span> Wireless Attack — Salt Okunur Tarama
+              <button class="btn bo" style="margin-left:auto" onclick="window.wirelessScan()">↻ Tara</button>
+            </div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Yalnızca işletim sisteminin gördüğü kablosuz ağlar listelenir. <b>Deauth, handshake,
+                PMKID, enjeksiyon veya parola denemesi yoktur.</b> Açık/WEP ağlar risk olarak işaretlenir.
+              </div>
+              <div id="wireless-summary" class="g3" style="margin-bottom:12px"></div>
+              <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">ARAYÜZLER</h4>
+              <div id="wireless-ifaces"><div class="dim">—</div></div>
+              <h4 style="font-size:11px;color:var(--td);margin:12px 0 6px">AĞLAR</h4>
+              <div id="wireless-nets"><div class="dim">Taramak için “Tara”ya basın.</div></div>
+              <div class="dim" id="wireless-status" style="font-size:11px;margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+
       </main>
-       <script src="/js/app.js"></script>
-        <script src="/js/pentest.js?v=2"></script>
+       <script src="/js/worldmap.js"></script>
+<script src="/js/osintmap.js"></script>
+<script src="/js/app.js?v=4"></script>
+        <script src="/js/pentest.js?v=4"></script>
+        <script src="/js/report.js?v=1"></script>
+        <script src="/js/baseline.js?v=1"></script>
+        <script src="/js/security_tools.js?v=1"></script>
       </body>
       </html>

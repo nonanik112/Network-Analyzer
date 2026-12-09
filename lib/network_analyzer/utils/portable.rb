@@ -2,11 +2,25 @@
 
 module NetworkAnalyzer
   module Portable
+    # Windows'ta Process.uid her zaman 0 döner; bu yüzden ayrı kontrol gerekir.
+    def self.root?
+      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+        begin
+          require 'win32/security'
+          Win32::Security.elevated?
+        rescue LoadError, StandardError
+          false
+        end
+      else
+        Process.uid == 0
+      end
+    end
+
     def self.runtime_check
       {
         ruby_version: RUBY_VERSION,
         platform: RUBY_PLATFORM,
-        root: Process.uid == 0,
+        root: root?,
         raw_sockets: raw_socket_available?,
         libpcap: libpcap_available?,
         openssl: OpenSSL::OPENSSL_VERSION

@@ -42,7 +42,7 @@ REQUIRED_TOOLS = %w[nmap hping3 slowhttptest hydra nikto testssl.sh].freeze
 class PentestApp < Sinatra::Base
   set :server, 'thin'
   set :port, PORT
-  set :bind, '0.0.0.0'
+  set :bind, ENV['NETANALYZER_BIND'] || '127.0.0.1'
   set :public_folder, File.join(__dir__, 'public')
   set :views, File.join(__dir__, 'views')
 

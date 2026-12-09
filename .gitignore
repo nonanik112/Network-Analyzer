@@ -3,6 +3,8 @@ log/
 *.log
 *.tmp
 
+# Yerel runtime verileri (baseline, rapor geçmişi, cache)
+data/
 # Yerel kimlik bilgisi kasası ve gerçek patch beslemesi (asla depoya girmez)
 config/credential_vault.json
 config/patch_feed.json
@@ -19,3 +21,5 @@ config/osint_assets.json
 # Editör / işletim sistemi
 .DS_Store
 Thumbs.db
+
+*.etl

@@ -2641,62 +2641,306 @@ function drawPingChart(times) {
   charts.ping.update();
 }
 
-// ── TOPOLOGY MAP ─────────────────────────────────────────────────────────────
+// ── TOPOLOGY MAP (interactive, HiDPI) ────────────────────────────────────────
 let topologyNodes = [];
+const topoView = { k: 1, tx: 0, ty: 0, hover: null, drag: null, moved: false, inited: false };
+
+function topoNodeSub(d) {
+  if (!d) return '';
+  return d.hostname || d.vendor || d.owner || (d.mac ? d.mac : '');
+}
+
+function topoTruncate(s, n) {
+  s = String(s == null ? '' : s);
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+function clampTopo() {
+  const c = $('topology-canvas');
+  if (!c) return;
+  const W = c.clientWidth || 600, H = c.clientHeight || 360;
+  const limX = W * 0.9, limY = H * 0.9;
+  topoView.tx = Math.max(-limX, Math.min(limX, topoView.tx));
+  topoView.ty = Math.max(-limY, Math.min(limY, topoView.ty));
+}
 
 function drawTopologyMap() {
-  const canvas=$('topology-canvas');
-  if(!canvas) return;
-  const ctx=canvas.getContext('2d');
-  const W=canvas.offsetWidth||600, H=canvas.height||320;
-  canvas.width=W;
-  ctx.clearRect(0,0,W,H);
+  const canvas = $('topology-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth || 600, H = canvas.clientHeight || 360;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
 
+  const gw = network?.gateway, myIp = network?.ip;
+  const cx = W / 2, cy = H / 2;
   topologyNodes = [];
-  const cx=W/2, cy=H/2-20;
-  const gw=network?.gateway, myIp=network?.ip;
+
+  // Halka: bu cihaz + diğer cihazlar
+  const ring = [];
+  if (myIp) ring.push({ ip: myIp, kind: 'self' });
+  (devices || []).forEach(function (d) {
+    if (!d || !d.ip) return;
+    if (d.ip === myIp || d.ip === gw) return;
+    ring.push({ ip: d.ip, kind: 'device', device: d });
+  });
+
+  const rx = Math.max(70, Math.min(W * 0.34, 300));
+  const ry = Math.max(55, Math.min(H * 0.34, 150));
+
+  // Arka plan eş merkezli halkalar
+  ctx.save();
+  ctx.translate(topoView.tx, topoView.ty);
+  ctx.scale(topoView.k, topoView.k);
+  ctx.strokeStyle = 'rgba(0,212,255,.07)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (rx * i) / 3 + 26, (ry * i) / 3 + 20, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Kenarlar
+  ring.forEach(function (n, i) {
+    const angle = -Math.PI / 2 + (i / Math.max(1, ring.length)) * Math.PI * 2;
+    n.x = cx + Math.cos(angle) * rx;
+    n.y = cy + Math.sin(angle) * ry;
+    n.radius = n.kind === 'self' ? 11 : 9;
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(n.x, n.y);
+    if (n.kind === 'self') {
+      ctx.strokeStyle = 'rgba(0,255,157,.5)';
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.4;
+    } else {
+      ctx.strokeStyle = 'rgba(0,212,255,.16)';
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
 
   // Gateway
-  ctx.shadowBlur=10; ctx.shadowColor='#ffb800';
-  ctx.fillStyle='#ffb800'; ctx.beginPath(); ctx.arc(cx,cy,14,0,Math.PI*2); ctx.fill();
-  ctx.shadowBlur=0;
-  ctx.fillStyle='#000'; ctx.font='bold 9px JetBrains Mono'; ctx.textAlign='center';
-  ctx.fillText('GW',cx,cy+3);
-  ctx.fillStyle='#ffb800'; ctx.font='9px JetBrains Mono';
-  ctx.fillText(gw||'--',cx,cy+26);
-  topologyNodes.push({x:cx, y:cy, ip:gw, type:'gateway', radius:14});
+  ctx.save();
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = '#ffb800';
+  ctx.fillStyle = '#ffb800';
+  ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#1a1206';
+  ctx.font = 'bold 9px JetBrains Mono, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('GW', cx, cy + 3);
+  ctx.fillStyle = '#ffb800';
+  ctx.font = '9px JetBrains Mono, Consolas, monospace';
+  ctx.fillText(topoTruncate(gw || '--', 22), cx, cy + 27);
+  topologyNodes.push({ x: cx, y: cy, ip: gw, type: 'gateway', radius: 15 });
 
-  // My node
-  const myX=cx-80, myY=cy+70;
-  ctx.strokeStyle='#4a6580'; ctx.lineWidth=1;
-  ctx.beginPath(); ctx.moveTo(cx,cy+14); ctx.lineTo(myX,myY-10); ctx.stroke();
-  ctx.shadowBlur=8; ctx.shadowColor='#00ff9d';
-  ctx.fillStyle='#00ff9d'; ctx.beginPath(); ctx.arc(myX,myY,10,0,Math.PI*2); ctx.fill();
-  ctx.shadowBlur=0;
-  ctx.fillStyle='#000'; ctx.font='bold 8px JetBrains Mono'; ctx.textAlign='center';
-  ctx.fillText('ME',myX,myY+3);
-  ctx.fillStyle='#00ff9d'; ctx.font='9px JetBrains Mono';
-  ctx.fillText(myIp||'--',myX,myY+20);
-  topologyNodes.push({x:myX, y:myY, ip:myIp, type:'self', radius:10});
+  // Halka düğümleri
+  ring.forEach(function (n) {
+    const d = n.device;
+    let color = '#00d4ff';
+    if (n.kind === 'self') color = '#00ff9d';
+    else if (d && d.mac === null && d.hostname === null) color = '#ff4060';
+    const hovered = topoView.hover && topoView.hover.ip === n.ip;
 
-  // Devices
-  const devSlice=devices.slice(0,12);
-  const radius=Math.min(W,H)/2.5;
-  devSlice.forEach((d,i)=>{
-    const angle=(i/devSlice.length)*Math.PI*2-Math.PI/2;
-    const x=cx+Math.cos(angle)*radius, y=cy+Math.sin(angle)*radius;
-    ctx.strokeStyle='#1a2640'; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke();
-    const foreign=d.mac===null&&d.hostname===null;
-    ctx.shadowBlur=6; ctx.shadowColor=foreign?'#ff4060':'#00d4ff';
-    ctx.fillStyle=foreign?'#ff4060':'#00d4ff';
-    ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
-    ctx.shadowBlur=0;
-    ctx.fillStyle='#7a9ab8'; ctx.font='8px JetBrains Mono'; ctx.textAlign='center';
-    ctx.fillText(d.ip,x,y+18);
-    topologyNodes.push({x:x, y:y, ip:d.ip, type:'device', radius:7, device:d});
+    if (hovered) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.radius + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.shadowBlur = hovered ? 16 : 9;
+    ctx.shadowColor = color;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#04121c';
+    ctx.font = 'bold 8px JetBrains Mono, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(n.kind === 'self' ? 'ME' : 'PC', n.x, n.y + 3);
+
+    ctx.fillStyle = '#c8d6e5';
+    ctx.font = '8.5px JetBrains Mono, Consolas, monospace';
+    ctx.fillText(topoTruncate(n.ip, 18), n.x, n.y + n.radius + 12);
+    const sub = topoNodeSub(d);
+    if (sub) {
+      ctx.fillStyle = '#6b7b8d';
+      ctx.font = '7.5px JetBrains Mono, Consolas, monospace';
+      ctx.fillText(topoTruncate(sub, 20), n.x, n.y + n.radius + 22);
+    }
+
+    topologyNodes.push({ x: n.x, y: n.y, ip: n.ip, type: n.kind, radius: n.radius, device: d });
+  });
+  ctx.restore();
+
+  // Düğüm yoksa bilgi
+  if (!ring.length && !gw) {
+    ctx.fillStyle = '#6b7b8d';
+    ctx.font = '11px JetBrains Mono, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('Ağ bilgisi yok — Monitor veya Devices sekmesinden tarama başlat.', W / 2, H / 2 + 44);
+  }
+
+  const counter = $('topo-count');
+  if (counter) counter.textContent = (topologyNodes.length) + ' düğüm · ' + (ring.length) + ' cihaz';
+}
+
+function topologyHit(clientX, clientY) {
+  const canvas = $('topology-canvas');
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  const mx = clientX - rect.left, my = clientY - rect.top;
+  for (const n of topologyNodes) {
+    const sx = n.x * topoView.k + topoView.tx;
+    const sy = n.y * topoView.k + topoView.ty;
+    const r = Math.max(11, (n.radius + 5) * topoView.k);
+    const dx = mx - sx, dy = my - sy;
+    if (dx * dx + dy * dy <= r * r) return n;
+  }
+  return null;
+}
+
+function topoZoom(factor, cx, cy) {
+  const canvas = $('topology-canvas');
+  if (!canvas) return;
+  const W = canvas.clientWidth || 600, H = canvas.clientHeight || 360;
+  cx = (cx == null) ? W / 2 : cx;
+  cy = (cy == null) ? H / 2 : cy;
+  const k2 = Math.max(0.6, Math.min(4, topoView.k * factor));
+  const ratio = k2 / topoView.k;
+  topoView.tx = cx - ratio * (cx - topoView.tx);
+  topoView.ty = cy - ratio * (cy - topoView.ty);
+  topoView.k = k2;
+  clampTopo();
+  drawTopologyMap();
+}
+
+function topoReset() {
+  topoView.k = 1;
+  topoView.tx = 0;
+  topoView.ty = 0;
+  drawTopologyMap();
+}
+
+function topoExport() {
+  const canvas = $('topology-canvas');
+  if (!canvas || !canvas.toBlob) return;
+  canvas.toBlob(function (blob) {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'network-topology-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.png';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }, 'image/png');
+}
+
+window.topoZoom = topoZoom;
+window.topoReset = topoReset;
+window.topoExport = topoExport;
+
+function initTopologyInteractions() {
+  const canvas = $('topology-canvas');
+  if (!canvas || topoView.inited) return;
+  topoView.inited = true;
+  const tip = $('topo-tip');
+
+  function showTip(n, clientX, clientY) {
+    if (!tip) return;
+    if (!n) { tip.style.display = 'none'; return; }
+    const host = canvas.parentElement.getBoundingClientRect();
+    const bits = ['<b style="color:#00d4ff">' + (n.ip || '--') + '</b>'];
+    if (n.type === 'gateway') bits.push('<div>Ağ geçidi (gateway)</div>');
+    else if (n.type === 'self') bits.push('<div>Bu cihaz</div>');
+    const sub = topoNodeSub(n.device);
+    if (sub) bits.push('<div style="color:#8fb0c8">' + sub + '</div>');
+    if (n.device && n.device.mac) bits.push('<div style="color:#6b7b8d">' + n.device.mac + '</div>');
+    bits.push('<div style="color:#6b7b8d;margin-top:3px">tıkla → cihaz bilgisi</div>');
+    tip.innerHTML = bits.join('');
+    tip.style.display = 'block';
+    const x = clientX - host.left + 14, y = clientY - host.top + 14;
+    tip.style.left = Math.min(x, host.width - 200) + 'px';
+    tip.style.top = Math.min(y, host.height - 80) + 'px';
+  }
+
+  canvas.addEventListener('mousemove', function (e) {
+    if (topoView.drag) {
+      const dx = e.clientX - topoView.drag.x;
+      const dy = e.clientY - topoView.drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) topoView.moved = true;
+      topoView.tx = topoView.drag.tx + dx;
+      topoView.ty = topoView.drag.ty + dy;
+      clampTopo();
+      drawTopologyMap();
+      canvas.style.cursor = 'grabbing';
+      if (tip) tip.style.display = 'none';
+      return;
+    }
+    const hit = topologyHit(e.clientX, e.clientY);
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
+    if ((hit && hit.ip) !== (topoView.hover && topoView.hover.ip)) {
+      topoView.hover = hit;
+      drawTopologyMap();
+    }
+    showTip(hit, e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('mousedown', function (e) {
+    topoView.drag = { x: e.clientX, y: e.clientY, tx: topoView.tx, ty: topoView.ty };
+    topoView.moved = false;
+    canvas.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mouseup', function (e) {
+    if (!topoView.drag) return;
+    const wasDrag = topoView.moved;
+    topoView.drag = null;
+    topoView.moved = false;
+    canvas.style.cursor = 'grab';
+    if (!wasDrag && canvas.contains(e.target)) {
+      const hit = topologyHit(e.clientX, e.clientY);
+      if (hit && hit.ip) {
+        clog('topology', 'Selected: ' + hit.ip, 'info');
+        setVal('nmap-target', hit.ip);
+        showDeviceInfo(hit.ip);
+      }
+    }
+  });
+
+  canvas.addEventListener('mouseleave', function () {
+    if (tip) tip.style.display = 'none';
+    topoView.hover = null;
+    drawTopologyMap();
+  });
+
+  canvas.addEventListener('dblclick', function () { topoReset(); });
+
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    topoZoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  let resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { drawTopologyMap(); }, 150);
   });
 }
+
 
 // ── BANDWIDTH ────────────────────────────────────────────────────────────────
 function handleBandwidthResult(data) {
@@ -2711,10 +2955,11 @@ async function init() {
   initNavScroll();
   connectWS();
 
-  // Chart.js yükle
+  // Chart.js yerel kopyadan yüklenir (harici CDN yok).
   const script=document.createElement('script');
-  script.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+  script.src='/js/chart.umd.min.js?v=1';
   script.onload=()=>{ initCharts(); updateDeviceUsage(); };
+  script.onerror=()=>{ clog('system','Chart.js yerel kopyası yüklenemedi','warn'); };
   document.head.appendChild(script);
 
   // Metrics her 5s
@@ -2743,29 +2988,8 @@ async function init() {
     }
   }, 500);
 
-  // Topology canvas click handler
-  const topoCanvas=$('topology-canvas');
-  if(topoCanvas) {
-    topoCanvas.addEventListener('click', function(e) {
-      const rect = topoCanvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const scaleX = topoCanvas.width / rect.width;
-      const scaleY = topoCanvas.height / rect.height;
-      const cx = mx * scaleX, cy = my * scaleY;
-      let found = null;
-      for(const n of topologyNodes) {
-        const dx = cx - n.x, dy = cy - n.y;
-        if(Math.sqrt(dx*dx+dy*dy) <= (n.radius||8)+4) { found = n; break; }
-      }
-      if(found && found.ip) {
-        const ip = found.ip;
-        clog('topology', 'Selected: ' + ip, 'info');
-        setVal('nmap-target', ip);
-        showDeviceInfo(ip);
-      }
-    });
-  }
+  // Topology etkileşimleri (hover / tıkla / zoom / pan / PNG)
+  initTopologyInteractions();
 
   // Nmap selector sync
   const nmapSel=$('nmap-target-sel');
@@ -4009,7 +4233,7 @@ if(complianceTab) complianceTab.addEventListener('click',()=>window.loadComplian
 window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
 
 
-// Cloud panelinde run butonu yoksa (eski cache'li ERB) �al��ma zaman�nda enjekte et.
+// Cloud panelinde run butonu yoksa (eski cache'li ERB) çalışma zamanında enjekte et.
 (function(){
   function ensureCloudRunButton(){
     const out=document.getElementById('cloud-result');
@@ -4023,12 +4247,12 @@ window.addEventListener('pageshow',()=>window.loadComplianceStatus?.());
     b.textContent='?? Tespit Et';
     b.onclick=async()=>{
       const o=document.getElementById('cloud-result');
-      o.textContent='Ger�ek metadata sondalar� �al���yor...';
+      o.textContent='Gerçek metadata sondaları çalışıyor...';
       try{
         const r=await fetch('/api/cloud/discover').then(x=>x.json());
         o.textContent=JSON.stringify(r,null,2);
       }catch(e){
-        o.textContent='API eri�ilemedi: '+e.message;
+        o.textContent='API erişilemedi: '+e.message;
       }
     };
     field.insertBefore(b,out);

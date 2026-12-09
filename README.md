@@ -53,6 +53,15 @@ bundle install --with optional
 | Detection Coverage / Gap / MTTD–MTTR (`detection_coverage_engine.rb`) | Katalog gerçek Sigma kural dosyaları ve gerçek tatbikat senaryolarıdır. Gözlenen tespitler gerçek Sigma eşleşmeleri, hakem onaylı kararlar veya doğrulanmış vaka kayıtlarıdır. `no_observed_detection` eksiklik iddiası değildir; MTTD/MTTR yalnızca `verified:true` vakalardan hesaplanır, geriye dönük analiz MTTD sayılmaz. Detay: `docs/detection_coverage_metrics.md` |
 | SAST / Dependency Audit (`sast_audit_engine.rb`) | Gerçek araç çıktıları: `bundle-audit` (Gemfile.lock advisory), `brakeman --force` (Rails-dışı repo: heuristic, `confirmed:false`), `rubocop --only Security`. Araç yok/parse hatası/timeout fail-closed; “temiz” sonucu sadece o aracın kapsamıdır. Detay: `docs/sast_dependency_audit.md` |
 | OSINT / Exposure Audit (`osint_engine.rb`) | **Yalnızca kendi varlıkların**: çoklu kaynaktan gerçek genel IP + IPv6 + RDAP/ASN/PTR, DNS resolver/çıkış izi, tarayıcı WebRTC/IPv6 adayları ve yerel parmak izi, sana gelen e-postanın yerel başlık analizi (SPF/DKIM/DMARC, Reply-To uyumsuzluğu, 1x1 takip görseli), kendi domain’inin DNS envanteri + SPF/DMARC/DKIM/MTA-STS/TLS-RPT duruşu + TLS sertifikası + HTTP güvenlik başlıkları, RDAP + Shodan InternetDB + crt.sh/Cert Spotter + AbuseIPDB maruziyeti, opsiyonel HIBP. Üçüncü kişi IP tespiti yok; hedef allowlist (`config/osint_assets.json`) veya kendi IP’niz değilse `refused_not_self_asset`. Kaynak yoksa `unavailable`. Detay: `docs/osint_exposure_audit.md` |
+| OsintHunter (`osint_hunter.rb` + `osint_hunter/*`) | [letox4/OsintHunter](https://github.com/letox4/OsintHunter) (MIT) işlevlerinin Ruby uyarlaması; **web arayüzü + API**. `username`, `social`, `domain`, `ip`, `email`, `websearch`, `person` modları. Anahtarsız çekirdek gerçek HTTP/DNS/RDAP/crt.sh/Cert Spotter/RIPE Stat/ip-api verisi kullanır; `SERPER_API_KEY`, `BRAVE_API_KEY`, `HIBP_API_KEY`, `ABUSEIPDB_API_KEY`, `SHODAN_API_KEY`, `VIRUSTOTAL_API_KEY` varsa ek kaynaklar devreye girer. Üçüncü taraf sorgular yalnızca `consent:true` + `authorized:true` ile çalışır, her çalıştırma `log/authorized_actions.jsonl` dosyasına yazılır. Kaynak/araç yoksa sahte sonuç üretmez; `unavailable`/`unknown` döner. Site listesi: `config/osint_sites.json` |
+| NetSoc OSINT (`osint_hunter/social.rb`) | [XDeadHackerX/NetSoc_OSINT](https://github.com/XDeadHackerX/NetSoc_OSINT) işlevinin bağımsız Ruby uyarlaması: kullanıcı adını sosyal platformlarda (GitHub, Reddit, Mastodon, Bluesky, Telegram, YouTube, Twitch, Pinterest, TikTok, Instagram vb.) arar. Yalnızca gerçek HTTP yanıtı; bot engeli/zaman aşımı `unknown`, kesin yokluk `not_found`. Onay kapısı aynıdır. `POST /api/osinthunter/social` veya **NetSoc OSINT** sekmesi |
+| Sniffnet (`sniffnet_lite.rb`) | [GyulyVGC/Sniffnet](https://github.com/GyulyVGC/sniffnet) (Apache-2.0/MIT) işlevinin salt okunur Ruby özeti: yerel arayüzler, aktif TCP/UDP bağlantıları, dinleyen portlar, uzak host dağılımı, protokol dağılımı, yakalama ve bant genişliği durumu. Harici istek/paket enjeksiyonu yok. `GET /api/sniffnet/overview` veya **Sniffnet** sekmesi |
+| Remote Admin (`admin_surface.rb`) | Yönetim portlarına (SSH, Telnet, RDP, VNC, WinRM, SMB, Docker API, Webmin) **yalnızca TCP erişilebilirliği + banner** denetimi. **Brute-force, kimlik denemesi, komut çalıştırma yoktur.** `consent:true` + `authorized:true` + `AuthzScope` gerekir. `POST /api/remoteadmin/scan` |
+| XSS (`xss_reflect.rb`) | Yalnızca zararsız ve eşsiz işaretleyicinin (`<nxNNNN>`) yanıta ham/kodlanmış dönmesini test eder. `<script>`, olay tetikleyici, form gönderimi veya tarayıcı çalıştırması yok. `consent:true` + `authorized:true` + `vuln` kapsamı gerekir. `POST /api/xss/reflect` |
+| Steganography (`stego.rb`) | Yerel dosyayı bellekte inceler: format/magic, JPEG/PNG/GIF/BMP/ZIP sonuna eklenmiş veri, gömülü dosya imzaları, okunabilir trailing metinleri, BMP LSB metni, Shannon entropisi. Dosya dışarı gönderilmez. `POST /api/stego/analyze` |
+| Hash Cracking (`hash_cracker.rb`) | MD5/SHA-1/SHA-224/SHA-256/SHA-384/SHA-512 için **yerel sözlük** ve basit kural denemesi. Sözlük: istekteki kelimeler, `config/wordlists/*.txt` veya gömülü liste. Dış servis/rainbow table yok; bcrypt/argon2 `unsupported`. `POST /api/hash/crack`, `GET /api/hash/wordlists` |
+| Wireless (`wireless_scan.rb`) | `netsh wlan` / `airport -s` / `nmcli` ile **salt okunur** ağ taraması. Açık/WEP/WPA risk sınıflandırması. Deauth, handshake, PMKID, enjeksiyon veya parola denemesi yok. `GET /api/wireless/scan` |
+| Baseline (`baseline_store.rb`) | Mevcut gerçek gözlemlerin yerel JSON kopyasını alır ve iki kayıt arasındaki cihaz/port/bulgu/HTTP/DNS değişimini hesaplar. Yeni tarama başlatmaz, ağa çıkmaz. Kayıtlar `data/baselines/` altında (depoya girmez). API: `/api/baseline/list`, `/api/baseline/save`, `/api/baseline/diff`, `DELETE /api/baseline/:id` |
 | Lawful Evidence Intake (`lawful_evidence.rb`) | Mahkeme kararına dayalı **resmî operatör/kurum raporunu** yerelde analiz eder: eksik alanlar, tarih/saat tutarlılığı, hücre/koordinat/adres olguları, SHA-256 ve delil zinciri. **Telefon numarasından canlı konum sorgusu yapmaz**, hiçbir operatör/kolluk/ücretli API’ye bağlanmaz, ağ isteği atmaz. Canlı konum yalnızca yetkili operatör/kolluk tarafından mahkeme kararıyla sağlanır. Detay: `docs/lawful_evidence.md` |
 | DHCP (`dhcp.rb`) | DHCP durumu Windows `Get-NetIPInterface`, Linux `nmcli`, macOS `ipconfig getpacket` ve gerçek lease dosyasından okunur; kanıt yoksa `is_dhcp:null`, `status:unavailable`. Sunucu yalnızca gerçek lease kaydı veya broadcast DHCP Discover ile gelen gerçek Offer ile doğrulanır. Sabit subnet listesi, timeout=yokol iddiası ve gateway=DHCP varsayımı kaldırıldı; ek yanıtlayıcılar `unauthorized` diye ilan edilmez |
 | Report | Gerçek sınıf metotları çağrılır |
@@ -77,10 +86,153 @@ NETANALYZER_AUDIT_FILE=/path/authorized_actions.jsonl
 NETANALYZER_IMPACT_AUDIT_FILE=/path/impact_authorization.jsonl
 NETANALYZER_OSINT_ASSETS=/path/osint_assets.json   # kendi IP/domain allowlist'iniz
 NETANALYZER_HIBP_API_KEY=...                       # opsiyonel: kendi e-postanız için sızıntı kontrolü
+NETANALYZER_OSINT_SITES=/path/osint_sites.json     # opsiyonel: OsintHunter site listesi
+SERPER_API_KEY=...                                 # opsiyonel: Google arama (Serper)
+BRAVE_API_KEY=...                                  # opsiyonel: Brave Search
+SHODAN_API_KEY=...                                 # opsiyonel: Shodan host sorgusu
 ```
 
 ### OSINT / Exposure Audit
 `config/osint_assets.example.json` dosyasını `config/osint_assets.json` olarak kopyalayıp yalnızca **kendi** IP/domain/e-postalarınızı ekleyin. Bu dosya `.gitignore` içindedir. Modül üçüncü kişi IP’si çıkarmaz; hedef allowlist’te değilse ve kendi genel IP’nize çözülmüyorsa `refused_not_self_asset` döner. HIBP kontrolü yalnızca `consent:true` + API anahtarı ile çalışır.
+
+### OsintHunter (Ruby uyarlaması)
+[letox4/OsintHunter](https://github.com/letox4/OsintHunter) projesinin işlevleri Ruby’ye taşındı (MIT lisansı ve atıf korunur). Web arayüzünde **OsintHunter** sekmesi ve API bulunur. Hiçbir sonuç uydurulmaz: erişilemeyen kaynak `unavailable`, bot engeli/zaman aşımı `unknown` döner.
+
+Modlar: `username`, `domain`, `ip`, `email`, `websearch`, `person`.
+
+```bash
+# Durum ve kaç sitenin yüklendiğini gör
+curl http://127.0.0.1:4567/api/osinthunter/status
+
+# Kullanıcı adı (onay zorunlu)
+curl -X POST http://127.0.0.1:4567/api/osinthunter/username \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"torvalds","consent":true,"authorized":true,"options":{"limit":40}}'
+
+# Domain / IP / e-posta
+curl -X POST http://127.0.0.1:4567/api/osinthunter/domain \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"example.com","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/osinthunter/ip \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"8.8.8.8","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/osinthunter/email \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"ornek@example.com","consent":true,"authorized":true}'
+
+# Web araması / kişi araması
+curl -X POST http://127.0.0.1:4567/api/osinthunter/websearch \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"ruby programming language","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/osinthunter/person \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"Linus Torvalds","consent":true,"authorized":true,"options":{"location":"Portland"}}'
+
+# Sonuç kimliğiyle getir / son sonuçlar
+curl http://127.0.0.1:4567/api/osinthunter/result/<id>
+curl http://127.0.0.1:4567/api/osinthunter/recent?limit=20
+```
+
+- `consent:true` **ve** `authorized:true` yoksa istek `consent_required` ile reddedilir.
+- Her çalıştırma `AuthzScope.audit_action` üzerinden `log/authorized_actions.jsonl` dosyasına yazılır.
+- `username` için `config/osint_sites.json` kullanılır; soft-404, bot koruması ve ana sayfaya yönlendirme durumları `unknown`/`not_found` olarak ayrıştırılır.
+- `domain` DNS, RDAP, Cert Spotter + crt.sh + HackerTarget CT, TLS sertifikası, SPF/DMARC/DKIM ve HTTP güvenlik başlıklarını toplar.
+- `ip` RDAP, PTR, RIPE Stat + ipinfo ASN/prefix ve ip-api coğrafi verisini kullanır; özel/ayrılmış adresler varsayılan olarak reddedilir (`options.allow_private=true` ile açılır).
+- `email` MX/A, SPF/DMARC/DKIM, Gravatar ve Kickbox disposable kontrolü yapar; anahtar varsa HIBP ve EmailRep eklenir.
+- `websearch`/`person` Serper veya Brave anahtarı yoksa DuckDuckGo HTML kullanır; sağlayıcı engellerse `unavailable` döner, sahte sonuç üretmez.
+- `/api/report/generate` çıktısına son 20 OsintHunter sonucu `osint_hunter` alanıyla eklenir.
+
+### Yeni güvenlik araçları (Sniffnet, NetSoc, Remote Admin, XSS, Stego, Hash, Wireless)
+
+Tümü **localhost** üzerinde çalışır; harici CDN/tile/font yüklenmez (Chart.js yerel kopyadır). Arayüzde üst menüdeki **☰ Bölümler** seçicisiyle 40 bölüme doğrudan atlanabilir.
+
+```bash
+# Sniffnet — salt okunur yerel trafik özeti
+curl http://127.0.0.1:4567/api/sniffnet/overview
+
+# NetSoc — sosyal profil taraması (onay zorunlu)
+curl -X POST http://127.0.0.1:4567/api/osinthunter/social \
+  -H 'Content-Type: application/json' \
+  -d '{"value":"torvalds","consent":true,"authorized":true}'
+
+# Remote Admin — yalnızca TCP/banner denetimi, brute-force yok
+curl -X POST http://127.0.0.1:4567/api/remoteadmin/scan \
+  -H 'Content-Type: application/json' \
+  -d '{"target":"92.45.62.51","ports":"22,3389,5900,2375","consent":true,"authorized":true}'
+
+# XSS — yalnızca zararsız yansıma testi
+curl -X POST http://127.0.0.1:4567/api/xss/reflect \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/?q=1","params":["q"],"consent":true,"authorized":true}'
+
+# Steganography — yerel dosya (base64)
+curl -X POST http://127.0.0.1:4567/api/stego/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"filename":"test.png","data":"<base64>"}'
+
+# Hash Cracking — yerel sözlük
+curl -X POST http://127.0.0.1:4567/api/hash/crack \
+  -H 'Content-Type: application/json' \
+  -d '{"hash":"5f4dcc3b5aa765d61d8327deb882cf99"}'
+
+# Wireless — salt okunur tarama
+curl http://127.0.0.1:4567/api/wireless/scan
+```
+
+Güvenlik sınırları: Remote Admin parola denemez; XSS script çalıştırmaz; Wireless deauth/handshake yapmaz; Stego yalnızca analiz eder; Hash yalnızca yerel sözlük kullanır. Ayrıntı: `docs/security_tools.md`.
+
+### Baseline / Değişiklik Takibi
+
+Mevcut gözlemlerin fotoğrafını alır, iki fotoğraf arasındaki farkı gösterir. Yeni tarama başlatmaz.
+
+```bash
+# Anlık görüntü kaydet
+curl -X POST http://127.0.0.1:4567/api/baseline/save \
+  -H 'Content-Type: application/json' \
+  -d '{"label":"Haftalık kontrol","target":"127.0.0.1","note":"DMZ" }'
+
+# Kayıtları listele
+curl http://127.0.0.1:4567/api/baseline/list
+
+# İki kaydı karşılaştır (from/to boşsa en son iki kayıt kullanılır)
+curl -X POST http://127.0.0.1:4567/api/baseline/diff \
+  -H 'Content-Type: application/json' \
+  -d '{"from":"<id>","to":"<id>"}'
+```
+
+Sonuçta cihaz, port, bulgu, HTTP ve DNS kategorilerinde `added` / `removed` / `changed` listeleri döner. Karşılaştırma rapora `baseline` bölümü olarak eklenebilir. Ayrıntı: `docs/baseline.md`.
+
+### Rapor (kapsam seçimli)
+**Rapor** sekmesi, toplanan gerçek verilerden bölüm bölüm rapor üretir. Önce hazır kapsam şablonlarından biri seçilir; istenirse bölümler tek tek işaretlenir. `sections` boş bırakılırsa tüm bölümler üretilir.
+
+| Şablon | Varsayılan bölümler |
+|---|---|
+| Sadece Web | özet, metodoloji, web/HTTP/TLS, DNS, zafiyetler, bulgular, güvenlik skoru |
+| Sunucu | özet, metodoloji, ağ, portlar, zafiyetler, bulgular, uyumluluk, yetki, güvenlik, malware, loglar |
+| Veri / Sızıntı | özet, metodoloji, varlıklar, uyumluluk, bulgular, OSINT, OsintHunter, güvenlik, loglar |
+| Sızma Testi | özet, metodoloji, ağ, portlar, web, zafiyetler, bulgular, yetki, testler, etki, araçlar, güvenlik |
+| DoS / Dayanıklılık | özet, metodoloji, ağ, testler, etki, DR, güvenlik, loglar |
+| Ağ Keşfi | özet, metodoloji, ağ, cihazlar, portlar, DNS, traceroute, ping, güvenlik, loglar |
+| Hepsi | tüm bölümler |
+
+```bash
+# Bölüm ve şablon listesi
+curl http://127.0.0.1:4567/api/report/sections
+
+# Yalnızca web kapsamı
+curl -X POST http://127.0.0.1:4567/api/report/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"format":"html","scope":"web","sections":["summary","web","dns","vulnerabilities","findings","security"],
+       "meta":{"title":"Web Raporu","client":"Şirket A","operator":"Ad Soyad","notes":"DMZ web uygulaması"}}'
+
+# İndir
+curl -o rapor.html http://127.0.0.1:4567/api/report/download/<report_id>
+```
+
+- HTML çıktısı yazdırmaya uygundur; JSON çıktısı `data` altında yalnızca seçilen bölümlerin verisini taşır.
+- Parola/secret/token içeren alanlar `[redacted]` olarak maskelenir.
+- HTTP, DNS, ping ve traceroute sonuçları çalıştırıldıklarında saklanır ve sonraki raporlarda kullanılır.
+- Boş bölümler “kayıt yok” olarak yazılır; sahte bulgu veya örnek kayıt eklenmez.
 
 ### CVE akışı nasıl sağlanır
 NVD 2.0 JSON akışını [nvd.nist.gov](https://nvd.nist.gov/developers/vulnerabilities) adresinden indirip `config/nvd_feed.json` olarak kaydedin veya `NETANALYZER_CVE_FEED` ile yolunu verin. Dosya yoksa `/api/cve/status` açıkça `available:false` döner; zafiyet taramasında `cve_source: 'unavailable_no_feed'` yazılır.

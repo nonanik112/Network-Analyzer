@@ -1,0 +1,852 @@
+# lib/network_analyzer/report_builder.rb
+#
+# Kapsam seçimli rapor üretici.
+# - Yalnızca çağıranın verdiği gerçek yerel verileri biçimlendirir.
+# - Eksik veri için "kayıt yok" yazar; örnek/sahte bulgu üretmez.
+# - HTML çıktısında tüm değerler escape edilir.
+require 'json'
+require 'cgi'
+require 'time'
+
+module NetworkAnalyzer
+  class ReportBuilder
+    # Bölümler ve hangi grupta görünecekleri
+    SECTIONS = {
+      'summary'         => { label: 'Yönetici Özeti',            group: 'Genel' },
+      'methodology'     => { label: 'Kapsam & Metodoloji',       group: 'Genel' },
+      'network'         => { label: 'Ağ & Arayüz',               group: 'Ağ' },
+      'devices'         => { label: 'Cihaz Envanteri',           group: 'Ağ' },
+      'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
+      'dns'             => { label: 'DNS',                       group: 'Ağ' },
+      'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
+      'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
+      'web'             => { label: 'Web / HTTP / TLS',          group: 'Web' },
+      'vulnerabilities' => { label: 'Zafiyetler',                group: 'Güvenlik' },
+      'findings'        => { label: 'Bulgular (Findings)',       group: 'Güvenlik' },
+      'security'        => { label: 'Güvenlik Skoru',            group: 'Güvenlik' },
+      'compliance'      => { label: 'Uyumluluk / Yama',          group: 'Güvenlik' },
+      'authz'           => { label: 'Yetki Kapsamı & Kimlik',    group: 'Güvenlik' },
+      'malware'         => { label: 'Malware / IOC',             group: 'Güvenlik' },
+      'siem'            => { label: 'SIEM / Tespit',             group: 'Güvenlik' },
+      'assets'          => { label: 'Varlık Envanteri',          group: 'Varlık' },
+      'osint'           => { label: 'OSINT / Maruziyet',         group: 'OSINT' },
+      'osinthunter'     => { label: 'OsintHunter Sonuçları',     group: 'OSINT' },
+      'sniffnet'        => { label: 'Sniffnet / Yerel Trafik',   group: 'Ağ' },
+      'remoteadmin'     => { label: 'Remote Admin Yüzeyi',       group: 'Testler' },
+      'xss'             => { label: 'XSS Yansıma Testi',         group: 'Testler' },
+      'stego'           => { label: 'Steganografi Analizi',      group: 'Testler' },
+      'hash'            => { label: 'Hash Çözümleme',            group: 'Testler' },
+      'wireless'        => { label: 'Kablosuz Tarama',           group: 'Testler' },
+      'baseline'        => { label: 'Baseline / Değişiklikler',  group: 'Ağ' },
+      'tests'           => { label: 'Saldırı / Yük Testleri',    group: 'Testler' },
+      'impact'          => { label: 'Etki Doğrulama',            group: 'Testler' },
+      'dr'              => { label: 'Dayanıklılık / DR',         group: 'Testler' },
+      'tools'           => { label: 'Araç Durumu',               group: 'Sistem' },
+      'pentest'         => { label: 'Pentest Durumu',            group: 'Sistem' },
+      'logs'            => { label: 'Olay Kayıtları',            group: 'Sistem' }
+    }.freeze
+
+    # Hazır kapsam şablonları
+    PRESETS = {
+      'web' => {
+        label: 'Sadece Web',
+        hint: 'Web uygulaması / HTTP / TLS odaklı',
+        sections: %w[summary methodology web dns vulnerabilities findings security]
+      },
+      'server' => {
+        label: 'Sunucu',
+        hint: 'Sunucu, port, yama ve kimlik odaklı',
+        sections: %w[summary methodology network ports vulnerabilities findings compliance authz security malware logs]
+      },
+      'data' => {
+        label: 'Veri / Sızıntı',
+        hint: 'Varlık, maruziyet, OSINT ve uyumluluk odaklı',
+        sections: %w[summary methodology assets compliance findings osint osinthunter stego hash security logs]
+      },
+      'pentest' => {
+        label: 'Sızma Testi',
+        hint: 'Keşif + zafiyet + yetki + sömürü/etki',
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests remoteadmin xss impact tools security]
+      },
+      'dos' => {
+        label: 'DoS / Dayanıklılık',
+        hint: 'Yük/DoS testleri, etki ve dayanıklılık',
+        sections: %w[summary methodology network tests impact dr security logs]
+      },
+      'network' => {
+        label: 'Ağ Keşfi',
+        hint: 'Ağ, cihaz, port, DNS ve izleme',
+        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline security logs]
+      },
+      'all' => {
+        label: 'Hepsi',
+        hint: 'Tüm bölümler',
+        sections: SECTIONS.keys
+      }
+    }.freeze
+
+    SENSITIVE_KEY = /(password|passwd|pass$|secret|token|private_key|authorization|cookie)/i
+    MAX_ROWS = 300
+
+    def self.section_list
+      SECTIONS.map { |key, meta| { key: key, label: meta[:label], group: meta[:group] } }
+    end
+
+    def self.preset_list
+      PRESETS.map do |key, meta|
+        { key: key, label: meta[:label], hint: meta[:hint], sections: meta[:sections] }
+      end
+    end
+
+    def initialize(data, format: :html, sections: nil, scope: 'all', meta: {})
+      @data     = data || {}
+      @format   = format.to_sym
+      @sections = Array(sections).map(&:to_s) & SECTIONS.keys
+      @sections = SECTIONS.keys if @sections.empty?
+      @scope    = scope.to_s
+      @meta     = meta.is_a?(Hash) ? meta : {}
+    end
+
+    def render
+      case @format
+      when :json then render_json
+      else render_html
+      end
+    end
+
+    def render_json
+      JSON.pretty_generate(
+        generated_at: Time.now.iso8601,
+        scope: @scope,
+        meta: clean_meta,
+        sections: @sections,
+        data: filtered_data
+      )
+    end
+
+    def render_html
+      <<~HTML
+        <!DOCTYPE html>
+        <html lang="tr"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>#{h(report_title)}</title>
+        <style>
+          :root{--bg:#f6f8fb;--card:#fff;--ink:#1d2433;--muted:#6b7280;--line:#e3e8ef;--accent:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+          *{box-sizing:border-box}
+          body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+          .wrap{max-width:1120px;margin:0 auto;padding:32px 20px 60px}
+          header.top{background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;border-radius:14px;padding:26px 28px;margin-bottom:22px}
+          header.top h1{margin:0 0 6px;font-size:26px}
+          header.top .sub{color:#c7d2fe;font-size:13px}
+          .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:18px}
+          .meta div{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:10px 12px}
+          .meta b{display:block;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#c7d2fe;margin-bottom:3px}
+          .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0 22px}
+          .stat{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+          .stat .n{font-size:26px;font-weight:700;line-height:1.1}
+          .stat .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+          section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 18px}
+          section.card h2{margin:0 0 12px;font-size:17px;border-left:4px solid var(--accent);padding-left:10px}
+          section.card h3{font-size:13px;margin:16px 0 8px;color:#334155}
+          table{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+          th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+          th{background:#f1f5f9;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#475569}
+          tr:last-child td{border-bottom:0}
+          .muted{color:var(--muted);font-size:12.5px;margin:6px 0}
+          .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:600;background:#eef2ff;color:#3730a3}
+          .sev-critical{color:#fff;background:var(--bad);border-radius:4px;padding:1px 7px;font-size:10.5px}
+          .sev-high{color:#fff;background:#ea580c;border-radius:4px;padding:1px 7px;font-size:10.5px}
+          .sev-medium{color:#78350f;background:#fde68a;border-radius:4px;padding:1px 7px;font-size:10.5px}
+          .sev-low{color:#065f46;background:#d1fae5;border-radius:4px;padding:1px 7px;font-size:10.5px}
+          .sev-info{color:#334155;background:#e2e8f0;border-radius:4px;padding:1px 7px;font-size:10.5px}
+          pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow:auto;font-size:11.5px;max-height:420px}
+          .note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#78350f}
+          footer{margin-top:26px;color:var(--muted);font-size:11.5px;text-align:center}
+          @media print{body{background:#fff}.wrap{padding:0}section.card{break-inside:avoid;box-shadow:none}header.top{background:#1e3a8a !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        </style></head><body><div class="wrap">
+        <header class="top">
+          <h1>#{h(report_title)}</h1>
+          <div class="sub">NetAnalyzer Pro · yerel rapor · #{h(@data[:generated_at] || Time.now.iso8601)}</div>
+          <div class="meta">
+            <div><b>Kapsam</b>#{h(preset_label)}</div>
+            <div><b>Müşteri / Varlık</b>#{h(presence(@meta['client'] || @meta[:client]))}</div>
+            <div><b>Operatör</b>#{h(presence(@meta['operator'] || @meta[:operator]))}</div>
+            <div><b>Rapor ID</b>#{h(presence(@data[:report_id]))}</div>
+          </div>
+        </header>
+        #{@sections.map { |s| render_section(s) }.join("\n")}
+        <footer>
+          Bu rapor NetAnalyzer Pro tarafından yerel olarak üretildi. Dış servise veri gönderilmedi.<br>
+          Boş bölümler "kayıt yok" olarak işaretlenir; sahte bulgu veya örnek kayıt üretilmez.
+        </footer>
+        </div></body></html>
+      HTML
+    end
+
+    private
+
+    # ── Bölüm dağıtımı ─────────────────────────────────────────
+    def render_section(key)
+      body = case key
+             when 'summary'         then s_summary
+             when 'methodology'     then s_methodology
+             when 'network'         then s_network
+             when 'devices'         then s_devices
+             when 'ports'           then s_ports
+             when 'dns'             then s_dns
+             when 'traceroute'      then s_traceroute
+             when 'ping'            then s_ping
+             when 'web'             then s_web
+             when 'vulnerabilities' then s_vulnerabilities
+             when 'findings'        then s_findings
+             when 'security'        then s_security
+             when 'compliance'      then s_compliance
+             when 'authz'           then s_authz
+             when 'malware'         then s_malware
+             when 'siem'            then s_siem
+             when 'assets'          then s_assets
+             when 'osint'           then s_osint
+             when 'osinthunter'     then s_osinthunter
+      when 'sniffnet'        then s_sniffnet
+      when 'remoteadmin'     then s_remoteadmin
+      when 'xss'             then s_xss
+      when 'stego'           then s_stego
+      when 'hash'            then s_hash
+      when 'wireless'        then s_wireless
+      when 'baseline'        then s_baseline
+      when 'tests'           then s_tests
+             when 'impact'          then s_impact
+             when 'dr'              then s_dr
+             when 'tools'           then s_tools
+             when 'pentest'         then s_pentest
+             when 'logs'            then s_logs
+             else '<p class="muted">Bilinmeyen bölüm.</p>'
+             end
+      %(<section class="card" id="sec-#{h(key)}"><h2>#{h(SECTIONS.dig(key, :label) || key)}</h2>#{body}</section>)
+    end
+
+    def s_summary
+      f = @data[:findings] || {}
+      counts = f[:counts] || {}
+      open_ports = port_rows.size
+      tests = test_count
+      osint_count = Array(@data[:osinthunter]).size
+      score = @data.dig(:security, :score)
+
+      stats = [
+        [@data[:devices].to_a.size, 'Cihaz'],
+        [open_ports, 'Açık port'],
+        [@data[:vulnerabilities].to_a.size, 'Zafiyet kaydı'],
+        [f[:total].to_i, 'Birleşik bulgu'],
+        [tests, 'Test / görev'],
+        [osint_count, 'OSINT sonucu'],
+        [score.nil? ? '—' : score, 'Güvenlik skoru']
+      ]
+      stat_html = stats.map { |n, l| %(<div class="stat"><div class="n">#{h(n)}</div><div class="l">#{h(l)}</div></div>) }.join
+
+      sev = %w[critical high medium low info].map do |s|
+        %(<span class="sev-#{s}">#{s.upcase}: #{h(counts[s].to_i)}</span>)
+      end.join(' ')
+
+      scope_note = if @meta['notes'] || @meta[:notes]
+                     %(<p class="note">#{h(@meta['notes'] || @meta[:notes])}</p>)
+                   else
+                     ''
+                   end
+
+      <<~HTML
+        <div class="grid">#{stat_html}</div>
+        <h3>Önem dağılımı</h3><p>#{sev}</p>
+        <h3>Rapora dahil edilen bölümler</h3>
+        <p class="muted">#{@sections.map { |s| h(SECTIONS.dig(s, :label) || s) }.join(' · ')}</p>
+        #{scope_note}
+      HTML
+    end
+
+    def s_methodology
+      net = @data[:network] || {}
+      rows = [
+        ['Kapsam şablonu', preset_label],
+        ['Ağ', net[:network] || net[:ip]],
+        ['Arayüz', @data[:interface] || net[:interface]],
+        ['Gateway', @data[:gateway] || net[:gateway]],
+        ['Alt ağ maskesi', net[:subnet]],
+        ['Rapor zamanı', @data[:generated_at] || Time.now.iso8601],
+        ['Çalışma biçimi', 'Tamamen yerel (127.0.0.1); dış tile/CDN veya üçüncü taraf rapor servisi yok'],
+        ['Veri ilkesi', 'Yalnızca gerçek gözlemler; boş sonuç "kayıt yok" olarak raporlanır']
+      ]
+      kv(rows) +
+        %(<h3>Kısıtlar</h3><p class="muted">Anahtarlı üçüncü taraf servisler yapılandırılmadıysa ilgili alanlar boş kalır. Zafiyet bulguları yalnızca gerçek motor çıktılarından gelir; doğrulanmamış eşleşmeler "verified: false" olarak işaretlenir.</p>)
+    end
+
+    def s_network
+      net = @data[:network] || {}
+      rows = [
+        ['Yerel IP', net[:ip]],
+        ['Gateway', net[:gateway] || @data[:gateway]],
+        ['Arayüz', net[:interface] || @data[:interface]],
+        ['Ağ', net[:network]],
+        ['Alt ağ maskesi', net[:subnet]],
+        ['CIDR', net[:cidr]],
+        ['Broadcast', net[:broadcast]],
+        ['Platform', net[:platform]],
+        ['Taranan adres', net[:range].is_a?(Array) ? "#{net[:range].size} adet" : nil]
+      ]
+      kv(rows)
+    end
+
+    def s_devices
+      rows = Array(@data[:devices]).map do |d|
+        [d[:ip], d[:mac], d[:vendor], d[:hostname], d[:device_type] || d[:type], d[:status], d[:last_seen]]
+      end
+      table(%w[IP MAC Vendor Hostname Tür Durum Son görülme], rows, empty: 'Cihaz kaydı yok. Önce Network/Devices sekmesinden keşif çalıştırın.')
+    end
+
+    def s_ports
+      rows = port_rows.map { |r| [r[:target], r[:port], r[:service], r[:state], r[:source]] }
+      table(%w[Hedef Port Servis Durum Kaynak], rows, empty: 'Port kaydı yok. Port taraması veya nmap çalıştırılmamış.')
+    end
+
+    def s_dns
+      rows = Array(@data[:dns]).map do |d|
+        recs = d[:records] || {}
+        recs = { 'A' => d[:a_records] } if recs.empty? && d[:a_records]
+        rec_text = recs.map { |k, v| "#{k}: #{Array(v).join(', ')}" }.join(' | ')
+        [d[:domain], rec_text, Array(d[:ptr]).join(', '), d[:ms]]
+      end
+      table(['Domain', 'Kayıtlar', 'PTR', 'Süre (ms)'], rows, empty: 'DNS sorgusu kaydı yok.')
+    end
+
+    def s_traceroute
+      rows = []
+      Array(@data[:traceroute]).each do |t|
+        Array(t[:hops]).each do |hop|
+          rows << [t[:target], hop[:hop] || hop[:ttl], hop[:ip] || hop[:host], hop[:rtt_ms] || hop[:rtt]]
+        end
+      end
+      table(['Hedef', 'Hop', 'IP', 'RTT (ms)'], rows, empty: 'Traceroute kaydı yok.')
+    end
+
+    def s_ping
+      rows = Array(@data[:ping]).map do |p|
+        [p[:target], p[:loss_percent], p[:avg_ms], Array(p[:times]).join(', ')]
+      end
+      table(['Hedef', 'Kayıp %', 'Ortalama ms', 'Ölçümler'], rows, empty: 'Ping kaydı yok.')
+    end
+
+    def s_web
+      rows = Array(@data[:http]).map do |t|
+        tls = t[:tls_version] || (t[:certificate] ? 'sertifika var' : nil)
+        [t[:url], t[:status_code], t[:response_time_ms] || t[:response_ms], t[:server],
+         t[:redirects_to_https] ? 'evet' : 'hayır', tls]
+      end
+      table(['URL', 'HTTP', 'Süre (ms)', 'Server', 'HTTPS yönlendirme', 'TLS'], rows,
+            empty: 'HTTP testi kaydı yok. HTTP sekmesinden test çalıştırın.')
+    end
+
+    def s_vulnerabilities
+      rows = Array(@data[:vulnerabilities]).map do |v|
+        [v[:target] || v[:target_ip] || v[:host], v[:port], v[:title] || v[:name] || v[:vulnerability],
+         v[:severity], v[:cve], truncate(v[:description] || v[:evidence], 160)]
+      end
+      table(['Hedef', 'Port', 'Başlık', 'Önem', 'CVE', 'Kanıt / açıklama'], rows,
+            empty: 'Zafiyet kaydı yok. Vuln/Nessus taraması çalıştırılmamış veya bulgu üretilmemiş.')
+    end
+
+    def s_findings
+      f = @data[:findings] || {}
+      list = Array(f[:findings])
+      counts = f[:counts] || {}
+      head = %(<p class="muted">Toplam #{h(f[:total].to_i)} bulgu · critical #{h(counts['critical'].to_i)} · high #{h(counts['high'].to_i)} · medium #{h(counts['medium'].to_i)} · low #{h(counts['low'].to_i)} · info #{h(counts['info'].to_i)} · doğrulanmış #{h(counts[:verified].to_i)}</p>)
+      rows = list.map do |x|
+        [sev_badge(x[:severity]), x[:title], x[:target], x[:port], x[:cve],
+         x[:verified] ? 'evet' : 'hayır', Array(x[:sources]).join(', ')]
+      end
+      head + table(['Önem', 'Başlık', 'Hedef', 'Port', 'CVE', 'Doğrulanmış', 'Kaynak'], rows,
+                   empty: 'Birleşik bulgu yok. Bu, "güvenli" hükmü değildir; ilgili taramalar çalıştırılmamış olabilir.',
+                   raw: [0])
+    end
+
+    def s_security
+      sec = @data[:security] || {}
+      score = sec[:score]
+      if score.nil?
+        return '<p class="muted">Henüz güvenlik skoru hesaplanmadı. Security sekmesinden gerçek kontrol çalıştırın.</p>'
+      end
+      rows = [
+        ['Güvenlik skoru', "#{score}/100"],
+        ['Risk skoru', sec[:risk]],
+        ['Not', sec[:grade]]
+      ]
+      kv(rows) + %(<p class="muted">Skor, gerçek yerel kontrollerin sonucudur; yapılandırılmamış testler skora dahil edilmez.</p>)
+    end
+
+    def s_compliance
+      st = @data[:compliance]
+      tasks = Array(@data[:compliance_tasks])
+      html = st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Uyumluluk motoru durumu alınamadı.</p>'
+      rows = tasks.map { |t| [t[:task_id], t[:target], t[:status], t[:started_at], truncate(t[:error] || t[:summary], 120)] }
+      html + %(<h3>Son taramalar</h3>) + table(['ID', 'Hedef', 'Durum', 'Başlangıç', 'Not'], rows, empty: 'Uyumluluk taraması kaydı yok.')
+    end
+
+    def s_authz
+      a = @data[:authz] || {}
+      targets = Array(a[:targets] || a['targets'])
+      actions = Array(a[:actions] || a['actions'])
+      profiles = Array(a[:profiles] || a['profiles'])
+      html = +''
+      html << %(<h3>Yetkili hedefler</h3>) + table(['Hedef'], targets.map { |t| [t.is_a?(Hash) ? (t[:target] || t['target'] || t.inspect) : t] }, empty: 'Yetkili hedef tanımlı değil (fail-closed).')
+      html << %(<h3>İzinli eylemler</h3><p class="muted">#{actions.empty? ? 'Tanımlı değil' : actions.map { |x| h(x) }.join(' · ')}</p>)
+      rows = profiles.map do |p|
+        [p[:name] || p['name'], p[:platform] || p['platform'], p[:username] || p['username'],
+         p[:port] || p['port'], (p[:password] || p['password']) ? '[redacted]' : '—']
+      end
+      html << %(<h3>Kimlik profilleri</h3>) + table(['Ad', 'Platform', 'Kullanıcı', 'Port', 'Kimlik'], rows, empty: 'Kayıtlı kimlik profili yok.')
+      html
+    end
+
+    def s_malware
+      st = @data[:malware]
+      tasks = Array(@data[:malware_tasks])
+      html = st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Malware/IOC motoru durumu alınamadı.</p>'
+      rows = tasks.map { |t| [t[:task_id], t[:status], t[:started_at], Array(t[:findings]).size, truncate(t[:error], 120)] }
+      html + %(<h3>Son taramalar</h3>) + table(['ID', 'Durum', 'Başlangıç', 'Bulgu', 'Hata'], rows, empty: 'IOC taraması kaydı yok.')
+    end
+
+    def s_siem
+      st = @data[:siem]
+      st ? generic(st) : '<p class="muted">SIEM motoru durumu alınamadı.</p>'
+    end
+
+    def s_assets
+      a = @data[:assets] || {}
+      list = Array(a[:assets])
+      rows = list.map do |x|
+        [x[:ip], x[:mac], x[:hostname], x[:vendor],
+         Array(x[:open_ports]).map { |p| p.is_a?(Hash) ? p[:port] : p }.compact.join(', '),
+         Array(x[:sources]).join(', '), x[:last_seen]]
+      end
+      %(<p class="muted">Toplam #{h(a[:total].to_i)} varlık.</p>) +
+        table(['IP', 'MAC', 'Hostname', 'Vendor', 'Açık portlar', 'Kaynaklar', 'Son görülme'], rows,
+              empty: 'Varlık kaydı yok. Assets sekmesinden yenileme çalıştırın.')
+    end
+
+    def s_osint
+      st = @data[:osint]
+      st ? generic(st) : '<p class="muted">OSINT motoru durumu alınamadı.</p>'
+    end
+
+    def s_osinthunter
+      list = Array(@data[:osinthunter])
+      rows = list.map do |r|
+        [r[:module], r[:input] || r[:target], r[:status], r[:elapsed_ms],
+         Array(r[:observations]).first(3).join(' · ')]
+      end
+      table(['Modül', 'Hedef', 'Durum', 'Süre (ms)', 'Gözlemler'], rows,
+            empty: 'OsintHunter sonucu yok. OsintHunter sekmesinden onaylı sorgu çalıştırın.')
+    end
+
+    def s_sniffnet
+      st = @data[:sniffnet]
+      return '<p class="muted">Sniffnet/yerel trafik verisi alınamadı.</p>' unless st && st[:status] == 'ok'
+      s = st[:summary] || {}
+      c = st[:capture] || {}
+      head = %(<div class="grid">) +
+             [[s[:connections], 'Bağlantı'], [s[:established], 'Kurulu TCP'],
+              [s[:listening], 'Dinleyen'], [s[:unique_remote_hosts], 'Uzak host'],
+              [c[:packets_total].to_i, 'Yakalanan paket']].map do |(n, k)|
+               %(<div class="stat"><div class="n">#{h(n.to_i)}</div><div class="muted">#{h(k)}</div></div>)
+             end.join + '</div>'
+      top = Array(st[:top_remote]).map { |r| [r[:host], r[:connections]] }
+      conns = Array(st[:connections]).first(60).map { |x| [x[:proto], x[:local], x[:remote], x[:state], x[:pid]] }
+      head +
+        %(<h3>Yakalama</h3>) + kv([['Durum', c[:capturing] ? 'aktif' : 'kapalı'], ['Arayüz', c[:interface]], ['Backend', c[:backend]], ['Filtre', c[:filter]]]) +
+        %(<h3>En çok konuşulan uzak hostlar</h3>) + table(['Host', 'Bağlantı'], top, empty: 'Kurulu bağlantı yok.') +
+        %(<h3>Bağlantılar</h3>) + table(['Proto', 'Yerel', 'Uzak', 'Durum', 'PID'], conns, empty: 'Bağlantı kaydı yok.')
+    end
+
+    def s_remoteadmin
+      results = @data[:remoteadmin] || {}
+      rows = results.map do |target, r|
+        [target, r[:verdict], r[:open_count], r[:summary] && r[:summary][:high],
+         Array(r[:open_ports]).map { |p| "#{p[:port]}/#{p[:service]}" }.join(', ')]
+      end
+      table(['Hedef', 'Hüküm', 'Açık port', 'Yüksek risk', 'Açık portlar'], rows,
+            empty: 'Remote Admin taraması yok. Yalnızca yetkili hedefte çalıştırın.')
+    end
+
+    def s_xss
+      list = Array(@data[:xss])
+      rows = list.map do |r|
+        [r[:target], r[:verdict], r.dig(:summary, :tested), r.dig(:summary, :reflected_raw), r[:tested_at]]
+      end
+      table(['Hedef', 'Hüküm', 'Test edilen', 'Ham yansıma', 'Zaman'], rows,
+            empty: 'XSS yansıma testi kaydı yok.')
+    end
+
+    def s_stego
+      list = Array(@data[:stego])
+      rows = list.map do |r|
+        [r[:filename], r[:format_label], r[:size_bytes], r[:verdict], r[:tested_at]]
+      end
+      table(['Dosya', 'Format', 'Boyut', 'Hüküm', 'Zaman'], rows,
+            empty: 'Steganografi analizi kaydı yok.')
+    end
+
+    def s_hash
+      list = Array(@data[:hash])
+      rows = list.map do |r|
+        [r[:algorithm], r[:hash_length], r[:cracked] ? 'evet' : 'hayır',
+         r[:cracked] ? '[redacted]' : '—', r[:attempts], r[:elapsed_ms]]
+      end
+      table(['Algoritma', 'Uzunluk', 'Bulundu', 'Parola', 'Deneme', 'Süre (ms)'], rows,
+            empty: 'Hash çözümleme kaydı yok.')
+    end
+
+    def s_wireless
+      st = @data[:wireless]
+      return '<p class="muted">Kablosuz tarama kaydı yok.</p>' unless st
+      s = st[:summary] || {}
+      nets = Array(st[:networks]).map do |n|
+        b = Array(n[:bssids]).first || {}
+        [n[:ssid], n[:security], n[:cipher], b[:signal], b[:channel], b[:bssid], n[:risk]]
+      end
+      %(<p class="muted">Kaynak: #{h(st[:source])} · #{h(s[:networks].to_i)} ağ · açık: #{h(s[:open].to_i)} · WEP: #{h(s[:wep].to_i)}.</p>) +
+        table(['SSID', 'Güvenlik', 'Şifreleme', 'Sinyal', 'Kanal', 'BSSID', 'Risk'], nets,
+              empty: 'Kablosuz ağ bulunamadı veya komut kullanılamıyor.')
+    end
+
+    def s_baseline
+      d = @data[:baseline]
+      unless d.is_a?(Hash)
+        return '<p class="muted">Baseline karşılaştırması yok. Baseline sekmesinden iki kayıt seçip karşılaştırın.</p>'
+      end
+
+      from = d[:from] || {}
+      to   = d[:to] || {}
+      summary = d[:summary] || {}
+
+      html = +''
+      html << kv([
+        ['Önce', "#{from[:label]} (#{from[:created_at]})"],
+        ['Sonra', "#{to[:label]} (#{to[:created_at]})"],
+        ['Hedef', to[:target].to_s.empty? ? from[:target] : to[:target]],
+        ['Güvenlik skoru', "#{summary[:score_before] || '—'} → #{summary[:score_after] || '—'} (#{baseline_delta(summary[:score_delta])})"]
+      ])
+
+      html << '<h3>Özet</h3>'
+      html << table(['Kategori', 'Eklenen', 'Kaldırılan', 'Değişen'],
+                    %i[devices ports findings http dns].map do |key|
+                      c = summary[key] || {}
+                      [baseline_label(key), c[:added].to_i, c[:removed].to_i, c[:changed].to_i]
+                    end,
+                    empty: 'Karşılaştırma özeti yok.')
+
+      %i[devices ports findings http dns].each do |kind|
+        html << %(<h3>#{h(baseline_label(kind))}</h3>)
+        html << baseline_block(d[kind], kind)
+      end
+
+      html << %(<p class="muted">#{h(d[:note])}</p>)
+    end
+
+    def baseline_label(key)
+      { devices: 'Cihazlar', ports: 'Portlar', findings: 'Bulgular',
+        http: 'HTTP', dns: 'DNS' }[key] || key.to_s
+    end
+
+    def baseline_delta(value)
+      return '—' if value.nil?
+      number = value.to_f
+      number.positive? ? "+#{format('%.1f', number)}" : format('%.1f', number)
+    end
+
+    def baseline_block(block, kind)
+      block = {} unless block.is_a?(Hash)
+      added   = Array(block[:added])
+      removed = Array(block[:removed])
+      changed = Array(block[:changed])
+      return '<p class="muted">Değişiklik yok.</p>' if added.empty? && removed.empty? && changed.empty?
+
+      html = +''
+      headers = baseline_headers(kind)
+      html << '<h4>Eklenen</h4>' + table(headers, added.map { |r| baseline_row(r, kind) }, empty: 'Yok.')
+      html << '<h4>Kaldırılan</h4>' + table(headers, removed.map { |r| baseline_row(r, kind) }, empty: 'Yok.')
+      changes = changed.map do |c|
+        before_after = (c[:changes] || {}).map do |field, pair|
+          values = Array(pair)
+          "#{field}: #{values[0]} → #{values[1]}"
+        end.join('; ')
+        [c[:key], before_after]
+      end
+      html << '<h4>Değişen</h4>' + table(['Anahtar', 'Değişim'], changes, empty: 'Yok.')
+    end
+
+    def baseline_headers(kind)
+      case kind
+      when :devices  then ['IP', 'MAC', 'Hostname', 'Vendor']
+      when :ports    then ['Host', 'Port', 'Servis', 'Banner']
+      when :findings then ['Önem', 'Başlık', 'Hedef', 'Port', 'CVE']
+      when :http     then ['URL', 'Kod', 'Sunucu', 'TLS']
+      when :dns      then ['Domain', 'A', 'MX', 'NS', 'TXT']
+      else ['Kayıt']
+      end
+    end
+
+    def baseline_row(row, kind)
+      row = {} unless row.is_a?(Hash)
+      case kind
+      when :devices  then [row[:ip], row[:mac], row[:hostname], row[:vendor]]
+      when :ports    then [row[:host], row[:port], row[:service], row[:banner]]
+      when :findings then [row[:severity], row[:title], row[:target], row[:port], row[:cve]]
+      when :http     then [row[:url], row[:status_code], row[:server], row[:tls_version]]
+      when :dns      then [row[:domain], Array(row[:a]).join(', '), Array(row[:mx]).join(', '),
+                           Array(row[:ns]).join(', '), Array(row[:txt]).join(', ')]
+      else [row.inspect]
+      end
+    end
+
+    def s_tests
+      html = +''
+      ps = Array(@data.dig(:tests, :portscan))
+      html << %(<h3>Port taramaları</h3>) +
+              table(['Hedef', 'Durum', 'Açık port', 'Başlangıç'],
+                    ps.map { |r| [r[:target], r[:status], Array(r[:open_ports]).size, r[:start_time]] },
+                    empty: 'Port taraması kaydı yok.')
+
+      st = Array(@data.dig(:tests, :stress))
+      html << %(<h3>Yük / stres testleri</h3>) +
+              table(['Hedef', 'Durum', 'RPS', 'Toplam istek', 'Hata', 'Ort. ms'],
+                    st.map { |r| [r[:target], r[:status], r[:req_per_sec] || r[:rps], r[:total_requests] || r[:sent], r[:errors], r[:avg_ms] || r[:avg_latency_ms]] },
+                    empty: 'Stres testi kaydı yok.')
+
+      fl = Array(@data.dig(:tests, :flood))
+      html << %(<h3>Flood / DoS testleri</h3>) +
+              table(['Hedef', 'Tür', 'Durum', 'Gönderilen', 'Süre (sn)'],
+                    fl.map { |r| [r[:target], r[:type], r[:status], r[:sent], r[:duration]] },
+                    empty: 'Flood testi kaydı yok.')
+
+      ex = Array(@data.dig(:tests, :exploit))
+      html << %(<h3>Sömürü / exploit testleri</h3>) +
+              table(['Hedef', 'Modül', 'Durum', 'Başarılı', 'Çıktı'],
+                    ex.map { |r| [r[:target], r[:exploit] || r[:module], r[:status], r[:success], truncate(r[:output] || r[:error], 120)] },
+                    empty: 'Exploit testi kaydı yok.')
+
+      rm = Array(@data.dig(:tests, :remote))
+      html << %(<h3>Uzak oturumlar</h3>) +
+              table(['Hedef', 'Oturum', 'Durum', 'Başlangıç'],
+                    rm.map { |r| [r[:target], r[:session_id] || r[:id], r[:status], r[:started_at]] },
+                    empty: 'Uzak oturum kaydı yok.')
+      html
+    end
+
+    def s_impact
+      notice = @data[:impact_notice]
+      list = Array(@data[:impact])
+      html = notice ? %(<h3>Yetki bildirimi</h3>#{generic(notice)}) : ''
+      rows = list.map do |r|
+        [r[:target], r[:status], r[:verified] ? 'evet' : 'hayır', truncate(r[:error] || r[:summary], 140)]
+      end
+      html + %(<h3>Etki doğrulama sonuçları</h3>) +
+        table(['Hedef', 'Durum', 'Doğrulanmış', 'Not'], rows, empty: 'Etki doğrulama kaydı yok.')
+    end
+
+    def s_dr
+      list = Array(@data[:dr])
+      rows = list.map { |r| [r[:task_id], r[:type], r[:target] || r[:primary], r[:status], truncate(r[:error], 120)] }
+      table(['ID', 'Tür', 'Hedef', 'Durum', 'Hata'], rows, empty: 'Dayanıklılık/DR kaydı yok.')
+    end
+
+    def s_tools
+      st = @data[:tools]
+      return '<p class="muted">Araç durumu alınamadı.</p>' unless st
+      tools = st[:tools] || st
+      rows = []
+      if tools.is_a?(Hash)
+        tools.each do |name, info|
+          if info.is_a?(Hash)
+            rows << [name, info[:available] ? 'mevcut' : 'yok', info[:version], truncate(info[:note] || info[:reason], 100)]
+          else
+            rows << [name, info ? 'mevcut' : 'yok', nil, nil]
+          end
+        end
+      end
+      table(['Araç', 'Durum', 'Sürüm', 'Not'], rows, empty: 'Araç bilgisi yok.') +
+        (st[:note] ? %(<p class="muted">#{h(st[:note])}</p>) : '')
+    end
+
+    def s_pentest
+      st = @data[:pentest] || {}
+      rows = [
+        ['Root yetkisi', st[:root] ? 'var' : 'yok'],
+        ['Platform', st[:platform]],
+        ['Nmap', st.dig(:tools, :nmap) ? 'mevcut' : 'yok']
+      ]
+      kv(rows) + %(<p class="muted">Yalnızca sistemde gerçekten kurulu araçlar çalıştırılır; eksik araç için sahte çıktı üretilmez.</p>)
+    end
+
+    def s_logs
+      rows = Array(@data[:logs]).last(150).map do |e|
+        [e[:timestamp] || e[:time], e[:type] || e[:event], truncate(e[:message] || e[:data] || e[:title], 160)]
+      end
+      table(['Zaman', 'Tür', 'Mesaj'], rows, empty: 'Olay kaydı yok.')
+    end
+
+    # ── Yardımcılar ────────────────────────────────────────────
+    def filtered_data
+      base = {
+        network: @data[:network], interface: @data[:interface], gateway: @data[:gateway],
+        devices: @data[:devices], alerts: @data[:alerts],
+        vulnerabilities: @data[:vulnerabilities], findings: @data[:findings],
+        assets: @data[:assets], compliance: @data[:compliance],
+        compliance_tasks: @data[:compliance_tasks], authz: @data[:authz],
+        malware: @data[:malware], malware_tasks: @data[:malware_tasks],
+        siem: @data[:siem], osint: @data[:osint], osinthunter: @data[:osinthunter],
+        security: @data[:security], tests: @data[:tests], impact: @data[:impact],
+        impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
+        pentest: @data[:pentest], logs: @data[:logs],
+        ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
+        sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
+        stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless]
+      }
+      map = {
+        'summary' => %i[findings vulnerabilities devices security],
+        'methodology' => %i[network interface gateway],
+        'network' => %i[network interface gateway],
+        'devices' => %i[devices],
+        'ports' => %i[tests assets],
+        'dns' => %i[dns],
+        'traceroute' => %i[traceroute],
+        'ping' => %i[ping],
+        'web' => %i[http],
+        'vulnerabilities' => %i[vulnerabilities],
+        'findings' => %i[findings],
+        'security' => %i[security],
+        'compliance' => %i[compliance compliance_tasks],
+        'authz' => %i[authz],
+        'malware' => %i[malware malware_tasks],
+        'siem' => %i[siem],
+        'assets' => %i[assets],
+        'osint' => %i[osint],
+        'osinthunter' => %i[osinthunter],
+        'sniffnet' => %i[sniffnet],
+        'remoteadmin' => %i[remoteadmin],
+        'xss' => %i[xss],
+        'stego' => %i[stego],
+        'hash' => %i[hash],
+        'wireless' => %i[wireless],
+        'baseline' => %i[baseline],
+        'tests' => %i[tests],
+        'impact' => %i[impact impact_notice],
+        'dr' => %i[dr],
+        'tools' => %i[tools],
+        'pentest' => %i[pentest],
+        'logs' => %i[logs]
+      }
+      keys = @sections.flat_map { |s| map[s] || [] }.uniq
+      keys.each_with_object({}) { |k, h| h[k] = sanitize(base[k]) }
+    end
+
+    def clean_meta
+      @meta.each_with_object({}) do |(k, v), h|
+        h[k] = sanitize(v)
+      end
+    end
+
+    def sanitize(obj)
+      case obj
+      when Hash
+        obj.each_with_object({}) do |(k, v), h|
+          h[k] = k.to_s.match?(SENSITIVE_KEY) ? '[redacted]' : sanitize(v)
+        end
+      when Array
+        obj.first(MAX_ROWS).map { |v| sanitize(v) }
+      when String
+        obj[0, 2000]
+      else
+        obj
+      end
+    end
+
+    def preset_label
+      return 'Özel' if @scope.to_s.empty? || @scope == 'custom'
+      PRESETS.dig(@scope, :label) || @scope
+    end
+
+    def report_title
+      t = @meta['title'] || @meta[:title]
+      t.to_s.strip.empty? ? 'NetAnalyzer Güvenlik Raporu' : t.to_s.strip
+    end
+
+    def presence(v)
+      s = v.to_s.strip
+      s.empty? ? '—' : s
+    end
+
+    def truncate(v, n = 120)
+      s = v.is_a?(String) ? v : (v.is_a?(Hash) || v.is_a?(Array) ? (JSON.generate(v) rescue v.to_s) : v.to_s)
+      s.length > n ? s[0, n] + '…' : s
+    end
+
+    def h(v)
+      CGI.escapeHTML(v.to_s)
+    end
+
+    def sev_badge(sev)
+      s = sev.to_s.downcase
+      s = 'info' unless %w[critical high medium low info].include?(s)
+      %(<span class="sev-#{s}">#{s.upcase}</span>)
+    end
+
+    def kv(rows)
+      rows = rows.reject { |r| r[1].nil? || r[1].to_s.strip.empty? }
+      return '<p class="muted">Kayıt yok.</p>' if rows.empty?
+      body = rows.map { |k, v| %(<tr><th style="width:32%">#{h(k)}</th><td>#{h(v)}</td></tr>) }.join
+      %(<table>#{body}</table>)
+    end
+
+    def table(headers, rows, empty: 'Kayıt yok.', raw: [])
+      rows = Array(rows).first(MAX_ROWS)
+      return %(<p class="muted">#{h(empty)}</p>) if rows.empty?
+      head = headers.map { |x| %(<th>#{h(x)}</th>) }.join
+      body = rows.map do |r|
+        cells = Array(r).each_with_index.map do |c, i|
+          %(<td>#{raw.include?(i) ? c.to_s : h(c)}</td>)
+        end
+        %(<tr>#{cells.join}</tr>)
+      end.join
+      %(<table><thead><tr>#{head}</tr></thead><tbody>#{body}</tbody></table>)
+    end
+
+    def generic(obj)
+      return '<p class="muted">Kayıt yok.</p>' if obj.nil? || (obj.respond_to?(:empty?) && obj.empty?)
+      %(<pre>#{h(JSON.pretty_generate(sanitize(obj)))}</pre>)
+    rescue StandardError
+      %(<pre>#{h(obj.inspect)}</pre>)
+    end
+
+    def port_rows
+      @port_rows ||= begin
+        rows = []
+        Array(@data.dig(:tests, :portscan)).each do |r|
+          Array(r[:open_ports]).each do |p|
+            next unless p.is_a?(Hash)
+            rows << { target: r[:target], port: p[:port], service: p[:service], state: p[:state] || 'open', source: 'tcp_connect' }
+          end
+        end
+        Array(@data.dig(:assets, :assets)).each do |a|
+          Array(a[:open_ports]).each do |p|
+            next unless p.is_a?(Hash)
+            rows << { target: a[:ip], port: p[:port], service: p[:service], state: p[:state] || 'open', source: 'asset' }
+          end
+        end
+        rows.uniq { |r| [r[:target], r[:port]] }
+      end
+    end
+
+    def test_count
+      t = @data[:tests] || {}
+      %i[portscan stress flood exploit remote].sum { |k| Array(t[k]).size }
+    end
+  end
+end

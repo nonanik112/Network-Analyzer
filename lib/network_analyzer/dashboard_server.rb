@@ -36,6 +36,10 @@ begin; require_relative 'honeypot_detector';    rescue LoadError; end
 begin; require_relative 'security_scorer';      rescue LoadError; end
 begin; require_relative 'vulnerability_scanner'; rescue LoadError; end
 begin; require_relative 'reporter';             rescue LoadError; end
+# Kapsam seçimli rapor üretici (bölüm bölüm HTML/JSON)
+begin; require_relative 'report_builder';        rescue LoadError; end
+# Baseline / değişiklik takibi — yerel JSON kayıtları, ağa çıkmaz
+begin; require_relative 'baseline_store';        rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -78,6 +82,16 @@ begin; require_relative 'detection_coverage_engine'; rescue LoadError; end
 begin; require_relative 'sast_audit_engine'; rescue LoadError; end
 # OSINT / Exposure Audit — yalnızca kendi varlıkların, fail-closed
 begin; require_relative 'osint_engine'; rescue LoadError; end
+# OsintHunter (MIT) Ruby uyarlaması — onay kapılı üçüncü taraf OSINT
+begin; require_relative 'osint_hunter'; rescue LoadError; end
+# Sniffnet benzeri yerel trafik ozeti (salt okunur)
+begin; require_relative 'sniffnet_lite'; rescue LoadError; end
+# Remote Admin / XSS / Stego / Hash / Wireless — guvenli sinirli denetimler
+begin; require_relative 'admin_surface'; rescue LoadError; end
+begin; require_relative 'xss_reflect'; rescue LoadError; end
+begin; require_relative 'stego'; rescue LoadError; end
+begin; require_relative 'hash_cracker'; rescue LoadError; end
+begin; require_relative 'wireless_scan'; rescue LoadError; end
 # Lawful Evidence Intake — resmî rapor analizi; canlı konum sorgusu YAPMAZ
 begin; require_relative 'lawful_evidence'; rescue LoadError; end
 
@@ -219,7 +233,7 @@ module NetworkAnalyzer
   class DashboardServer < Sinatra::Base
     configure do
       set :port, 4567
-      set :bind, '0.0.0.0'
+      set :bind, ENV['NETANALYZER_BIND'] || '127.0.0.1'
       set :server, 'thin'
       set :logging, false
       set :environment, :production
@@ -237,6 +251,53 @@ module NetworkAnalyzer
 
     options '*' do
       200
+    end
+
+    # ── Güvenli hedef / komut yardımcıları ─────────────────────
+    # Kabuk metakarakterlerini kabul etmeyen katı host deseni.
+    HOST_PATTERN = /\A[A-Za-z0-9:\[\]][A-Za-z0-9.\-:\[\]\/_%]*\z/
+
+    helpers do
+      def json_body
+        JSON.parse(request.body.read) rescue {}
+      end
+
+      # Boşluk, ; & | ` $ < > ( ) { } \ ! ' " * ? ~ ve boşluk reddedilir.
+      def safe_target(value)
+        text = value.to_s.strip
+        return nil if text.empty? || text.bytesize > 253
+        return nil unless text.match?(HOST_PATTERN)
+        text
+      end
+
+      def scope_denied?(target, action)
+        allowed, info = NetworkAnalyzer::AuthzScope.authorized?(target, action)
+        return nil if allowed
+        { error: 'target_out_of_scope', target: target, action: action, detail: info }
+      end
+
+      # Yikici olmayan yeni denetimler icin acik onay kapisi.
+      # consent=true ve authorized=true birlikte gereklidir.
+      def explicit_consent?(body)
+        truthy = lambda do |v|
+          v = v.strip.downcase if v.is_a?(String)
+          [true, 1, '1', 'true', 'yes', 'on', 'evet'].include?(v)
+        end
+        truthy.call(body['consent']) && truthy.call(body['authorized'])
+      end
+
+      def consent_denied
+        { error: 'consent_required', detail: 'consent=true ve authorized=true zorunludur', simulated: false }
+      end
+
+      # Kabuk kullanmadan ping argümanları (komut enjeksiyonu imkânsız).
+      def safe_ping_argv(target, count: 1, timeout_sec: 2)
+        case NetworkAnalyzer::Portable.platform
+        when :windows then ['ping', '-n', count.to_s, '-w', (timeout_sec * 1000).to_s, target]
+        when :macos   then ['ping', '-c', count.to_s, '-t', timeout_sec.to_s, target]
+        else               ['ping', '-c', count.to_s, '-W', timeout_sec.to_s, target]
+        end
+      end
     end
 
     # STATE - Global durum yönetimi
@@ -257,7 +318,7 @@ module NetworkAnalyzer
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
       vuln_results: {}, deep_results: {}, tool_results: {}, cve_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, asset_tasks: {},
-      compliance_tasks: {}
+      compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil
     }
     STATE_MUTEX = Mutex.new
     MAX_SCAN_THREADS = 50
@@ -554,18 +615,20 @@ module NetworkAnalyzer
     end
 
     def self.arp_entries_for(network_info)
+      network_info ||= {}
       arp_output  = `#{NetworkAnalyzer::Portable.arp_cmd}`.to_s
-      entries = NetworkAnalyzer::Portable.parse_arp(arp_output)
+      entries = NetworkAnalyzer::Portable.parse_arp(arp_output) || []
       prefix = network_info[:ip].to_s.sub(/\.\d+$/, '')
-      entries.reject do |ip, mac|
+      kept = entries.reject do |ip, mac|
         ip.nil? || ip.empty? ||
           ip == network_info[:ip] ||
           !ip.start_with?(prefix + '.') ||
           multicast_mac?(mac) ||
           mac.to_s.downcase == 'ff:ff:ff:ff:ff:ff'
       end
-    rescue
-      []
+      kept.to_h
+    rescue StandardError
+      {}
     end
 
     def self.scan_network_devices(network_info)
@@ -3219,6 +3282,14 @@ module NetworkAnalyzer
     # Network Discovery
     get '/api/network/current' do
       content_type :json
+      # Aynı anda gelen istekler / hızlı yenilemeler için 15 sn kısa önbellek.
+      # ?force=1 ile gerçek yeniden tarama zorlanır.
+      force = params[:force].to_s == '1' || params[:refresh].to_s == '1'
+      cached = STATE_MUTEX.synchronize { STATE[:network_current_cache] }
+      if !force && cached && (Time.now - cached[:at]).to_f < 15
+        return cached[:payload].to_json
+      end
+
       network = NetworkAnalyzer::DashboardServer.discover_current_network
       if network
         net_state = STATE_MUTEX.synchronize { STATE[:current_network] = network }
@@ -3234,8 +3305,10 @@ module NetworkAnalyzer
         STATE[:gateway] = network&.[](:gateway)
         devices.each { |d| STATE[:hosts][d[:ip]] = d }
       end
-      
-      { network: network, devices: devices, device_count: devices.length, scan_time: Time.now.to_s }.to_json
+
+      payload = { network: network, devices: devices, device_count: devices.length, scan_time: Time.now.to_s }
+      STATE_MUTEX.synchronize { STATE[:network_current_cache] = { at: Time.now, payload: payload } }
+      payload.to_json
     end
 
     # Network Events
@@ -3254,6 +3327,9 @@ module NetworkAnalyzer
       allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, 'scan')
       unless allowed
         return { error: 'target_out_of_scope', target: target, detail: scope_info }.to_json
+      end
+      unless NetworkAnalyzer::ToolIntegration.which('nmap')
+        return { error: 'nmap_binary_unavailable', target: target, method: 'real_nmap_binary' }.to_json
       end
       nmap_options = {
         scan_type: body['scan_type'] || 'syn',
@@ -3472,12 +3548,15 @@ module NetworkAnalyzer
     post '/api/exploit/send' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
+      target = safe_target(body['target'])
       payload_type = body['payload_type'] || 'syn_flood'
       options = (body['options'] || {}).transform_keys(&:to_sym)
 
-      return { error: 'No target' }.to_json if target.empty?
-      
+      return { error: 'invalid_target' }.to_json unless target
+
+      denied = scope_denied?(target, 'exploit')
+      return denied.to_json if denied
+
       task_id = SecureRandom.hex(8)
       STATE_MUTEX.synchronize do
         STATE[:active_scans][task_id] = { status: 'running', tool: 'exploit', target: target, started: Time.now.to_f }
@@ -3497,11 +3576,14 @@ module NetworkAnalyzer
     post '/api/remote/scan' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      remote_ip = body['remote_ip'].to_s.strip
+      remote_ip = safe_target(body['remote_ip'])
       credentials = body['credentials']
       
-      return { error: 'No remote IP' }.to_json if remote_ip.empty?
-      
+      return { error: 'invalid_remote_ip' }.to_json unless remote_ip
+
+      denied = scope_denied?(remote_ip, 'pivot')
+      return denied.to_json if denied
+
       session_id = NetworkAnalyzer::DashboardServer.scan_remote_network(remote_ip, credentials)
       { session_id: session_id, status: 'scanning_started' }.to_json
     end
@@ -3559,38 +3641,49 @@ module NetworkAnalyzer
     post '/api/test/ping' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
-      return { error: 'No target' }.to_json if target.empty?
+      target = safe_target(body['target'])
+      return { error: 'invalid_target' }.to_json unless target
 
       count = [[body['count'].to_i, 1].max, 50].min
 
+      begin
+        output, _status = Open3.capture2e(*safe_ping_argv(target, count: count, timeout_sec: 2))
+      rescue => e
+        return { target: target, error: e.class.to_s }.to_json
+      end
+
       case NetworkAnalyzer::Portable.platform
       when :windows
-        output = `ping -n #{count} -w 2000 #{target} 2>&1`
         loss   = output[/\((\d+)%\s+loss\)/i, 1]&.to_f || 100.0
         avg    = NetworkAnalyzer::Portable.parse_ping_ms(output)
-        times  = output.scan(/=(\d+)ms/i).flatten.map(&:to_f)
+        times  = output.scan(/[=<](\d+)ms/i).flatten.map(&:to_f)
       when :macos
-        output = `ping -c #{count} -t 2 #{target} 2>&1`
         loss   = output[/(\d+\.?\d*)% packet loss/, 1]&.to_f || 100.0
         avg    = NetworkAnalyzer::Portable.parse_ping_ms(output)
         times  = output.scan(/time[=<]([\d.]+)/).flatten.map(&:to_f)
       else
-        output = `ping -c #{count} -W 2 #{target} 2>&1`
         loss   = output[/(\d+)% packet loss/, 1]&.to_f || 100.0
         avg    = NetworkAnalyzer::Portable.parse_ping_ms(output)
         times  = output.scan(/time[=<]([\d.]+)/).flatten.map(&:to_f)
       end
 
-      { target: target, loss_percent: loss, avg_ms: avg, times: times, output: output }.to_json
+      result = { target: target, loss_percent: loss, avg_ms: avg, times: times, output: output }
+      STATE_MUTEX.synchronize do
+        STATE[:ping_results] ||= {}
+        STATE[:ping_results][target] = result.reject { |k, _| k == :output }.merge(tested_at: Time.now.iso8601)
+      end
+      result.to_json
     end
 
     post '/api/test/portscan' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
+      target = safe_target(body['target'])
       port_str = (body['ports'] || '22,80,443').to_s
-      return { error: 'No target' }.to_json if target.empty?
+      return { error: 'invalid_target' }.to_json unless target
+
+      denied = scope_denied?(target, 'scan')
+      return denied.to_json if denied
 
       ports = port_str.split(',').flat_map do |p|
         if p.include?('-')
@@ -3626,6 +3719,7 @@ module NetworkAnalyzer
 
       begin
         uri = URI(url)
+        return { error: 'link_local_blocked' }.to_json if uri.host.to_s.start_with?('169.254.') || uri.host.to_s == 'metadata.google.internal'
         start_time = Time.now
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = uri.scheme == 'https'
@@ -3647,6 +3741,10 @@ module NetworkAnalyzer
           end
         }
         result.merge!(NetworkAnalyzer::DashboardServer.tls_probe(uri.host, uri.port)) if uri.scheme == 'https'
+        STATE_MUTEX.synchronize do
+          STATE[:http_tests] ||= {}
+          STATE[:http_tests][url] = result.merge(tested_at: Time.now.iso8601)
+        end
         result.to_json
       rescue => e
         { url: url, error: e.message, status_code: 0 }.to_json
@@ -3656,13 +3754,28 @@ module NetworkAnalyzer
     post '/api/test/traceroute' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
-      return { error: 'No target' }.to_json if target.empty?
+      target = safe_target(body['target'])
+      return { error: 'invalid_target' }.to_json unless target
 
-      cmd    = NetworkAnalyzer::Portable.traceroute_cmd(target)
-      output = `#{cmd}`
-      hops   = NetworkAnalyzer::Portable.parse_traceroute(output)
-      { target: target, hops: hops, raw: output }.to_json
+      argv = if NetworkAnalyzer::Portable.platform == :windows
+               ['tracert', '-h', '15', '-w', '2000', '-d', target]
+             else
+               ['traceroute', '-m', '15', '-q', '1', '-w', '2', '-n', target]
+             end
+
+      begin
+        output, _status = Open3.capture2e(*argv)
+      rescue => e
+        return { target: target, hops: [], error: "#{e.class}: traceroute_unavailable" }.to_json
+      end
+
+      hops = NetworkAnalyzer::Portable.parse_traceroute(output)
+      result = { target: target, hops: hops, raw: output }
+      STATE_MUTEX.synchronize do
+        STATE[:traceroute_results] ||= {}
+        STATE[:traceroute_results][target] = result.reject { |k, _| k == :raw }.merge(tested_at: Time.now.iso8601)
+      end
+      result.to_json
     end
 
     post '/api/test/stress' do
@@ -3676,6 +3789,8 @@ module NetworkAnalyzer
       url = target.start_with?('http') ? target : "http://#{target}"
       uri = URI(url) rescue nil
       return { error: 'Invalid URL' }.to_json unless uri
+      denied = scope_denied?(uri.host, 'flood')
+      return denied.to_json if denied
 
       task_id = SecureRandom.hex(8)
       started_at = Time.now.to_f
@@ -3794,13 +3909,51 @@ module NetworkAnalyzer
       body = JSON.parse(request.body.read) rescue {}
       domain = body['domain'].to_s.strip
       return { error: 'No domain' }.to_json if domain.empty?
+      return { error: 'invalid_domain' }.to_json unless domain.match?(/\A[A-Za-z0-9.\-]+\z/) && domain.bytesize <= 253
 
       t0 = Time.now
-      ips = Resolv.getaddresses(domain) rescue []
+      ips = begin
+        Timeout.timeout(5) { Resolv.getaddresses(domain) }
+      rescue
+        []
+      end
       ms = ((Time.now - t0) * 1000).round(1)
-      ptr = ips.map { |ip| Resolv.getname(ip) rescue nil }.compact
+      ptr = ips.map do |ip|
+        next nil if ip.start_with?('127.') || ip == '::1'
+        begin
+          Timeout.timeout(1.5) { Resolv.getname(ip) }
+        rescue
+          nil
+        end
+      end.compact
 
-      { domain: domain, a_records: ips, ptr: ptr, ms: ms }.to_json
+      records = {
+        'A'    => ips.reject { |ip| ip.include?(':') },
+        'AAAA' => ips.select { |ip| ip.include?(':') }
+      }
+
+      begin
+        resolver = Resolv::DNS.new
+        records['MX'] = resolver.getresources(domain, Resolv::DNS::Resource::IN::MX)
+                                .map { |r| "#{r.preference} #{r.exchange}" }.first(10)
+        records['NS'] = resolver.getresources(domain, Resolv::DNS::Resource::IN::NS)
+                                .map { |r| r.name.to_s }.first(10)
+        records['TXT'] = resolver.getresources(domain, Resolv::DNS::Resource::IN::TXT)
+                                 .map { |r| r.strings.join }.first(10)
+      rescue StandardError
+        # Kayıt yoksa sessizce boş bırak; sahte kayıt üretilmez.
+      ensure
+        resolver&.close rescue nil
+      end
+      records.reject! { |_, v| v.nil? || v.empty? }
+
+      result = { domain: domain, a_records: ips, records: records, ptr: ptr, ms: ms }
+      STATE_MUTEX.synchronize do
+        STATE[:dns_tests] ||= []
+        STATE[:dns_tests] << result.merge(tested_at: Time.now.iso8601)
+        STATE[:dns_tests] = STATE[:dns_tests].last(100)
+      end
+      result.to_json
     rescue => e
       { error: e.message }.to_json
     end
@@ -3968,10 +4121,14 @@ module NetworkAnalyzer
     post '/api/analyze/firewall' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = body['target'] || STATE[:gateway] || '8.8.8.8'
+      target = safe_target(body['target'] || STATE[:gateway] || '8.8.8.8')
+      return { error: 'invalid_target' }.to_json unless target
 
-      cmd    = NetworkAnalyzer::Portable.ttl_ping_cmd(target)
-      output = `#{cmd}`
+      begin
+        output, _status = Open3.capture2e(*safe_ping_argv(target, count: 1, timeout_sec: 2))
+      rescue => e
+        return { target: target, error: e.class.to_s }.to_json
+      end
       ttl    = output[/ttl[=:](\d+)/i, 1].to_i
       fw_type = case ttl
                 when 64 then 'Linux/iptables'
@@ -3982,18 +4139,24 @@ module NetworkAnalyzer
 
       test_ports = [22, 80, 443, 3389, 8080]
       filtered = {}
-      test_ports.each do |port|
-        begin
-          Timeout.timeout(2) { TCPSocket.new(target, port).close }
-          filtered[port] = 'open'
-        rescue Timeout::Error
-          filtered[port] = 'filtered'
-        rescue Errno::ECONNREFUSED
-          filtered[port] = 'closed'
-        rescue
-          filtered[port] = 'error'
+      mutex = Mutex.new
+      probe_threads = test_ports.map do |port|
+        Thread.new do
+          state = begin
+            Timeout.timeout(1) { TCPSocket.new(target, port).close }
+            'open'
+          rescue Timeout::Error
+            'filtered'
+          rescue Errno::ECONNREFUSED
+            'closed'
+          rescue
+            'error'
+          end
+          mutex.synchronize { filtered[port] = state }
         end
       end
+      probe_threads.each(&:join)
+      filtered = filtered.sort.to_h
 
       { target: target, ttl: ttl, firewall_type: fw_type, ports: filtered }.to_json
     end
@@ -4915,6 +5078,250 @@ module NetworkAnalyzer
     end
 
     # ---------------------------------------------------------------
+    # OsintHunter (MIT) — Ruby uyarlaması.
+    # Üçüncü taraf kaynaklar yalnızca consent=true && authorized=true ile
+    # sorgulanır. Her çalıştırma AuthzScope denetim kaydına yazılır.
+    # ---------------------------------------------------------------
+    get '/api/osinthunter/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintHunter)
+        return { status: 'unavailable', reason: 'osinthunter_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::OsintHunter.status.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    get '/api/osinthunter/result/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintHunter)
+        return { status: 'unavailable', reason: 'osinthunter_unavailable', simulated: false }.to_json
+      end
+      result = NetworkAnalyzer::OsintHunter.fetch(params[:id])
+      if result
+        result.to_json
+      else
+        { status: 'not_found', id: params[:id], simulated: false }.to_json
+      end
+    end
+
+    get '/api/osinthunter/recent' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::OsintHunter)
+        return { status: 'unavailable', reason: 'osinthunter_unavailable', simulated: false }.to_json
+      end
+      limit = params[:limit].to_i
+      limit = 20 if limit <= 0
+      { status: 'ok', results: NetworkAnalyzer::OsintHunter.recent([limit, 100].min) }.to_json
+    end
+
+    %w[username social domain ip email websearch person].each do |kind|
+      post "/api/osinthunter/#{kind}" do
+        content_type :json
+        unless defined?(NetworkAnalyzer::OsintHunter)
+          return { status: 'unavailable', reason: 'osinthunter_unavailable', simulated: false }.to_json
+        end
+        begin
+          payload = json_body.merge('type' => kind)
+          NetworkAnalyzer::OsintHunter.run(payload).to_json
+        rescue => e
+          { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+        end
+      end
+    end
+
+    # ---------------------------------------------------------------
+    # Sniffnet benzeri yerel trafik ozeti — salt okunur.
+    # Harici istek yok; yalnizca isletim sistemi baglanti tablosu ve STATE.
+    # ---------------------------------------------------------------
+    get '/api/sniffnet/overview' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SniffnetLite)
+        return { status: 'unavailable', reason: 'sniffnet_lite_unavailable', simulated: false }.to_json
+      end
+      begin
+        now = Time.now.to_f
+        cache = STATE_MUTEX.synchronize { STATE[:sniffnet_if_cache] }
+        if cache && (now - cache[:at].to_f) < 20
+          interfaces = cache[:data]
+        else
+          interfaces = NetworkAnalyzer::DashboardServer.list_interfaces rescue []
+          STATE_MUTEX.synchronize { STATE[:sniffnet_if_cache] = { at: now, data: interfaces } }
+        end
+
+        snapshot = STATE_MUTEX.synchronize do
+          {
+            capturing: STATE[:capturing],
+            capture_backend: STATE[:capture_backend],
+            capture_interface: STATE[:capture_interface],
+            capture_filter: STATE[:capture_filter],
+            capture_started: STATE[:capture_started],
+            capture_error: STATE[:capture_error],
+            packets_total: STATE[:packets_total],
+            captured_packets: Array(STATE[:captured_packets]).first(0),
+            proto_stats: (STATE[:proto_stats] || {}).dup,
+            bandwidth: { history: Array((STATE[:bandwidth] || {})[:history]).last(40) },
+            interface: STATE[:interface],
+            gateway: STATE[:gateway]
+          }
+        end
+        NetworkAnalyzer::SniffnetLite.overview(snapshot, interfaces: interfaces).to_json
+      rescue => e
+        { status: 'error', engine: 'sniffnet_lite_ruby', simulated: false,
+          error: e.class.to_s, message: e.message.to_s[0, 200] }.to_json
+      end
+    end
+
+    # ---------------------------------------------------------------
+    # Remote Admin Attack — yalnizca yuzey/banner denetimi.
+    # Brute-force, kimlik denemesi veya komut calistirma YOK.
+    # ---------------------------------------------------------------
+    post '/api/remoteadmin/scan' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AdminSurface)
+        return { status: 'unavailable', reason: 'admin_surface_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      target = safe_target(body['target'])
+      return { error: 'invalid_target', simulated: false }.to_json unless target
+      return consent_denied.to_json unless explicit_consent?(body)
+
+      denied = scope_denied?(target, 'scan')
+      return denied.to_json if denied
+
+      result = NetworkAnalyzer::AdminSurface.scan(target, ports: body['ports'], timeout: [[body['timeout'].to_f, 0.5].max, 4.0].min)
+      STATE_MUTEX.synchronize do
+        STATE[:remoteadmin_results] ||= {}
+        STATE[:remoteadmin_results][target] = result.merge(tested_at: Time.now.iso8601)
+      end
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'remoteadmin_surface_scan', target: target,
+        result: { open: result[:open_count], verdict: result[:verdict] }
+      ) rescue nil
+      result.to_json
+    end
+
+    get '/api/remoteadmin/results' do
+      content_type :json
+      results = STATE_MUTEX.synchronize { (STATE[:remoteadmin_results] || {}).dup }
+      { status: 'ok', results: results, simulated: false }.to_json
+    end
+
+    # ---------------------------------------------------------------
+    # XSS Attack — yalnizca zararsiz yansima testi.
+    # Script calistirilmaz; form gonderilmez.
+    # ---------------------------------------------------------------
+    post '/api/xss/reflect' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::XssReflect)
+        return { status: 'unavailable', reason: 'xss_reflect_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      url = body['url'].to_s.strip
+      return { error: 'url_required', simulated: false }.to_json if url.empty?
+      return consent_denied.to_json unless explicit_consent?(body)
+
+      host = begin
+        URI(url.match?(%r{\Ahttps?://}i) ? url : "http://#{url}").host.to_s
+      rescue
+        ''
+      end
+      return { error: 'invalid_url', simulated: false }.to_json if host.empty?
+
+      denied = scope_denied?(host, 'vuln')
+      return denied.to_json if denied
+
+      result = NetworkAnalyzer::XssReflect.test(url, params: body['params'])
+      STATE_MUTEX.synchronize do
+        STATE[:xss_results] ||= []
+        STATE[:xss_results] << result.merge('tested_at' => Time.now.iso8601)
+        STATE[:xss_results].shift while STATE[:xss_results].length > 50
+      end
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'xss_reflection_test', target: host,
+        result: { verdict: result[:verdict], raw: result.dig(:summary, :reflected_raw) }
+      ) rescue nil
+      result.to_json
+    end
+
+    # ---------------------------------------------------------------
+    # Steganography — yerel dosya analizi. Dosya disariya gitmez.
+    # ---------------------------------------------------------------
+    post '/api/stego/analyze' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::Stego)
+        return { status: 'unavailable', reason: 'stego_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      result = NetworkAnalyzer::Stego.analyze(body['filename'], body['data'])
+      STATE_MUTEX.synchronize do
+        STATE[:stego_results] ||= []
+        STATE[:stego_results] << result.merge('tested_at' => Time.now.iso8601)
+        STATE[:stego_results].shift while STATE[:stego_results].length > 25
+      end
+      result.to_json
+    end
+
+    # ---------------------------------------------------------------
+    # Hash Cracking — yalnizca yerel sozluk denemesi.
+    # ---------------------------------------------------------------
+    get '/api/hash/wordlists' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::HashCracker)
+        return { status: 'unavailable', reason: 'hash_cracker_unavailable', simulated: false }.to_json
+      end
+      dir = NetworkAnalyzer::HashCracker::WORDLIST_DIR
+      files = Dir.glob(File.join(dir, '*.txt')).first(50).map do |file|
+        lines = begin
+          File.foreach(file).count
+        rescue
+          0
+        end
+        { name: File.basename(file), lines: lines }
+      end
+      { status: 'ok', dir: dir, wordlists: files, simulated: false,
+        note: 'Yalnizca bu dizindeki .txt dosyalari okunur.' }.to_json
+    end
+
+    post '/api/hash/crack' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::HashCracker)
+        return { status: 'unavailable', reason: 'hash_cracker_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      result = NetworkAnalyzer::HashCracker.crack(
+        body['hash'],
+        words: body['words'],
+        wordlist: body['wordlist'],
+        rules: body['rules'] != false
+      )
+      STATE_MUTEX.synchronize do
+        STATE[:hash_results] ||= []
+        STATE[:hash_results] << result.merge('tested_at' => Time.now.iso8601)
+        STATE[:hash_results].shift while STATE[:hash_results].length > 25
+      end
+      result.to_json
+    end
+
+    # ---------------------------------------------------------------
+    # Wireless Attack — salt okunur kablosuz tarama.
+    # Deauth / handshake / enjeksiyon yok.
+    # ---------------------------------------------------------------
+    get '/api/wireless/scan' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::WirelessScan)
+        return { status: 'unavailable', reason: 'wireless_scan_unavailable', simulated: false }.to_json
+      end
+      result = NetworkAnalyzer::WirelessScan.scan
+      STATE_MUTEX.synchronize do
+        STATE[:wireless_results] = result.merge('tested_at' => Time.now.iso8601)
+      end
+      result.to_json
+    end
+
+    # ---------------------------------------------------------------
     # Lawful Evidence Intake — yalnızca yerel rapor analizi.
     # Telefon numarasından canlı konum sorgusu yoktur; hiçbir operatör
     # veya kolluk sistemine bağlanmaz, ağ isteği atmaz.
@@ -5018,48 +5425,208 @@ module NetworkAnalyzer
     end
 
     # Raporlama — gerçek Reporter#render, indirilebilir dosya.
+    # Rapor bölümleri ve hazır kapsam şablonları (UI bu listeden üretir)
+    get '/api/report/sections' do
+      content_type :json
+      {
+        sections: NetworkAnalyzer::ReportBuilder.section_list,
+        presets: NetworkAnalyzer::ReportBuilder.preset_list,
+        default_preset: 'all'
+      }.to_json
+    end
+
+    # ── Baseline / değişiklik takibi ─────────────────────────────────────
+    # Yalnızca yerel STATE'i diske yazar; yeni tarama başlatmaz, ağa çıkmaz.
+    get '/api/baseline/list' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::BaselineStore)
+        return { status: 'unavailable', error: 'baseline_store_unavailable' }.to_json
+      end
+      {
+        status: 'ok',
+        baselines: NetworkAnalyzer::BaselineStore.list,
+        max_snapshots: NetworkAnalyzer::BaselineStore::MAX_SNAPSHOTS
+      }.to_json
+    rescue => e
+      { status: 'error', error: 'baseline_list_failed',
+        message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/baseline/save' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      unless defined?(NetworkAnalyzer::BaselineStore)
+        return { status: 'unavailable', error: 'baseline_store_unavailable' }.to_json
+      end
+      snapshot = STATE_MUTEX.synchronize do
+        NetworkAnalyzer::BaselineStore.snapshot_from(
+          STATE, target: body['target'].to_s.strip
+        )
+      end
+      meta = NetworkAnalyzer::BaselineStore.save(
+        snapshot, label: body['label'].to_s, note: body['note'].to_s
+      )
+      { status: 'ok', baseline: meta, counts: snapshot[:counts] }.to_json
+    rescue => e
+      { status: 'error', error: 'baseline_save_failed',
+        message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    post '/api/baseline/diff' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      unless defined?(NetworkAnalyzer::BaselineStore)
+        return { status: 'unavailable', error: 'baseline_store_unavailable' }.to_json
+      end
+      list   = NetworkAnalyzer::BaselineStore.list
+      from_id = body['from'].to_s.strip
+      to_id   = body['to'].to_s.strip
+      from_id = list[1] && list[1][:id].to_s if from_id.empty?
+      to_id   = list[0] && list[0][:id].to_s if to_id.empty?
+
+      before = NetworkAnalyzer::BaselineStore.load(from_id)
+      after  = NetworkAnalyzer::BaselineStore.load(to_id)
+      if before.nil? || after.nil?
+        return { status: 'error', error: 'baseline_not_found',
+                 hint: 'En az iki baseline kaydı gerekir.' }.to_json
+      end
+
+      diff = NetworkAnalyzer::BaselineStore.diff(before, after)
+      STATE_MUTEX.synchronize { STATE[:baseline_diff] = diff }
+      { status: 'ok', diff: diff }.to_json
+    rescue => e
+      { status: 'error', error: 'baseline_diff_failed',
+        message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    delete '/api/baseline/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::BaselineStore)
+        return { status: 'unavailable', error: 'baseline_store_unavailable' }.to_json
+      end
+      deleted = NetworkAnalyzer::BaselineStore.delete(params[:id])
+      { status: deleted ? 'ok' : 'error', deleted: deleted }.to_json
+    end
+
     post '/api/report/generate' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}
       format = %w[terminal json html].include?(body['format'].to_s) ? body['format'].to_s : 'html'
-      results = STATE_MUTEX.synchronize do
-        net = STATE[:current_network] || {}
+      scope  = body['scope'].to_s
+      scope  = 'all' if scope.empty?
+      sections = Array(body['sections']).map(&:to_s) & NetworkAnalyzer::ReportBuilder::SECTIONS.keys
+      sections = NetworkAnalyzer::ReportBuilder::SECTIONS.keys if sections.empty?
+      meta = body['meta'].is_a?(Hash) ? body['meta'] : {}
+      report_id = SecureRandom.hex(8)
+
+      data = STATE_MUTEX.synchronize do
+        net = (STATE[:current_network] || {}).dup
         {
-          interface: {
-            name: STATE[:interface], status: :up,
-            addresses: [{ version: 4, ip: net[:ip] }],
-            gateway: STATE[:gateway], subnet: net[:subnet]
-          },
-          dhcp: STATE[:dhcp].is_a?(Hash) ? STATE[:dhcp] : nil,
-          gateway: { ip: STATE[:gateway] },
-          dns: STATE[:dns].is_a?(Hash) ? STATE[:dns] : nil,
-          http_tests: STATE[:http_tests].is_a?(Hash) ? STATE[:http_tests] : nil,
-          ports: { open_ports: [] },
-          devices: { devices: (STATE[:hosts] || {}).values },
-          bandwidth: STATE[:bandwidth].is_a?(Hash) ? STATE[:bandwidth] : nil,
-          security: STATE[:security].is_a?(Hash) ? STATE[:security] : nil,
-          alerts: (STATE[:alerts] || []).first(50),
+          report_id: report_id,
+          generated_at: Time.now.iso8601,
+          network: net,
+          interface: STATE[:interface] || net[:interface],
+          gateway: STATE[:gateway] || net[:gateway],
+          devices: (STATE[:hosts] || {}).values.map { |d| d.is_a?(Hash) ? d.dup : d },
+          alerts: (STATE[:alerts] || []).last(100).map { |a| a.is_a?(Hash) ? a.dup : a },
           vulnerabilities: (STATE[:vulnerabilities] || []).dup,
-          generated_at: Time.now.iso8601
+          findings: (defined?(NetworkAnalyzer::FindingAggregator) ? NetworkAnalyzer::FindingAggregator.snapshot(STATE) : nil),
+          assets: (defined?(NetworkAnalyzer::AssetInventory) ? NetworkAnalyzer::AssetInventory.snapshot(STATE) : nil),
+          compliance_tasks: (STATE[:compliance_tasks] || {}).values.last(20),
+          malware_tasks: (STATE[:malware_tasks] || {}).values.last(20),
+          security: { score: STATE[:security_score], risk: STATE[:risk_score], grade: STATE[:security_grade] },
+          tests: {
+            portscan: (STATE[:portscan_results] || {}).values,
+            stress: (STATE[:stress_results] || {}).values,
+            flood: (STATE[:flood_tests] || {}).values,
+            exploit: (STATE[:exploit_tests] || {}).values,
+            remote: (STATE[:remote_sessions] || {}).values
+          },
+          ping: (STATE[:ping_results] || {}).values,
+          http: (STATE[:http_tests] || {}).values,
+          dns: (STATE[:dns_tests] || []),
+          traceroute: (STATE[:traceroute_results] || {}).values,
+          remoteadmin: (STATE[:remoteadmin_results] || {}),
+          xss: (STATE[:xss_results] || []).last(20),
+          stego: (STATE[:stego_results] || []).last(10),
+          hash: (STATE[:hash_results] || []).last(10),
+          wireless: STATE[:wireless_results],
+          baseline: STATE[:baseline_diff],
+          dr: (STATE[:dr_results] || {}).values.last(30),
+          impact: (STATE[:impact_results] || {}).values.last(30),
+          logs: (STATE[:network_events] || []).last(100)
         }
       end
-      report_id = SecureRandom.hex(8)
+
+      # Durum uçları: kısa, salt okunur; hata olursa bölüm boş kalır.
+      data[:compliance]    = (defined?(NetworkAnalyzer::ComplianceAudit) ? (NetworkAnalyzer::ComplianceAudit.status rescue nil) : nil)
+      data[:authz]         = (defined?(NetworkAnalyzer::AuthzScope) ? (NetworkAnalyzer::AuthzScope.status rescue nil) : nil)
+      data[:osint]         = (defined?(NetworkAnalyzer::OsintEngine) ? (NetworkAnalyzer::OsintEngine.status rescue nil) : nil)
+      data[:malware]       = (defined?(NetworkAnalyzer::MalwareIocScanner) ? (NetworkAnalyzer::MalwareIocScanner.status rescue nil) : nil)
+      data[:siem]          = (defined?(NetworkAnalyzer::SiemEngine) ? (NetworkAnalyzer::SiemEngine.status rescue nil) : nil)
+      data[:tools]         = (defined?(NetworkAnalyzer::ToolIntegration) ? (NetworkAnalyzer::ToolIntegration.status rescue nil) : nil)
+      data[:osinthunter]   = (defined?(NetworkAnalyzer::OsintHunter) ? (NetworkAnalyzer::OsintHunter.recent(50) rescue []) : [])
+      data[:impact_notice] = (defined?(NetworkAnalyzer::ImpactAuthorization) ? (NetworkAnalyzer::ImpactAuthorization.notice rescue nil) : nil)
+      data[:pentest]       = {
+        root: (defined?(NetworkAnalyzer::Portable) && NetworkAnalyzer::Portable.respond_to?(:root?) ? (NetworkAnalyzer::Portable.root? rescue false) : false),
+        platform: RUBY_PLATFORM
+      }
+      data[:sniffnet] = if defined?(NetworkAnalyzer::SniffnetLite)
+                          snap = STATE_MUTEX.synchronize do
+                            {
+                              capturing: STATE[:capturing], capture_backend: STATE[:capture_backend],
+                              capture_interface: STATE[:capture_interface], capture_filter: STATE[:capture_filter],
+                              capture_started: STATE[:capture_started], capture_error: STATE[:capture_error],
+                              packets_total: STATE[:packets_total], proto_stats: (STATE[:proto_stats] || {}).dup,
+                              bandwidth: { history: Array((STATE[:bandwidth] || {})[:history]).last(40) },
+                              captured_packets: []
+                            }
+                          end
+                          NetworkAnalyzer::SniffnetLite.overview(snap) rescue nil
+                        end
+
       begin
         ext      = format == 'json' ? 'json' : (format == 'terminal' ? 'txt' : 'html')
         filename = "netanalyzer-#{report_id}.#{ext}"
         path     = File.join(Dir.tmpdir, filename)
-        NetworkAnalyzer::Reporter.new(results, format: format.to_sym, output: path).render
+
+        if format == 'terminal'
+          legacy = {
+            interface: {
+              name: data[:interface], status: :up,
+              addresses: [{ version: 4, ip: data.dig(:network, :ip) }],
+              gateway: data[:gateway], subnet: data.dig(:network, :subnet)
+            },
+            gateway: { ip: data[:gateway] },
+            devices: { devices: data[:devices] },
+            alerts: data[:alerts],
+            vulnerabilities: data[:vulnerabilities],
+            osint_hunter: data[:osinthunter],
+            generated_at: data[:generated_at]
+          }
+          NetworkAnalyzer::Reporter.new(legacy, format: :terminal, output: path).render
+        else
+          content = NetworkAnalyzer::ReportBuilder.new(
+            data, format: format.to_sym, sections: sections, scope: scope, meta: meta
+          ).render
+          File.write(path, content)
+        end
         raise 'Rapor dosyası oluşturulamadı' unless File.file?(path)
+
         STATE_MUTEX.synchronize do
           STATE[:reports] ||= {}
           STATE[:reports][report_id] = {
             id: report_id, format: format, filename: filename, path: path,
+            scope: scope, sections: sections, meta: meta,
             generated_at: Time.now.iso8601
           }
         end
+
         {
           report_id: report_id, status: 'generated', format: format, filename: filename,
-          summary: "#{results.dig(:devices, :devices)&.length || 0} cihaz, #{(results[:alerts] || []).length} uyarı"
+          scope: scope, sections: sections,
+          download_url: "/api/report/download/#{report_id}",
+          summary: "#{data[:devices].to_a.size} cihaz, #{(data[:findings] || {})[:total].to_i} bulgu, #{sections.size} bölüm"
         }.to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
@@ -5245,6 +5812,7 @@ module NetworkAnalyzer
 
       unless dev
         arp_map = NetworkAnalyzer::DashboardServer.arp_entries_for(net || { ip: ip })
+        arp_map = {} unless arp_map.is_a?(Hash)
         dev = {
           ip: ip,
           mac: arp_map[ip],
@@ -6961,8 +7529,8 @@ module NetworkAnalyzer
     post '/api/msf' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
-      return { error: 'No target' }.to_json if target.empty?
+      target = safe_target(body['target'])
+      return { error: 'invalid_target' }.to_json unless target
       scan_type = (body['options'] || {})['scan_type'] || 'scanner_port'
       module_map = {
         'scanner_port' => :scanner_port, 'port' => :scanner_port,
@@ -6973,6 +7541,9 @@ module NetworkAnalyzer
         'vuln'         => :vuln
       }
       module_name = module_map[scan_type.to_s] || :scanner_port
+      msf_action = module_name == :dos_synflood ? 'flood' : 'vuln'
+      denied = scope_denied?(target, msf_action)
+      return denied.to_json if denied
       task_id = SecureRandom.hex(8)
       opts    = (body['options'] || {}).transform_keys(&:to_sym).merge(task_id: task_id)
       STATE_MUTEX.synchronize do
@@ -7007,8 +7578,10 @@ module NetworkAnalyzer
     post '/api/stress' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}
-      target = body['target'].to_s.strip
-      return { error: 'No target' }.to_json if target.empty?
+      target = safe_target(body['target'])
+      return { error: 'invalid_target' }.to_json unless target
+      denied = scope_denied?(target, 'flood')
+      return denied.to_json if denied
       opts     = body['options'] || {}
       port     = (opts['port'] || 80).to_i
       protocol = opts['protocol'] || 'TCP'
@@ -7086,8 +7659,10 @@ module NetworkAnalyzer
     post '/api/remote' do
       content_type :json
       body      = JSON.parse(request.body.read) rescue {}
-      target    = body['target'].to_s.strip
-      return { error: 'No target' }.to_json if target.empty?
+      target    = safe_target(body['target'])
+      return { error: 'invalid_target' }.to_json unless target
+      denied = scope_denied?(target, 'pivot')
+      return denied.to_json if denied
       opts      = body['options'] || {}
       credentials = {}
       %w[username user].each do |key|
@@ -7453,6 +8028,10 @@ module NetworkAnalyzer
             method: 'http_get'
           }
           result.merge!(NetworkAnalyzer::DashboardServer.tls_probe(uri.host, uri.port)) if uri.scheme == 'https'
+          STATE_MUTEX.synchronize do
+            STATE[:http_tests] ||= {}
+            STATE[:http_tests][url] = result.merge(tested_at: Time.now.iso8601)
+          end
           NetworkAnalyzer::DashboardServer.broadcast('http_result', result)
           NetworkAnalyzer::DashboardServer.broadcast('log', { tool: 'http_tester', message: "#{url}: #{resp.code} in #{ms}ms", type: 'info' })
         rescue => e
