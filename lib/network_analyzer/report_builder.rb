@@ -98,6 +98,100 @@ module NetworkAnalyzer
       end
     end
 
+    # Bölümlerin eldeki gerçek kayıtlarla dolu olup olmadığını hesaplar.
+    # Ağa çıkmaz, tarama başlatmaz; yalnızca verilen veri havuzunu sayar.
+    def self.availability(data)
+      data = data.is_a?(Hash) ? data : {}
+      ev = data[:evidence].is_a?(Hash) ? data[:evidence] : {}
+      findings = data[:findings].is_a?(Hash) ? data[:findings] : {}
+      assets = data[:assets].is_a?(Hash) ? data[:assets] : {}
+      tests = data[:tests].is_a?(Hash) ? data[:tests] : {}
+      net = data[:network].is_a?(Hash) ? data[:network] : {}
+
+      ports = 0
+      Array(tests[:portscan]).each { |r| ports += Array(r.is_a?(Hash) ? r[:open_ports] : nil).size }
+      Array(assets[:assets]).each { |a| ports += Array(a.is_a?(Hash) ? a[:open_ports] : nil).size }
+
+      counts = {
+        'summary' => 1,
+        'methodology' => 1,
+        'network' => net[:ip].to_s.strip.empty? ? 0 : 1,
+        'devices' => Array(data[:devices]).size,
+        'ports' => ports,
+        'dns' => Array(data[:dns]).size,
+        'traceroute' => Array(data[:traceroute]).size,
+        'ping' => Array(data[:ping]).size,
+        'web' => Array(data[:http]).size,
+        'vulnerabilities' => vulnerability_items(data).size,
+        'findings' => findings[:total].to_i,
+        'security' => data.dig(:security, :score).nil? ? 0 : 1,
+        'compliance' => Array(data[:compliance_tasks]).size,
+        'authz' => authz_count(data[:authz]),
+        'malware' => Array(data[:malware_tasks]).size,
+        'siem' => evidence_count(ev['siem'] || ev[:siem]),
+        'assets' => [assets[:total].to_i, Array(assets[:assets]).size].max,
+        'osint' => evidence_count(ev['osint'] || ev[:osint]),
+        'osinthunter' => Array(data[:osinthunter]).size,
+        'sniffnet' => data[:sniffnet].is_a?(Hash) && data[:sniffnet][:status] == 'ok' ? 1 : 0,
+        'remoteadmin' => data[:remoteadmin].is_a?(Hash) ? data[:remoteadmin].size : Array(data[:remoteadmin]).size,
+        'xss' => Array(data[:xss]).size,
+        'stego' => Array(data[:stego]).size,
+        'hash' => Array(data[:hash]).size,
+        'wireless' => data[:wireless].is_a?(Hash) ? 1 : 0,
+        'baseline' => data[:baseline].is_a?(Hash) ? 1 : 0,
+        'tests' => %i[portscan stress flood exploit remote].sum { |k| Array(tests[k]).size },
+        'impact' => Array(data[:impact]).size,
+        'dr' => Array(data[:dr]).size,
+        'tools' => tool_count(data[:tools]),
+        'pentest' => data[:pentest].is_a?(Hash) && !data[:pentest].empty? ? 1 : 0,
+        'logs' => Array(data[:logs]).size
+      }
+
+      counts.each_with_object({}) do |(key, count), out|
+        n = count.to_i
+        out[key] = { count: n, available: n.positive? }
+      end
+    end
+
+    # Zafiyet kayıtlarını tarama sonucu sarmalayıcısından düzleştirir.
+    def self.vulnerability_items(data)
+      data = data.is_a?(Hash) ? data : {}
+      out = []
+      Array(data[:vulnerabilities]).each do |entry|
+        next unless entry.is_a?(Hash)
+        list = entry[:vulnerabilities] || entry['vulnerabilities']
+        if list.is_a?(Array)
+          out.concat(list.select { |v| v.is_a?(Hash) })
+        elsif entry[:title] || entry[:name] || entry[:vulnerability]
+          out << entry
+        end
+      end
+      out
+    end
+
+    # Yalnızca gerçek veri taşıyan kayıtları sayar. Reddedilen/başarısız
+    # denemeler denetim için saklanır ama rapor bölümünü "dolu" yapmaz.
+    def self.evidence_count(entries)
+      Array(entries).count do |e|
+        next false unless e.is_a?(Hash)
+        status = (e[:status] || e['status']).to_s.downcase
+        next false if %w[error denied refused blocked unavailable].include?(status)
+        data = e[:data] || e['data']
+        data.is_a?(Hash) && !data.empty?
+      end
+    end
+
+    def self.authz_count(authz)
+      return 0 unless authz.is_a?(Hash)
+      Array(authz[:targets] || authz['targets']).size +
+        Array(authz[:actions] || authz['actions']).size
+    end
+
+    def self.tool_count(tools)
+      return 0 unless tools.is_a?(Hash)
+      tools.reject { |k, _| k.to_s == 'note' }.size
+    end
+
     def initialize(data, format: :html, sections: nil, scope: 'all', meta: {})
       @data     = data || {}
       @format   = format.to_sym
@@ -345,7 +439,7 @@ module NetworkAnalyzer
     end
 
     def s_vulnerabilities
-      rows = Array(@data[:vulnerabilities]).map do |v|
+      rows = self.class.vulnerability_items(@data).map do |v|
         [v[:target] || v[:target_ip] || v[:host], v[:port], v[:title] || v[:name] || v[:vulnerability],
          v[:severity], v[:cve], truncate(v[:description] || v[:evidence], 160)]
       end
@@ -414,8 +508,10 @@ module NetworkAnalyzer
     end
 
     def s_siem
+      entries = evidence_for('siem')
+      return evidence_table(entries) if entries.any?
       st = @data[:siem]
-      st ? generic(st) : '<p class="muted">SIEM motoru durumu alınamadı.</p>'
+      st ? generic(st) : '<p class="muted">SIEM kaydı yok. Önce log toplama / Sigma / FIM / CIS işlemi çalıştırın.</p>'
     end
 
     def s_assets
@@ -432,8 +528,59 @@ module NetworkAnalyzer
     end
 
     def s_osint
+      entries = evidence_for('osint')
+      html = +''
+      if entries.any?
+        html << evidence_table(entries)
+      else
+        html << '<p class="muted">OSINT sorgu kaydı yok. OSINT sekmesinden gerçek bir sorgu çalıştırın; ' \
+                'çalıştırılmayan sorgu rapora dahil edilmez.</p>'
+      end
       st = @data[:osint]
-      st ? generic(st) : '<p class="muted">OSINT motoru durumu alınamadı.</p>'
+      html << %(<h3>Motor durumu</h3>#{generic(st)}) if st
+      html
+    end
+
+    # Bölüm kayıtlarını (OSINT/SIEM) tablo + ham ayrıntı olarak gösterir.
+    def evidence_for(section)
+      ev = @data[:evidence]
+      return [] unless ev.is_a?(Hash)
+      Array(ev[section] || ev[section.to_sym])
+    end
+
+    def evidence_table(entries)
+      rows = entries.map do |e|
+        [e[:source], e[:target], e[:status], e[:recorded_at], evidence_brief(e[:data])]
+      end
+      html = table(['Kaynak', 'Hedef', 'Durum', 'Zaman', 'Özet'], rows, empty: 'Kayıt yok.')
+      details = entries.last(15).map do |e|
+        payload = begin
+          JSON.pretty_generate(sanitize(e[:data]))
+        rescue StandardError
+          e[:data].inspect
+        end
+        %(<details><summary>#{h(e[:source])} · #{h(e[:target])} · #{h(e[:recorded_at])}</summary>) +
+          %(<pre>#{h(payload)}</pre></details>)
+      end.join
+      html + %(<h3>Ham kayıtlar</h3>#{details})
+    end
+
+    def evidence_brief(data)
+      return '—' unless data.is_a?(Hash)
+      summary = data[:summary] || data['summary']
+      if summary.is_a?(String) && !summary.strip.empty?
+        return truncate(summary, 160)
+      end
+      if summary.is_a?(Hash) && !summary.empty?
+        text = summary.map { |k, v| "#{k}=#{v.is_a?(Array) ? v.size : v}" }.join(' ')
+        return truncate(text, 160)
+      end
+      %i[observations findings records results exposures issues events].each do |key|
+        value = data[key] || data[key.to_s]
+        return "#{key}: #{value.size}" if value.is_a?(Array)
+      end
+      status = data[:status] || data['status']
+      status.nil? ? '—' : status.to_s
     end
 
     def s_osinthunter
@@ -744,7 +891,17 @@ module NetworkAnalyzer
         'logs' => %i[logs]
       }
       keys = @sections.flat_map { |s| map[s] || [] }.uniq
-      keys.each_with_object({}) { |k, h| h[k] = sanitize(base[k]) }
+      out = keys.each_with_object({}) { |k, h| h[k] = sanitize(base[k]) }
+
+      # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
+      if @data[:evidence].is_a?(Hash)
+        selected_evidence = @sections.each_with_object({}) do |section, acc|
+          next unless %w[osint siem].include?(section)
+          acc[section] = sanitize(evidence_for(section))
+        end
+        out[:evidence] = selected_evidence unless selected_evidence.empty?
+      end
+      out
     end
 
     def clean_meta

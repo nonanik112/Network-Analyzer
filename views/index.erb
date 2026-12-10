@@ -3535,6 +3535,10 @@ function exSteps(){
             .report-group h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--td);margin-bottom:8px}
             .report-check{display:flex!important;align-items:center;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;text-transform:none;letter-spacing:0;margin:0;color:var(--t)}
             .report-check input[type="checkbox"]{width:auto!important;margin:0;accent-color:var(--c);flex:0 0 auto}
+.report-sec-label{flex:1 1 auto}
+.report-count{font-size:10px;color:var(--td);border:1px solid var(--b);border-radius:999px;padding:1px 7px;white-space:nowrap;text-transform:none;letter-spacing:0}
+.report-check.has-data .report-count{color:var(--c);border-color:var(--c)}
+.report-count.empty{opacity:.55}
             .report-preview{margin-top:12px;border:1px solid var(--b);border-radius:8px;overflow:hidden;background:#fff;min-height:120px}
             .report-preview iframe{width:100%;height:560px;border:0;background:#fff;display:block}
           </style>
@@ -4001,7 +4005,7 @@ function exSteps(){
 <script src="/js/osintmap.js"></script>
 <script src="/js/app.js?v=4"></script>
         <script src="/js/pentest.js?v=4"></script>
-        <script src="/js/report.js?v=1"></script>
+        <script src="/js/report.js?v=4"></script>
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
       </body>

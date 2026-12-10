@@ -203,7 +203,7 @@ curl -X POST http://127.0.0.1:4567/api/baseline/diff \
 Sonuçta cihaz, port, bulgu, HTTP ve DNS kategorilerinde `added` / `removed` / `changed` listeleri döner. Karşılaştırma rapora `baseline` bölümü olarak eklenebilir. Ayrıntı: `docs/baseline.md`.
 
 ### Rapor (kapsam seçimli)
-**Rapor** sekmesi, toplanan gerçek verilerden bölüm bölüm rapor üretir. Önce hazır kapsam şablonlarından biri seçilir; istenirse bölümler tek tek işaretlenir. `sections` boş bırakılırsa tüm bölümler üretilir.
+**Rapor** sekmesi, toplanan gerçek verilerden bölüm bölüm rapor üretir. Bölümlerin yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılanı yalnızca kaydı bulunan bölümleri işaretler. `sections` boş bırakılırsa yalnızca veri üretmiş bölümler rapora girer; seçilen boş bölümler otomatik çıkarılır. Rapor üretimi hiçbir taramayı yeniden çalıştırmaz.
 
 | Şablon | Varsayılan bölümler |
 |---|---|

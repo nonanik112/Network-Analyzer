@@ -4,7 +4,7 @@
 
   var SECTIONS = [];
   var PRESETS = [];
-  var currentPreset = 'all';
+  var currentPreset = 'available';
   var current = null;
   var loaded = false;
 
@@ -16,27 +16,63 @@
     });
   }
 
-  async function loadMeta() {
-    if (loaded) return;
-    loaded = true;
+  var loadingPromise = null;
+
+  function loadMeta() {
+    if (loadingPromise) return loadingPromise;
+    loadingPromise = doLoadMeta().finally(function () { loadingPromise = null; });
+    return loadingPromise;
+  }
+
+  async function doLoadMeta() {
+    var hadSections = SECTIONS.length > 0;
+    var previous = hadSections ? selected() : [];
+    var previousPreset = currentPreset;
     try {
       var r = await fetch('/api/report/sections');
       var j = await r.json();
       SECTIONS = j.sections || [];
       PRESETS = j.presets || [];
+      loaded = true;
       renderPresets();
       renderSections();
-      applyPreset(j.default_preset || 'all');
+      if (hadSections && previous.length) {
+        var keep = new Set(previous);
+        document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
+          cb.checked = keep.has(cb.dataset.sec);
+        });
+        document.querySelectorAll('#report-presets .report-preset').forEach(function (b) {
+          b.classList.toggle('on', b.dataset.preset === previousPreset);
+        });
+        updateCount();
+      } else {
+        applyPreset(j.default_preset || 'available');
+      }
     } catch (e) {
-      var box = $('report-sections');
-      if (box) box.textContent = 'Bölüm listesi alınamadı: ' + e.message;
+      // Tazeleme başarısızsa mevcut seçimi silme; yalnızca bilgi ver.
+      var status = $('report-status');
+      if (status) status.textContent = 'Bölüm listesi tazelenemedi: ' + e.message;
     }
+  }
+
+  // Rapor sekmesi her açıldığında gerçek kayıt sayılarını tazele.
+  async function refreshAvailability() {
+    await loadMeta();
+  }
+  window.reportRefreshAvailability = refreshAvailability;
+
+  function presetList() {
+    return [{
+      key: 'available',
+      label: 'Veri Olanlar',
+      hint: 'Yalnızca gerçek kaydı bulunan bölümler'
+    }].concat(PRESETS);
   }
 
   function renderPresets() {
     var box = $('report-presets');
     if (!box) return;
-    box.innerHTML = PRESETS.map(function (p) {
+    box.innerHTML = presetList().map(function (p) {
       return '<button type="button" class="report-preset" data-preset="' + esc(p.key) + '">' +
         '<b>' + esc(p.label) + '</b><span>' + esc(p.hint || '') + '</span></button>';
     }).join('');
@@ -55,8 +91,13 @@
     });
     box.innerHTML = Object.keys(groups).map(function (g) {
       var items = groups[g].map(function (s) {
-        return '<label class="report-check"><input type="checkbox" data-sec="' + esc(s.key) + '"> ' +
-          esc(s.label) + '</label>';
+        var count = s.count || 0;
+        var meta = s.available
+          ? '<span class="report-count" title="Gerçek kayıt sayısı">' + count + ' kayıt</span>'
+          : '<span class="report-count empty">veri yok</span>';
+        return '<label class="report-check' + (s.available ? ' has-data' : '') + '">' +
+          '<input type="checkbox" data-sec="' + esc(s.key) + '"> ' +
+          '<span class="report-sec-label">' + esc(s.label) + '</span>' + meta + '</label>';
       }).join('');
       return '<div class="report-group"><h4>' + esc(g) + '</h4>' + items + '</div>';
     }).join('');
@@ -66,9 +107,14 @@
   }
 
   function applyPreset(key) {
-    var p = PRESETS.find(function (x) { return x.key === key; });
+    var p = presetList().find(function (x) { return x.key === key; });
     if (!p) return;
-    var set = new Set(p.sections || []);
+    var set;
+    if (key === 'available') {
+      set = new Set(SECTIONS.filter(function (s) { return s.available; }).map(function (s) { return s.key; }));
+    } else {
+      set = new Set(p.sections || []);
+    }
     document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
       cb.checked = set.has(cb.dataset.sec);
     });
@@ -99,8 +145,9 @@
   }
 
   window.reportSelectAll = function (on) {
+    var available = new Set(SECTIONS.filter(function (s) { return s.available; }).map(function (s) { return s.key; }));
     document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
-      cb.checked = !!on;
+      cb.checked = !!on && available.has(cb.dataset.sec);
     });
     markCustom();
     updateCount();
@@ -147,7 +194,11 @@
         return;
       }
       current = j;
-      if (status) status.textContent = j.summary + ' · ' + j.filename;
+      var dropped = secs.length - j.sections.length;
+      if (status) {
+        status.textContent = j.summary + ' · ' + j.filename +
+          (dropped > 0 ? ' · ' + dropped + ' boş bölüm dahil edilmedi' : '');
+      }
       if (res) {
         res.style.display = 'block';
         res.innerHTML = 'Rapor hazır: <b>' + esc(j.report_id) + '</b> · kapsam: ' + esc(j.scope) +

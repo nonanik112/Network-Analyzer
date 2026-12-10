@@ -40,6 +40,8 @@ begin; require_relative 'reporter';             rescue LoadError; end
 begin; require_relative 'report_builder';        rescue LoadError; end
 # Baseline / değişiklik takibi — yerel JSON kayıtları, ağa çıkmaz
 begin; require_relative 'baseline_store';        rescue LoadError; end
+# Bölüm sonuçlarını rapor için tek havuzda toplar (salt kayıt)
+begin; require_relative 'evidence_store';        rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -253,6 +255,39 @@ module NetworkAnalyzer
       200
     end
 
+    # Bölüm uçlarından dönen gerçek sonuçları rapor havuzuna kaydet.
+    # Yeni tarama başlatmaz; yalnızca yanıtı kopyalar.
+    EVIDENCE_PATHS = {
+      '/api/osint/' => 'osint',
+      '/api/siem/' => 'siem',
+      '/api/detection/' => 'siem'
+    }.freeze
+    EVIDENCE_SKIP = %w[
+      /api/osint/status /api/osint/leak-config /api/osint/playbook
+      /api/siem/status /api/detection/status
+    ].freeze
+
+    after do
+      section = EVIDENCE_PATHS.find { |prefix, _| request.path.start_with?(prefix) }&.last
+      next unless section
+      next if EVIDENCE_SKIP.include?(request.path)
+      # POST işlemleri her zaman kanıt üretir. GET tarafında yalnızca
+      # gerçek bir gözlem olan client-view kaydedilir; durum/okuma uçları
+      # bölümü "dolu" göstermez.
+      next unless request.post? || request.path == '/api/osint/client-view'
+
+      body = response.body
+      body = body.join if body.respond_to?(:join)
+      parsed = JSON.parse(body) rescue nil
+      next unless parsed.is_a?(Hash)
+      next if parsed['error'] && !parsed['status']
+
+      record_evidence(
+        section, parsed,
+        source: "#{section}/#{request.path.sub(/\/api\/#{section}\//, '')}"
+      )
+    end
+
     # ── Güvenli hedef / komut yardımcıları ─────────────────────
     # Kabuk metakarakterlerini kabul etmeyen katı host deseni.
     HOST_PATTERN = /\A[A-Za-z0-9:\[\]][A-Za-z0-9.\-:\[\]\/_%]*\z/
@@ -260,6 +295,82 @@ module NetworkAnalyzer
     helpers do
       def json_body
         JSON.parse(request.body.read) rescue {}
+      end
+
+      # Bir bölüm sonucunu rapor havuzuna kaydeder. Çağıran STATE_MUTEX
+      # tutmamalıdır; kilit burada alınır.
+      def record_evidence(section, data, target: nil, status: nil, source: nil, note: nil)
+        return nil unless defined?(NetworkAnalyzer::EvidenceStore)
+        STATE_MUTEX.synchronize do
+          NetworkAnalyzer::EvidenceStore.record(
+            STATE, section: section, target: target, status: status,
+            source: source, data: data, note: note
+          )
+        end
+      end
+
+      # Rapor için tek veri havuzu. Yalnızca STATE'te duran gerçek kayıtları
+      # okur; hiçbir tarama/sorgu başlatmaz. Rapor ve bölüm listesi aynı
+      # fonksiyonu kullanır, böylece "veri var mı" ile "rapora girdi mi"
+      # birbirinden ayrışmaz.
+      def report_dataset(report_id: nil)
+        data = STATE_MUTEX.synchronize do
+          net = (STATE[:current_network] || {}).dup
+          {
+            report_id: report_id,
+            generated_at: Time.now.iso8601,
+            network: net,
+            interface: STATE[:interface] || net[:interface],
+            gateway: STATE[:gateway] || net[:gateway],
+            devices: (STATE[:hosts] || {}).values.map { |d| d.is_a?(Hash) ? d.dup : d },
+            alerts: (STATE[:alerts] || []).last(100).map { |a| a.is_a?(Hash) ? a.dup : a },
+            vulnerabilities: (STATE[:vulnerabilities] || []).dup,
+            findings: (defined?(NetworkAnalyzer::FindingAggregator) ? NetworkAnalyzer::FindingAggregator.snapshot(STATE) : nil),
+            assets: (defined?(NetworkAnalyzer::AssetInventory) ? NetworkAnalyzer::AssetInventory.snapshot(STATE) : nil),
+            compliance_tasks: (STATE[:compliance_tasks] || {}).values.last(20),
+            malware_tasks: (STATE[:malware_tasks] || {}).values.last(20),
+            security: { score: STATE[:security_score], risk: STATE[:risk_score], grade: STATE[:security_grade] },
+            tests: {
+              portscan: (STATE[:portscan_results] || {}).values,
+              stress: (STATE[:stress_results] || {}).values,
+              flood: (STATE[:flood_tests] || {}).values,
+              exploit: (STATE[:exploit_tests] || {}).values,
+              remote: (STATE[:remote_sessions] || {}).values
+            },
+            ping: (STATE[:ping_results] || {}).values,
+            http: (STATE[:http_tests] || {}).values,
+            dns: (STATE[:dns_tests] || []),
+            traceroute: (STATE[:traceroute_results] || {}).values,
+            remoteadmin: (STATE[:remoteadmin_results] || {}),
+            xss: (STATE[:xss_results] || []).last(20),
+            stego: (STATE[:stego_results] || []).last(10),
+            hash: (STATE[:hash_results] || []).last(10),
+            wireless: STATE[:wireless_results],
+            baseline: STATE[:baseline_diff],
+            dr: (STATE[:dr_results] || {}).values.last(30),
+            impact: (STATE[:impact_results] || {}).values.last(30),
+            logs: (STATE[:network_events] || []).last(100),
+            evidence: (STATE[:evidence] || {}).each_with_object({}) do |(key, rows), out|
+              out[key] = Array(rows).map { |r| r.is_a?(Hash) ? r.dup : r }
+            end,
+            sniffnet: (STATE[:sniffnet_result].is_a?(Hash) ? STATE[:sniffnet_result].dup : nil),
+            tools: (STATE[:tools_status].is_a?(Hash) ? STATE[:tools_status].dup : nil)
+          }
+        end
+
+        # Durum uçları: salt okunur yapılandırma/ortam bilgisi. Ağa çıkmaz.
+        data[:compliance]    = (defined?(NetworkAnalyzer::ComplianceAudit) ? (NetworkAnalyzer::ComplianceAudit.status rescue nil) : nil)
+        data[:authz]         = (defined?(NetworkAnalyzer::AuthzScope) ? (NetworkAnalyzer::AuthzScope.status rescue nil) : nil)
+        data[:osint]         = (defined?(NetworkAnalyzer::OsintEngine) ? (NetworkAnalyzer::OsintEngine.status rescue nil) : nil)
+        data[:malware]       = (defined?(NetworkAnalyzer::MalwareIocScanner) ? (NetworkAnalyzer::MalwareIocScanner.status rescue nil) : nil)
+        data[:siem]          = (defined?(NetworkAnalyzer::SiemEngine) ? (NetworkAnalyzer::SiemEngine.status rescue nil) : nil)
+        data[:osinthunter]   = (defined?(NetworkAnalyzer::OsintHunter) ? (NetworkAnalyzer::OsintHunter.recent(50) rescue []) : [])
+        data[:impact_notice] = (defined?(NetworkAnalyzer::ImpactAuthorization) ? (NetworkAnalyzer::ImpactAuthorization.notice rescue nil) : nil)
+        data[:pentest]       = {
+          root: (defined?(NetworkAnalyzer::Portable) && NetworkAnalyzer::Portable.respond_to?(:root?) ? (NetworkAnalyzer::Portable.root? rescue false) : false),
+          platform: RUBY_PLATFORM
+        }
+        data
       end
 
       # Boşluk, ; & | ` $ < > ( ) { } \ ! ' " * ? ~ ve boşluk reddedilir.
@@ -318,7 +429,7 @@ module NetworkAnalyzer
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
       vuln_results: {}, deep_results: {}, tool_results: {}, cve_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, asset_tasks: {},
-      compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil
+      compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {}
     }
     STATE_MUTEX = Mutex.new
     MAX_SCAN_THREADS = 50
@@ -1937,7 +2048,15 @@ module NetworkAnalyzer
       if task_id
         STATE_MUTEX.synchronize { STATE[:vuln_results][task_id] = results }
       end
-      STATE_MUTEX.synchronize { STATE[:vulnerabilities] << results }
+      STATE_MUTEX.synchronize do
+        STATE[:vulnerabilities] << results
+        if defined?(NetworkAnalyzer::EvidenceStore)
+          NetworkAnalyzer::EvidenceStore.record(
+            STATE, section: 'vulnerabilities', target: results[:target],
+            status: results[:status], source: 'vuln_scanner', data: results
+          )
+        end
+      end
 
       unless results[:status] == 'cancelled'
         add_network_event(
@@ -2974,6 +3093,12 @@ module NetworkAnalyzer
             STATE[:exploit_tests][results[:target]] = results
             STATE[:exploit_tests][task_id.to_s] = results if task_id
             STATE[:active_scans].delete(task_id) if task_id
+            if defined?(NetworkAnalyzer::EvidenceStore)
+              NetworkAnalyzer::EvidenceStore.record(
+                STATE, section: 'exploit', target: results[:target],
+                status: results[:status], source: 'exploit', data: results
+              )
+            end
           end
           if results[:status] == 'cancelled'
             broadcast('exploit_cancelled', results)
@@ -4088,6 +4213,7 @@ module NetworkAnalyzer
             STATE[:last_scan]      = results
             STATE[:security_score] = score
             STATE[:risk_score]     = risk
+            STATE[:security_grade] = scored[:grade]
             STATE[:threat_score]   = risk
           end
 
@@ -5167,7 +5293,11 @@ module NetworkAnalyzer
             gateway: STATE[:gateway]
           }
         end
-        NetworkAnalyzer::SniffnetLite.overview(snapshot, interfaces: interfaces).to_json
+        result = NetworkAnalyzer::SniffnetLite.overview(snapshot, interfaces: interfaces)
+        STATE_MUTEX.synchronize do
+          STATE[:sniffnet_result] = result.merge('captured_at' => Time.now.iso8601)
+        end
+        result.to_json
       rescue => e
         { status: 'error', engine: 'sniffnet_lite_ruby', simulated: false,
           error: e.class.to_s, message: e.message.to_s[0, 200] }.to_json
@@ -5407,8 +5537,14 @@ module NetworkAnalyzer
         }
       end
       begin
-        NetworkAnalyzer::SecurityScorer.calculate(results)
-          .merge(source: 'security_scorer', timestamp: Time.now.iso8601).to_json
+        scored = NetworkAnalyzer::SecurityScorer.calculate(results)
+        score = scored[:overall_score]
+        STATE_MUTEX.synchronize do
+          STATE[:security_score] = score
+          STATE[:risk_score]     = score.nil? ? nil : (100 - score.to_f).round(1)
+          STATE[:security_grade] = scored[:grade]
+        end
+        scored.merge(source: 'security_scorer', timestamp: Time.now.iso8601).to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
       end
@@ -5428,10 +5564,17 @@ module NetworkAnalyzer
     # Rapor bölümleri ve hazır kapsam şablonları (UI bu listeden üretir)
     get '/api/report/sections' do
       content_type :json
+      availability = NetworkAnalyzer::ReportBuilder.availability(report_dataset)
+      sections = NetworkAnalyzer::ReportBuilder.section_list.map do |s|
+        info = availability[s[:key]] || { count: 0, available: false }
+        s.merge(count: info[:count], available: info[:available])
+      end
+      performed = sections.select { |s| s[:available] }.map { |s| s[:key] }
       {
-        sections: NetworkAnalyzer::ReportBuilder.section_list,
+        sections: sections,
         presets: NetworkAnalyzer::ReportBuilder.preset_list,
-        default_preset: 'all'
+        default_preset: 'available',
+        performed: performed
       }.to_json
     end
 
@@ -5514,76 +5657,28 @@ module NetworkAnalyzer
       format = %w[terminal json html].include?(body['format'].to_s) ? body['format'].to_s : 'html'
       scope  = body['scope'].to_s
       scope  = 'all' if scope.empty?
-      sections = Array(body['sections']).map(&:to_s) & NetworkAnalyzer::ReportBuilder::SECTIONS.keys
-      sections = NetworkAnalyzer::ReportBuilder::SECTIONS.keys if sections.empty?
+      requested = Array(body['sections']).map(&:to_s) & NetworkAnalyzer::ReportBuilder::SECTIONS.keys
       meta = body['meta'].is_a?(Hash) ? body['meta'] : {}
       report_id = SecureRandom.hex(8)
 
-      data = STATE_MUTEX.synchronize do
-        net = (STATE[:current_network] || {}).dup
-        {
-          report_id: report_id,
-          generated_at: Time.now.iso8601,
-          network: net,
-          interface: STATE[:interface] || net[:interface],
-          gateway: STATE[:gateway] || net[:gateway],
-          devices: (STATE[:hosts] || {}).values.map { |d| d.is_a?(Hash) ? d.dup : d },
-          alerts: (STATE[:alerts] || []).last(100).map { |a| a.is_a?(Hash) ? a.dup : a },
-          vulnerabilities: (STATE[:vulnerabilities] || []).dup,
-          findings: (defined?(NetworkAnalyzer::FindingAggregator) ? NetworkAnalyzer::FindingAggregator.snapshot(STATE) : nil),
-          assets: (defined?(NetworkAnalyzer::AssetInventory) ? NetworkAnalyzer::AssetInventory.snapshot(STATE) : nil),
-          compliance_tasks: (STATE[:compliance_tasks] || {}).values.last(20),
-          malware_tasks: (STATE[:malware_tasks] || {}).values.last(20),
-          security: { score: STATE[:security_score], risk: STATE[:risk_score], grade: STATE[:security_grade] },
-          tests: {
-            portscan: (STATE[:portscan_results] || {}).values,
-            stress: (STATE[:stress_results] || {}).values,
-            flood: (STATE[:flood_tests] || {}).values,
-            exploit: (STATE[:exploit_tests] || {}).values,
-            remote: (STATE[:remote_sessions] || {}).values
-          },
-          ping: (STATE[:ping_results] || {}).values,
-          http: (STATE[:http_tests] || {}).values,
-          dns: (STATE[:dns_tests] || []),
-          traceroute: (STATE[:traceroute_results] || {}).values,
-          remoteadmin: (STATE[:remoteadmin_results] || {}),
-          xss: (STATE[:xss_results] || []).last(20),
-          stego: (STATE[:stego_results] || []).last(10),
-          hash: (STATE[:hash_results] || []).last(10),
-          wireless: STATE[:wireless_results],
-          baseline: STATE[:baseline_diff],
-          dr: (STATE[:dr_results] || {}).values.last(30),
-          impact: (STATE[:impact_results] || {}).values.last(30),
-          logs: (STATE[:network_events] || []).last(100)
-        }
-      end
+      # Tek veri havuzu: yalnızca STATE'te duran gerçek kayıtlar. Rapor
+      # üretimi hiçbir tarama/sorguyu yeniden çalıştırmaz.
+      data = report_dataset(report_id: report_id)
+      availability = NetworkAnalyzer::ReportBuilder.availability(data)
+      always = %w[summary methodology]
 
-      # Durum uçları: kısa, salt okunur; hata olursa bölüm boş kalır.
-      data[:compliance]    = (defined?(NetworkAnalyzer::ComplianceAudit) ? (NetworkAnalyzer::ComplianceAudit.status rescue nil) : nil)
-      data[:authz]         = (defined?(NetworkAnalyzer::AuthzScope) ? (NetworkAnalyzer::AuthzScope.status rescue nil) : nil)
-      data[:osint]         = (defined?(NetworkAnalyzer::OsintEngine) ? (NetworkAnalyzer::OsintEngine.status rescue nil) : nil)
-      data[:malware]       = (defined?(NetworkAnalyzer::MalwareIocScanner) ? (NetworkAnalyzer::MalwareIocScanner.status rescue nil) : nil)
-      data[:siem]          = (defined?(NetworkAnalyzer::SiemEngine) ? (NetworkAnalyzer::SiemEngine.status rescue nil) : nil)
-      data[:tools]         = (defined?(NetworkAnalyzer::ToolIntegration) ? (NetworkAnalyzer::ToolIntegration.status rescue nil) : nil)
-      data[:osinthunter]   = (defined?(NetworkAnalyzer::OsintHunter) ? (NetworkAnalyzer::OsintHunter.recent(50) rescue []) : [])
-      data[:impact_notice] = (defined?(NetworkAnalyzer::ImpactAuthorization) ? (NetworkAnalyzer::ImpactAuthorization.notice rescue nil) : nil)
-      data[:pentest]       = {
-        root: (defined?(NetworkAnalyzer::Portable) && NetworkAnalyzer::Portable.respond_to?(:root?) ? (NetworkAnalyzer::Portable.root? rescue false) : false),
-        platform: RUBY_PLATFORM
-      }
-      data[:sniffnet] = if defined?(NetworkAnalyzer::SniffnetLite)
-                          snap = STATE_MUTEX.synchronize do
-                            {
-                              capturing: STATE[:capturing], capture_backend: STATE[:capture_backend],
-                              capture_interface: STATE[:capture_interface], capture_filter: STATE[:capture_filter],
-                              capture_started: STATE[:capture_started], capture_error: STATE[:capture_error],
-                              packets_total: STATE[:packets_total], proto_stats: (STATE[:proto_stats] || {}).dup,
-                              bandwidth: { history: Array((STATE[:bandwidth] || {})[:history]).last(40) },
-                              captured_packets: []
-                            }
-                          end
-                          NetworkAnalyzer::SniffnetLite.overview(snap) rescue nil
-                        end
+      if requested.empty?
+        sections = availability.select { |_k, v| v[:available] }.keys & NetworkAnalyzer::ReportBuilder::SECTIONS.keys
+      else
+        sections = requested
+        # Veri üretmemiş bölümler rapora sokulmaz; kullanıcı seçimi boş
+        # bölümlerle şişirilmez.
+        unless body['include_empty'] == true
+          sections = sections.select { |s| always.include?(s) || availability.dig(s, :available) }
+        end
+      end
+      sections = always if sections.empty?
+      sections = NetworkAnalyzer::ReportBuilder::SECTIONS.keys & sections
 
       begin
         ext      = format == 'json' ? 'json' : (format == 'terminal' ? 'txt' : 'html')
@@ -6008,7 +6103,11 @@ module NetworkAnalyzer
     # Kurulu gerçek araçların durumu
     get '/api/tools/status' do
       content_type :json
-      NetworkAnalyzer::ToolIntegration.status.to_json
+      status = NetworkAnalyzer::ToolIntegration.status
+      STATE_MUTEX.synchronize do
+        STATE[:tools_status] = status.merge('checked_at' => Time.now.iso8601)
+      end
+      status.to_json
     end
 
     # Gerçek araç çalıştırma — binary yoksa error, asla örnek çıktı

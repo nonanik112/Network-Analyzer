@@ -79,6 +79,7 @@
     if (page) page.classList.add('on');
     if (key === 'sniffnet') window.sniffRefresh();
     if (key === 'baseline') window.baselineLoad?.();
+    if (key === 'report') window.reportRefreshAvailability?.();
     window.scrollTo(0, 0);
   }
   window.goTab = goTab;

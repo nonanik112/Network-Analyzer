@@ -2,7 +2,7 @@
 
 Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilgili bölümleri içeren rapor üretmek. Web testi, sunucu denetimi, veri/maruziyet incelemesi, sızma testi ve DoS/dayanıklılık testleri için ayrı şablonlar vardır; kullanıcı isterse bölümleri tek tek seçebilir.
 
-> Rapor üretici **yeni tarama başlatmaz**. Var olan STATE kayıtlarını ve salt okunur motor durumlarını biçimlendirir. Boş bölümler “kayıt yok” olarak yazılır; sahte bulgu, örnek CVE veya uydurma sonuç eklenmez.
+> Rapor üretici **yeni tarama başlatmaz**. Her bölüm sonucunu `STATE[:evidence]` / `STATE` kayıtlarına yazar; rapor yalnızca bu kayıtları biçimlendirir. Sniffnet çıktısı `STATE[:sniffnet_result]`, araç durumu `STATE[:tools_status]` anlık görüntüsünden okunur. Boş bölümler “kayıt yok” olarak yazılır; sahte bulgu, örnek CVE veya uydurma sonuç eklenmez.
 
 ## Web arayüzü
 
@@ -10,7 +10,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 
 1. **Hazır kapsam şablonu** — Sadece Web, Sunucu, Veri / Sızıntı, Sızma Testi, DoS / Dayanıklılık, Ağ Keşfi, Hepsi.
 2. **Meta alanları** — rapor başlığı, müşteri/varlık, operatör, not.
-3. **Rapor bölümleri** — gruplara ayrılmış 32 onay kutusu. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
+3. **Rapor bölümleri** — gruplara ayrılmış 32 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
 4. **Format** — HTML (yazdırılabilir) veya JSON (makine okunur).
 5. **Rapor Oluştur** — raporu üretir; önizleme iframe içinde açılır ve indirme bağlantısı verilir.
 
@@ -45,11 +45,11 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 | `compliance` | Uyumluluk / Yama | `ComplianceAudit.status` + son görevler |
 | `authz` | Yetki Kapsamı & Kimlik | `AuthzScope.status` (parolalar maskeli) |
 | `malware` | Malware / IOC | `MalwareIocScanner.status` + görevler |
-| `siem` | SIEM / Tespit | `SiemEngine.status` |
+| `siem` | SIEM / Tespit | `STATE[:evidence]['siem']` (log/Sigma/FIM/CIS çıktıları) |
 | `assets` | Varlık Envanteri | `AssetInventory.snapshot` |
-| `osint` | OSINT / Maruziyet | `OsintEngine.status` |
+| `osint` | OSINT / Maruziyet | `STATE[:evidence]['osint']` (her OSINT sorgusunun gerçek yanıtı) |
 | `osinthunter` | OsintHunter | `OsintHunter.recent(50)` |
-| `sniffnet` | Sniffnet / Yerel Trafik | `SniffnetLite.overview` (salt okunur bağlantı/arayüz özeti) |
+| `sniffnet` | Sniffnet / Yerel Trafik | `STATE[:sniffnet_result]` (kullanıcı Sniffnet sekmesini açtığında alınan anlık görüntü) |
 | `remoteadmin` | Remote Admin Yüzeyi | `STATE[:remoteadmin_results]` (TCP/banner denetimi) |
 | `xss` | XSS Yansıma Testi | `STATE[:xss_results]` (son 20) |
 | `stego` | Steganografi Analizi | `STATE[:stego_results]` (son 10) |
@@ -59,7 +59,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 | `tests` | Saldırı / Yük Testleri | Port tarama, stres, flood, exploit, uzak oturum |
 | `impact` | Etki Doğrulama | `ImpactAuthorization.notice` + sonuçlar |
 | `dr` | Dayanıklılık / DR | `STATE[:dr_results]` |
-| `tools` | Araç Durumu | `ToolIntegration.status` |
+| `tools` | Araç Durumu | `STATE[:tools_status]` (Araçlar sekmesinde alınan anlık görüntü) |
 | `pentest` | Pentest Durumu | Root/platform özeti |
 | `logs` | Olay Kayıtları | `STATE[:network_events]` (son 100) |
 
@@ -67,13 +67,14 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 
 ### `GET /api/report/sections`
 
-Ağ isteği yapmaz. Bölümleri ve şablonları döndürür.
+Ağ isteği yapmaz. Bölümleri, şablonları ve her bölümün gerçek kayıt sayısını döndürür.
 
 ```json
 {
-  "sections": [{ "key": "web", "label": "Web / HTTP / TLS", "group": "Web" }],
+  "sections": [{ "key": "web", "label": "Web / HTTP / TLS", "group": "Web", "count": 3, "available": true }],
   "presets": [{ "key": "web", "label": "Sadece Web", "hint": "...", "sections": ["summary", "..."] }],
-  "default_preset": "all"
+  "default_preset": "available",
+  "performed": ["summary", "methodology", "web"]
 }
 ```
 
@@ -110,9 +111,11 @@ Yanıt:
 }
 ```
 
-- `sections` boşsa veya hiçbiri tanınmıyorsa tüm bölümler üretilir.
+- `sections` boşsa yalnızca gerçek kaydı bulunan bölümler (ve `summary`/`methodology`) üretilir.
+- Seçilen bölümlerden veri üretmemiş olanlar otomatik çıkarılır; `include_empty: true` verilmedikçe boş bölüm rapora girmez.
 - `format`: `html`, `json` veya `terminal`. HTML/JSON `ReportBuilder` ile, `terminal` eski `Reporter` ile üretilir.
 - Dosya `Dir.tmpdir` altında oluşturulur; `STATE[:reports]` içinde meta ile saklanır.
+- Rapor üretimi hiçbir ağ çağrısı, tarama veya modül çalıştırmaz; yalnızca önceden kaydedilmiş STATE/evidence verisini okur.
 
 ### `GET /api/report/download/:id`
 
@@ -144,7 +147,8 @@ curl -o pentest.html http://127.0.0.1:4567/api/report/download/<report_id>
 
 ## Bilinen sınırlar
 
-- Rapor yalnızca STATE’te bulunan gözlemleri içerir. İlgili sekmede test çalıştırılmadıysa o bölüm boş kalır.
+- Rapor yalnızca STATE’te bulunan gözlemleri içerir. İlgili sekmede işlem çalıştırılmadıysa o bölüm otomatik seçilmez ve rapora girmez.
 - HTTP/DNS/ping/traceroute sonuçları yalnızca çalıştırıldıktan sonra rapora girer.
+- OSINT/SIEM bölümleri, ilgili uçlardan dönen gerçek yanıtları `STATE[:evidence]` altında biriktirir; reddedilen/başarısız denemeler denetimde kalır ama bölümü “dolu” saymaz.
 - Anahtarlı servisler yapılandırılmadıysa OSINT/HIBP/Shodan alanları boş kalır.
 - Uzun listeler bölüm başına 300 satırla sınırlanır; JSON çıktısı da aynı sınırı uygular.
