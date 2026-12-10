@@ -21,6 +21,7 @@ module NetworkAnalyzer
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
       'web'             => { label: 'Web / HTTP / TLS',          group: 'Web' },
+      'webposture'      => { label: 'Web Duruşu (Posture)',       group: 'Web' },
       'vulnerabilities' => { label: 'Zafiyetler',                group: 'Güvenlik' },
       'findings'        => { label: 'Bulgular (Findings)',       group: 'Güvenlik' },
       'security'        => { label: 'Güvenlik Skoru',            group: 'Güvenlik' },
@@ -51,7 +52,7 @@ module NetworkAnalyzer
       'web' => {
         label: 'Sadece Web',
         hint: 'Web uygulaması / HTTP / TLS odaklı',
-        sections: %w[summary methodology web dns vulnerabilities findings security]
+        sections: %w[summary methodology web webposture dns vulnerabilities findings security]
       },
       'server' => {
         label: 'Sunucu',
@@ -122,6 +123,7 @@ module NetworkAnalyzer
         'traceroute' => Array(data[:traceroute]).size,
         'ping' => Array(data[:ping]).size,
         'web' => Array(data[:http]).size,
+        'webposture' => evidence_count(ev['webposture'] || ev[:webposture]),
         'vulnerabilities' => vulnerability_items(data).size,
         'findings' => findings[:total].to_i,
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
@@ -291,6 +293,7 @@ module NetworkAnalyzer
              when 'traceroute'      then s_traceroute
              when 'ping'            then s_ping
              when 'web'             then s_web
+             when 'webposture'      then s_webposture
              when 'vulnerabilities' then s_vulnerabilities
              when 'findings'        then s_findings
              when 'security'        then s_security
@@ -436,6 +439,35 @@ module NetworkAnalyzer
       end
       table(['URL', 'HTTP', 'Süre (ms)', 'Server', 'HTTPS yönlendirme', 'TLS'], rows,
             empty: 'HTTP testi kaydı yok. HTTP sekmesinden test çalıştırın.')
+    end
+
+    def s_webposture
+      entries = evidence_for('webposture')
+      return '<p class="muted">Web duruşu kaydı yok. OSINT sekmesindeki Web Duruşu panelinden gerçek bir denetim çalıştırın.</p>' if entries.empty?
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        s = d[:summary] || {}
+        [d[:target] || e[:target], d[:url] || d[:final_url], d[:http_status],
+         s[:score], s[:grade], e[:recorded_at]]
+      end
+      html = table(['Hedef', 'URL', 'HTTP', 'Skor', 'Not', 'Zaman'], rows,
+                   empty: 'Web duruşu kaydı yok.')
+      obs = entries.flat_map { |e| Array((e[:data] || {})[:observations]) }
+      unless obs.empty?
+        orows = obs.map { |o| [sev_badge(o[:severity]), o[:id], o[:fact]] }
+        html << %(<h3>Gözlemler</h3>) + table(['Önem', 'Kod', 'Olgu'], orows,
+                                              empty: 'Gözlem yok.', raw: [2])
+      end
+      html << %(<h3>Ham kayıtlar</h3>) + entries.last(10).map do |e|
+        payload = begin
+          JSON.pretty_generate(sanitize(e[:data]))
+        rescue StandardError
+          e[:data].inspect
+        end
+        %(<details><summary>#{h(e[:target])} · #{h(e[:recorded_at])}</summary><pre>#{h(payload)}</pre></details>)
+      end.join
+      html
     end
 
     def s_vulnerabilities
@@ -866,6 +898,7 @@ module NetworkAnalyzer
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],
         'web' => %i[http],
+        'webposture' => %i[],
         'vulnerabilities' => %i[vulnerabilities],
         'findings' => %i[findings],
         'security' => %i[security],
@@ -896,7 +929,7 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem].include?(section)
+          next unless %w[osint siem webposture].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

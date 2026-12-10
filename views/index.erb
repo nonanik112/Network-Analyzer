@@ -2548,6 +2548,15 @@ function exSteps(){
               try { const d = await osintPost('/api/osint/http-headers', {domain:domain}); osintShow('osint-http-result', d); osintLog('http_headers', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
             }
+            async function osintWebPosture(){
+              const o = document.getElementById('osint-posture-result');
+              const target = (document.getElementById('osint-posture-target').value || '').trim();
+              const consentEl = document.getElementById('osint-posture-consent');
+              if(!target){ o.textContent = 'Hedef URL veya host:port gir.'; return; }
+              o.textContent = 'Web duruşu denetleniyor (HTTP/TLS/başlık/cookie/CORS/metod)...';
+              try { const d = await osintPost('/api/osint/web-posture', {target:target, consent: !!(consentEl && consentEl.checked)}); osintShow('osint-posture-result', d); osintLog('web_posture', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
             async function osintIpRep(){
               const o = document.getElementById('osint-rep-result');
               const ip = (document.getElementById('osint-rep-ip').value || '').trim();
@@ -2743,6 +2752,19 @@ function exSteps(){
                     <button class="btn bo" onclick="osintHttpHeaders()">🧱 Başlıkları Oku</button>
                   </div>
                   <pre id="osint-http-result" class="out" style="min-height:180px;max-height:380px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🧪</span> Web Duruşu (Posture) Denetimi</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek HTTP GET (yönlendirme takibi), OPTIONS/TRACE ve TLS el sıkışması yapılır: güvenlik başlıkları, HSTS/CSP, cookie bayrakları, CORS, eski TLS sürümleri, sertifika doğrulaması ve izin verilen HTTP metodları. Yazma/gönderme/kimlik denemesi yapılmaz. Skor yalnızca gözlenen yanıttan türetilir; "uyumlu/güvenli" hükmü değildir. Üçüncü taraf hedef için yetki onayı gerekir.</div>
+                  <div class="row">
+                    <input type="text" id="osint-posture-target" placeholder="https://ornek.com veya 127.0.0.1:4599" style="flex:1">
+                    <button class="btn bo" onclick="osintWebPosture()">🧪 Duruşu Denetle</button>
+                  </div>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:11px;margin:8px 0"><input type="checkbox" id="osint-posture-consent"> Bu üçüncü taraf hedef için yetkim var (onay)</label>
+                  <pre id="osint-posture-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz denetlenmedi.</pre>
                 </div>
               </div>
 

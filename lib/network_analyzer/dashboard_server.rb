@@ -42,6 +42,8 @@ begin; require_relative 'report_builder';        rescue LoadError; end
 begin; require_relative 'baseline_store';        rescue LoadError; end
 # Bölüm sonuçlarını rapor için tek havuzda toplar (salt kayıt)
 begin; require_relative 'evidence_store';        rescue LoadError; end
+# Web Posture — gerçek HTTP/TLS yanıtlarından yapılandırma duruşu
+begin; require_relative 'web_posture';           rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -268,7 +270,11 @@ module NetworkAnalyzer
     ].freeze
 
     after do
-      section = EVIDENCE_PATHS.find { |prefix, _| request.path.start_with?(prefix) }&.last
+      if request.path == '/api/osint/web-posture'
+        section = 'webposture'
+      else
+        section = EVIDENCE_PATHS.find { |prefix, _| request.path.start_with?(prefix) }&.last
+      end
       next unless section
       next if EVIDENCE_SKIP.include?(request.path)
       # POST işlemleri her zaman kanıt üretir. GET tarafında yalnızca
@@ -5088,6 +5094,51 @@ module NetworkAnalyzer
       begin
         body = JSON.parse(request.body.read) rescue {}
         NetworkAnalyzer::OsintEngine.http_security_headers(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/web-posture' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::WebPosture)
+        return { status: 'unavailable', reason: 'web_posture_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        raw_target = (body['target'] || body['url'] || body['host'] || body['domain']).to_s.strip
+        return { status: 'error', reason: 'target_required', simulated: false }.to_json if raw_target.empty?
+
+        host, _scheme, _port = NetworkAnalyzer::WebPosture.normalize_target(raw_target)
+        return { status: 'error', reason: 'invalid_target', simulated: false }.to_json if host.nil?
+
+        gate = { allowed: true }
+        if defined?(NetworkAnalyzer::AuthzScope)
+          allowed, info = NetworkAnalyzer::AuthzScope.authorized?(host, 'scan')
+          unless allowed
+            return { status: 'error', error: info.to_s, reason: info.to_s, target: host, simulated: false }.to_json
+          end
+          self_target = NetworkAnalyzer::AuthzScope.local_machine_target?(host) ||
+                        NetworkAnalyzer::AuthzScope.local_network_target?(host)
+          if !self_target && body['consent'] != true
+            return { status: 'error', error: 'consent_required', reason: 'consent_required', target: host,
+                     detail: 'Yetkili üçüncü taraf hedef için consent=true gerekir.', simulated: false }.to_json
+          end
+          gate = info.is_a?(Hash) ? info : {}
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'web_posture', target: host,
+            result: { port: body['port'], path: body['path'] }
+          )
+        end
+
+        result = NetworkAnalyzer::WebPosture.audit(
+          raw_target,
+          port: body['port'],
+          path: (body['path'] || '/').to_s,
+          timeout: (body['timeout'] || 8).to_i.clamp(2, 20)
+        )
+        result = result.merge(authz_basis: gate[:local_network_target] ? 'local_network' : gate[:local_machine_target] ? 'local_machine' : 'authorized_scope') if result.is_a?(Hash)
+        result.to_json
       rescue => e
         { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
       end
