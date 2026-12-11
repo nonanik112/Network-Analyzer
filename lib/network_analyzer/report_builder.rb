@@ -19,6 +19,7 @@ module NetworkAnalyzer
       'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
+      'services'        => { label: 'Servis Keşfi (mDNS/SSDP/SNMP/SMB)', group: 'Ağ' },
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
       'web'             => { label: 'Web / HTTP / TLS',          group: 'Web' },
@@ -69,7 +70,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -79,7 +80,7 @@ module NetworkAnalyzer
       'network' => {
         label: 'Ağ Keşfi',
         hint: 'Ağ, cihaz, port, DNS ve izleme',
-        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline security logs]
+        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline services security logs]
       },
       'all' => {
         label: 'Hepsi',
@@ -123,6 +124,7 @@ module NetworkAnalyzer
         'ports' => ports,
         'dns' => Array(data[:dns]).size,
         'dns_hygiene' => evidence_count(ev['dns_hygiene'] || ev[:dns_hygiene]),
+        'services' => evidence_count(ev['services'] || ev[:services]),
         'traceroute' => Array(data[:traceroute]).size,
         'ping' => Array(data[:ping]).size,
         'web' => Array(data[:http]).size,
@@ -311,6 +313,7 @@ module NetworkAnalyzer
              when 'ports'           then s_ports
              when 'dns'             then s_dns
              when 'dns_hygiene'     then s_dns_hygiene
+             when 'services'        then s_services
              when 'traceroute'      then s_traceroute
              when 'ping'            then s_ping
              when 'web'             then s_web
@@ -906,6 +909,97 @@ module NetworkAnalyzer
       html
     end
 
+    def s_services
+      entries = evidence_for('services')
+      if entries.empty?
+        return '<p class="muted">Servis keşfi kaydı yok. Network sekmesindeki Servis Keşfi panelinden ' \
+               'gerçek bir mDNS/SSDP/SNMP/SMB sorgusu çalıştırın.</p>'
+      end
+
+      summary_rows = entries.map do |e|
+        d = e[:data] || {}
+        mdns = d[:mdns] || {}
+        ssdp = d[:ssdp] || {}
+        snmp = d[:snmp] || {}
+        smb = d[:smb] || {}
+        s = d[:summary] || {}
+        [d[:target] || 'yerel segment', service_cell(mdns, :services), service_cell(ssdp, :devices),
+         snmp[:status], smb[:status], s[:high], s[:medium], e[:recorded_at]]
+      end
+      html = table(['Hedef', 'mDNS', 'SSDP', 'SNMP', 'SMB', 'Yüksek', 'Orta', 'Zaman'], summary_rows,
+                   empty: 'Servis keşfi kaydı yok.')
+
+      mdns_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array((d[:mdns] || {})[:services]).map do |x|
+          [x[:type], x[:instance], x[:host], x[:port], Array(x[:addresses]).join(', '),
+           truncate(Array(x[:txt]).join(' '), 120)]
+        end
+      end
+      unless mdns_rows.empty?
+        html << %(<h3>mDNS servisleri</h3>) +
+                table(['Tür', 'Örnek', 'Host', 'Port', 'Adresler', 'TXT'], mdns_rows, empty: 'mDNS servisi yok.')
+      end
+
+      ssdp_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array((d[:ssdp] || {})[:devices]).map do |x|
+          [x[:from], x[:friendly_name], x[:manufacturer], x[:model_name], x[:device_type], x[:location]]
+        end
+      end
+      unless ssdp_rows.empty?
+        html << %(<h3>SSDP / UPnP cihazları</h3>) +
+                table(['Kaynak IP', 'Ad', 'Üretici', 'Model', 'Tür', 'Location'], ssdp_rows, empty: 'SSDP cihazı yok.')
+      end
+
+      snmp_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        snmp = d[:snmp] || {}
+        next [] unless snmp.is_a?(Hash) && snmp[:values].is_a?(Hash)
+        v = snmp[:values]
+        uptime = v[:sys_uptime].is_a?(Numeric) ? "#{(v[:sys_uptime] / 100.0).round} sn" : v[:sys_uptime]
+        [[snmp[:target] || d[:target], v[:sys_name], truncate(v[:sys_descr], 160),
+          v[:sys_object_id], uptime, snmp[:community_mode]]]
+      end
+      unless snmp_rows.empty?
+        html << %(<h3>SNMP sys* değerleri</h3>) +
+                table(['Hedef', 'sysName', 'sysDescr', 'sysObjectID', 'Uptime', 'Topluluk modu'], snmp_rows,
+                      empty: 'SNMP yanıtı yok.')
+      end
+
+      smb_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        smb = d[:smb] || {}
+        next [] unless smb.is_a?(Hash) && smb[:status] == 'completed'
+        [[smb[:target] || d[:target], smb[:dialect], smb[:dialect_revision],
+          smb[:signing_enabled] ? 'etkin' : 'kapalı', smb[:signing_required] ? 'evet' : 'hayır',
+          smb[:server_guid]]]
+      end
+      unless smb_rows.empty?
+        html << %(<h3>SMB2 NEGOTIATE</h3>) +
+                table(['Hedef', 'Dialect', 'Revizyon', 'İmzalama', 'Zorunlu', 'Server GUID'], smb_rows,
+                      empty: 'SMB yanıtı yok.')
+      end
+
+      observations = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:observations]).map { |o| [sev_badge(o[:severity]), o[:id], o[:fact]] }
+      end
+      unless observations.empty?
+        html << %(<h3>Gözlemler</h3>) +
+                table(['Önem', 'Kod', 'Olgu'], observations, empty: 'Gözlem yok.', raw: [2])
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def service_cell(hash, list_key)
+      return '—' unless hash.is_a?(Hash) && hash[:status]
+      count = Array(hash[list_key]).size
+      count.positive? ? "#{hash[:status]} (#{count})" : hash[:status].to_s
+    end
+
     def s_exploit
       entries = evidence_for('exploit')
       html = +''
@@ -1008,6 +1102,7 @@ module NetworkAnalyzer
         'ports' => %i[tests assets],
         'dns' => %i[dns],
         'dns_hygiene' => %i[],
+        'services' => %i[],
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],
         'web' => %i[http],
@@ -1043,7 +1138,7 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities].include?(section)
+          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

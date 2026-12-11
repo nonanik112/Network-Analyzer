@@ -10,7 +10,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 
 1. **Hazır kapsam şablonu** — Sadece Web, Sunucu, Veri / Sızıntı, Sızma Testi, DoS / Dayanıklılık, Ağ Keşfi, Hepsi.
 2. **Meta alanları** — rapor başlığı, müşteri/varlık, operatör, not.
-3. **Rapor bölümleri** — gruplara ayrılmış 35 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
+3. **Rapor bölümleri** — gruplara ayrılmış 36 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
 4. **Format** — HTML (yazdırılabilir) veya JSON (makine okunur).
 5. **Rapor Oluştur** — raporu üretir; önizleme iframe içinde açılır ve indirme bağlantısı verilir.
 
@@ -37,6 +37,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 | `ports` | Port & Servisler | `STATE[:portscan_results]` + varlık açık portları |
 | `dns` | DNS | `STATE[:dns_tests]` (A/AAAA/MX/NS/TXT + PTR) |
 | `dns_hygiene` | DNS / E-posta Hijyeni | `STATE[:evidence]['dns_hygiene']` (SPF/DMARC/DKIM/MTA-STS/DNSSEC/CAA) |
+| `services` | Servis Keşfi | `STATE[:evidence]['services']` (mDNS/SSDP/SNMP/SMB2) |
 | `traceroute` | Traceroute | `STATE[:traceroute_results]` |
 | `ping` | Ping / Erişilebilirlik | `STATE[:ping_results]` |
 | `web` | Web / HTTP / TLS | `STATE[:http_tests]` |

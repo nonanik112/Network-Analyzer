@@ -968,6 +968,37 @@
             </div>
 
             <div class="p s2">
+              <div class="pt"><span class="ico">🛰</span> Servis Keşfi (mDNS / SSDP / SNMP / SMB)
+                <button class="console-clear-btn" type="button" onclick="discoveryStatus()" title="Motor durumu">Durum</button>
+              </div>
+              <div class="pb">
+                <div class="infobox">
+                  Gerçek protokol sorguları: mDNS (224.0.0.251:5353 PTR/SRV/TXT), SSDP/UPnP
+                  (239.255.255.250:1900 M-SEARCH + cihaz açıklaması), SNMP GET (sys* OID'leri, v1/v2c)
+                  ve SMB2 NEGOTIATE (TCP 445). Kimlik denemesi, yazma veya yapılandırma değişikliği yapılmaz.
+                  Yanıt yoksa <code>no_response/closed</code> döner; sahte cihaz üretilmez. Hedef kapsam dışıysa
+                  yetki onayı gerekir. Sonuç rapora <b>Servis Keşfi</b> bölümü olarak girer.
+                </div>
+                <div class="row">
+                  <input type="text" id="discovery-target" placeholder="Hedef IP (SNMP/SMB için, ör. 192.168.1.1)" style="flex:1">
+                  <input type="text" id="discovery-community" placeholder="SNMP community (boş = public)" style="width:210px">
+                  <input type="number" id="discovery-timeout" min="1" max="10" value="3" title="Zaman aşımı (sn)" style="width:80px">
+                </div>
+                <div class="row" style="gap:14px;flex-wrap:wrap;font-size:11px;margin:8px 0">
+                  <label><input type="checkbox" data-disc="mdns" checked> mDNS</label>
+                  <label><input type="checkbox" data-disc="ssdp" checked> SSDP / UPnP</label>
+                  <label><input type="checkbox" data-disc="snmp"> SNMP</label>
+                  <label><input type="checkbox" data-disc="smb"> SMB2</label>
+                  <label><input type="checkbox" id="discovery-consent"> Kapsam dışı hedef için yetkim var</label>
+                </div>
+                <div class="row">
+                  <button class="btn bo" type="button" onclick="discoveryRun()">🛰 Keşfet</button>
+                </div>
+                <pre id="discovery-result" class="out" style="min-height:220px;max-height:480px;overflow:auto">Henüz çalıştırılmadı.</pre>
+              </div>
+            </div>
+
+            <div class="p s2">
               <div class="pt"><span class="ico">📋</span> Scan Log</div>
               <div class="pb">
                 <div class="out" id="network-log" style="max-height:350px">Network scan results will appear here...</div>
@@ -4053,5 +4084,6 @@ function exSteps(){
         <script src="/js/report.js?v=5"></script>
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
+<script src="/js/discovery.js?v=1"></script>
       </body>
       </html>

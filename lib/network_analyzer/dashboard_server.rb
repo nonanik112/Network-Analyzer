@@ -46,6 +46,8 @@ begin; require_relative 'evidence_store';        rescue LoadError; end
 begin; require_relative 'web_posture';           rescue LoadError; end
 # DNS / e-posta hijyeni — gerçek DoH sorguları ve MTA-STS politika çekimi
 begin; require_relative 'dns_hygiene';           rescue LoadError; end
+# Yerel servis keşfi — mDNS/SSDP/SNMP/SMB2 gerçek protokol yanıtları
+begin; require_relative 'service_discovery';    rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -264,7 +266,8 @@ module NetworkAnalyzer
     EVIDENCE_PATHS = {
       '/api/osint/' => 'osint',
       '/api/siem/' => 'siem',
-      '/api/detection/' => 'siem'
+      '/api/detection/' => 'siem',
+      '/api/discovery/' => 'services'
     }.freeze
     EVIDENCE_SKIP = %w[
       /api/osint/status /api/osint/leak-config /api/osint/playbook
@@ -5242,6 +5245,55 @@ module NetworkAnalyzer
           domain,
           timeout: (body['timeout'] || 6).to_i.clamp(2, 15),
           dkim_selectors: body['dkim_selectors']
+        )
+        result.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    get '/api/discovery/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ServiceDiscovery)
+        return { status: 'unavailable', reason: 'service_discovery_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::ServiceDiscovery.status.to_json
+    end
+
+    post '/api/discovery/services' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ServiceDiscovery)
+        return { status: 'unavailable', reason: 'service_discovery_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        target = body['target'].to_s.strip
+        checks = Array(body['checks']).map(&:to_s) & NetworkAnalyzer::ServiceDiscovery::CHECKS
+        checks = (target.empty? ? %w[mdns ssdp] : NetworkAnalyzer::ServiceDiscovery::CHECKS) if checks.empty?
+
+        if target.empty? && (checks & %w[snmp smb]).any?
+          return { status: 'error', error: 'target_required', reason: 'target_required', simulated: false }.to_json
+        end
+
+        if !target.empty? && defined?(NetworkAnalyzer::AuthzScope)
+          allowed, info = NetworkAnalyzer::AuthzScope.authorized?(target, 'scan')
+          unless allowed
+            unless explicit_consent?(body)
+              return { status: 'error', error: 'consent_required', reason: 'consent_required',
+                       target: target, detail: info.to_s, simulated: false }.to_json
+            end
+          end
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'service_discovery', target: target,
+            result: { checks: checks, timeout: body['timeout'] }
+          )
+        end
+
+        result = NetworkAnalyzer::ServiceDiscovery.discover(
+          target: target.empty? ? nil : target,
+          checks: checks,
+          timeout: (body['timeout'] || 3).to_i,
+          community: body['community']
         )
         result.to_json
       rescue => e

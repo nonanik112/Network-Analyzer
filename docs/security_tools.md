@@ -197,12 +197,12 @@ Salt okunur kablosuz tarama.
 
 ## Rapor entegrasyonu
 
-`ReportBuilder` artık 35 bölüm ve 7 şablon sunar. Yeni bölümler:
+`ReportBuilder` artık 36 bölüm ve 7 şablon sunar. Yeni bölümler:
 
-`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`.
+`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`.
 
-- `pentest` şablonuna `remoteadmin`, `xss`, `exploit` eklendi.
-- `network` şablonuna `sniffnet`, `wireless`, `baseline` eklendi.
+- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services` eklendi.
+- `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services` eklendi.
 - `web` şablonuna `webposture`, `dns_hygiene` eklendi.
 - `data` şablonuna `stego`, `hash`, `dns_hygiene` eklendi.
 - `all` şablonu tüm bölümleri içerir.
@@ -234,7 +234,7 @@ Gerçek hedeflerle yapılan testler:
 - Stego: BMP LSB `SECRET`, trailing ZIP imzası ve 14 bayt ek veri bulundu.
 - Hash: MD5/SHA-256 `password` çözüldü; geçersiz format reddedildi.
 - Wireless: `netsh` çalıştı, görünür ağ yoksa boş liste döndü (sahte ağ yok).
-- Rapor: 35 bölüm, `pentest` şablonu 15 bölüm, yeni bölümler HTML'de mevcut.
+- Rapor: 36 bölüm, `pentest` şablonu 16 bölüm, yeni bölümler HTML'de mevcut.
 
 ## Yasal uyarı
 
