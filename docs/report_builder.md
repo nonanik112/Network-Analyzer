@@ -10,7 +10,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 
 1. **Hazır kapsam şablonu** — Sadece Web, Sunucu, Veri / Sızıntı, Sızma Testi, DoS / Dayanıklılık, Ağ Keşfi, Hepsi.
 2. **Meta alanları** — rapor başlığı, müşteri/varlık, operatör, not.
-3. **Rapor bölümleri** — gruplara ayrılmış 33 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
+3. **Rapor bölümleri** — gruplara ayrılmış 35 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
 4. **Format** — HTML (yazdırılabilir) veya JSON (makine okunur).
 5. **Rapor Oluştur** — raporu üretir; önizleme iframe içinde açılır ve indirme bağlantısı verilir.
 
@@ -36,6 +36,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 | `devices` | Cihaz Envanteri | `STATE[:hosts]` (ARP/ICMP keşfi) |
 | `ports` | Port & Servisler | `STATE[:portscan_results]` + varlık açık portları |
 | `dns` | DNS | `STATE[:dns_tests]` (A/AAAA/MX/NS/TXT + PTR) |
+| `dns_hygiene` | DNS / E-posta Hijyeni | `STATE[:evidence]['dns_hygiene']` (SPF/DMARC/DKIM/MTA-STS/DNSSEC/CAA) |
 | `traceroute` | Traceroute | `STATE[:traceroute_results]` |
 | `ping` | Ping / Erişilebilirlik | `STATE[:ping_results]` |
 | `web` | Web / HTTP / TLS | `STATE[:http_tests]` |
@@ -58,6 +59,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 | `wireless` | Kablosuz Tarama | `STATE[:wireless_results]` (salt okunur) |
 | `baseline` | Baseline / Değişiklikler | `STATE[:baseline_diff]` (son karşılaştırma) |
 | `tests` | Saldırı / Yük Testleri | Port tarama, stres, flood, exploit, uzak oturum |
+| `exploit` | Sömürü / Exploit | `STATE[:evidence]['exploit']` + `STATE[:exploit_tests]` |
 | `impact` | Etki Doğrulama | `ImpactAuthorization.notice` + sonuçlar |
 | `dr` | Dayanıklılık / DR | `STATE[:dr_results]` |
 | `tools` | Araç Durumu | `STATE[:tools_status]` (Araçlar sekmesinde alınan anlık görüntü) |

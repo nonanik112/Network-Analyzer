@@ -18,6 +18,7 @@ module NetworkAnalyzer
       'devices'         => { label: 'Cihaz Envanteri',           group: 'Ağ' },
       'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
+      'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
       'web'             => { label: 'Web / HTTP / TLS',          group: 'Web' },
@@ -40,6 +41,7 @@ module NetworkAnalyzer
       'wireless'        => { label: 'Kablosuz Tarama',           group: 'Testler' },
       'baseline'        => { label: 'Baseline / Değişiklikler',  group: 'Ağ' },
       'tests'           => { label: 'Saldırı / Yük Testleri',    group: 'Testler' },
+      'exploit'         => { label: 'Sömürü / Exploit',          group: 'Testler' },
       'impact'          => { label: 'Etki Doğrulama',            group: 'Testler' },
       'dr'              => { label: 'Dayanıklılık / DR',         group: 'Testler' },
       'tools'           => { label: 'Araç Durumu',               group: 'Sistem' },
@@ -52,7 +54,7 @@ module NetworkAnalyzer
       'web' => {
         label: 'Sadece Web',
         hint: 'Web uygulaması / HTTP / TLS odaklı',
-        sections: %w[summary methodology web webposture dns vulnerabilities findings security]
+        sections: %w[summary methodology web webposture dns dns_hygiene vulnerabilities findings security]
       },
       'server' => {
         label: 'Sunucu',
@@ -62,12 +64,12 @@ module NetworkAnalyzer
       'data' => {
         label: 'Veri / Sızıntı',
         hint: 'Varlık, maruziyet, OSINT ve uyumluluk odaklı',
-        sections: %w[summary methodology assets compliance findings osint osinthunter stego hash security logs]
+        sections: %w[summary methodology assets compliance findings osint osinthunter dns_hygiene stego hash security logs]
       },
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -120,11 +122,12 @@ module NetworkAnalyzer
         'devices' => Array(data[:devices]).size,
         'ports' => ports,
         'dns' => Array(data[:dns]).size,
+        'dns_hygiene' => evidence_count(ev['dns_hygiene'] || ev[:dns_hygiene]),
         'traceroute' => Array(data[:traceroute]).size,
         'ping' => Array(data[:ping]).size,
         'web' => Array(data[:http]).size,
         'webposture' => evidence_count(ev['webposture'] || ev[:webposture]),
-        'vulnerabilities' => vulnerability_items(data).size,
+        'vulnerabilities' => [vulnerability_items(data).size, evidence_count(ev['vulnerabilities'] || ev[:vulnerabilities])].max,
         'findings' => findings[:total].to_i,
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
         'compliance' => Array(data[:compliance_tasks]).size,
@@ -142,6 +145,7 @@ module NetworkAnalyzer
         'wireless' => data[:wireless].is_a?(Hash) ? 1 : 0,
         'baseline' => data[:baseline].is_a?(Hash) ? 1 : 0,
         'tests' => %i[portscan stress flood exploit remote].sum { |k| Array(tests[k]).size },
+        'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
         'tools' => tool_count(data[:tools]),
@@ -290,6 +294,7 @@ module NetworkAnalyzer
              when 'devices'         then s_devices
              when 'ports'           then s_ports
              when 'dns'             then s_dns
+             when 'dns_hygiene'     then s_dns_hygiene
              when 'traceroute'      then s_traceroute
              when 'ping'            then s_ping
              when 'web'             then s_web
@@ -304,14 +309,15 @@ module NetworkAnalyzer
              when 'assets'          then s_assets
              when 'osint'           then s_osint
              when 'osinthunter'     then s_osinthunter
-      when 'sniffnet'        then s_sniffnet
-      when 'remoteadmin'     then s_remoteadmin
-      when 'xss'             then s_xss
-      when 'stego'           then s_stego
-      when 'hash'            then s_hash
-      when 'wireless'        then s_wireless
-      when 'baseline'        then s_baseline
-      when 'tests'           then s_tests
+             when 'sniffnet'        then s_sniffnet
+             when 'remoteadmin'     then s_remoteadmin
+             when 'xss'             then s_xss
+             when 'stego'           then s_stego
+             when 'hash'            then s_hash
+             when 'wireless'        then s_wireless
+             when 'baseline'        then s_baseline
+             when 'tests'           then s_tests
+             when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
              when 'tools'           then s_tools
@@ -475,8 +481,20 @@ module NetworkAnalyzer
         [v[:target] || v[:target_ip] || v[:host], v[:port], v[:title] || v[:name] || v[:vulnerability],
          v[:severity], v[:cve], truncate(v[:description] || v[:evidence], 160)]
       end
-      table(['Hedef', 'Port', 'Başlık', 'Önem', 'CVE', 'Kanıt / açıklama'], rows,
-            empty: 'Zafiyet kaydı yok. Vuln/Nessus taraması çalıştırılmamış veya bulgu üretilmemiş.')
+      html = +''
+      scans = evidence_for('vulnerabilities')
+      unless scans.empty?
+        scan_rows = scans.map do |e|
+          d = e[:data] || {}
+          [d[:target] || e[:target], d[:status] || e[:status], Array(d[:vulnerabilities]).size,
+           d.dig(:summary, :score), e[:recorded_at]]
+        end
+        html << %(<h3>Tarama kayıtları</h3>) +
+                table(['Hedef', 'Durum', 'Bulgu', 'Skor', 'Zaman'], scan_rows, empty: 'Tarama kaydı yok.')
+      end
+      html << table(['Hedef', 'Port', 'Başlık', 'Önem', 'CVE', 'Kanıt / açıklama'], rows,
+                    empty: 'Zafiyet kaydı yok. Tarama çalıştırılmamış veya bulgu üretilmemiş.')
+      html
     end
 
     def s_findings
@@ -585,7 +603,11 @@ module NetworkAnalyzer
         [e[:source], e[:target], e[:status], e[:recorded_at], evidence_brief(e[:data])]
       end
       html = table(['Kaynak', 'Hedef', 'Durum', 'Zaman', 'Özet'], rows, empty: 'Kayıt yok.')
-      details = entries.last(15).map do |e|
+      html + evidence_details(entries)
+    end
+
+    def evidence_details(entries)
+      entries.last(15).map do |e|
         payload = begin
           JSON.pretty_generate(sanitize(e[:data]))
         rescue StandardError
@@ -594,7 +616,6 @@ module NetworkAnalyzer
         %(<details><summary>#{h(e[:source])} · #{h(e[:target])} · #{h(e[:recorded_at])}</summary>) +
           %(<pre>#{h(payload)}</pre></details>)
       end.join
-      html + %(<h3>Ham kayıtlar</h3>#{details})
     end
 
     def evidence_brief(data)
@@ -819,6 +840,55 @@ module NetworkAnalyzer
       html
     end
 
+    def s_dns_hygiene
+      entries = evidence_for('dns_hygiene')
+      return '<p class="muted">DNS/e-posta hijyeni kaydı yok. OSINT sekmesindeki DNS Hijyeni panelinden gerçek bir sorgu çalıştırın.</p>' if entries.empty?
+
+      summary_rows = entries.map do |e|
+        d = e[:data] || {}
+        s = d[:summary] || {}
+        [d[:domain] || e[:target], s[:score], s[:grade], s[:high], s[:medium], s[:low], e[:recorded_at]]
+      end
+      html = table(['Domain', 'Skor', 'Not', 'Yüksek', 'Orta', 'Düşük', 'Zaman'], summary_rows,
+                   empty: 'DNS hijyeni kaydı yok.')
+
+      obs = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:observations]).map { |o| [d[:domain] || e[:target], o[:severity], o[:id], o[:fact]] }
+      end
+      unless obs.empty?
+        html << %(<h3>Gözlemler</h3>) + table(['Domain', 'Önem', 'Kod', 'Olgu'], obs,
+                                              empty: 'Gözlem yok.', raw: [3])
+      end
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def s_exploit
+      entries = evidence_for('exploit')
+      html = +''
+      if entries.any?
+        rows = entries.map do |e|
+          d = e[:data] || {}
+          [d[:target] || e[:target], d[:exploit] || d[:module] || d[:payload_type],
+           d[:status] || e[:status], d[:success], truncate(d[:output] || d[:error] || e[:note], 120),
+           e[:recorded_at]]
+        end
+        html << table(['Hedef', 'Modül', 'Durum', 'Başarılı', 'Çıktı', 'Zaman'], rows,
+                      empty: 'Exploit kaydı yok.')
+        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      else
+        list = Array(@data.dig(:tests, :exploit))
+        rows = list.map do |r|
+          [r[:target], r[:exploit] || r[:module], r[:status], r[:success],
+           truncate(r[:output] || r[:error], 120), r[:started_at] || r[:tested_at]]
+        end
+        html << table(['Hedef', 'Modül', 'Durum', 'Başarılı', 'Çıktı', 'Zaman'], rows,
+                      empty: 'Exploit testi kaydı yok. Exploit sekmesinden yetkili hedefte çalıştırın.')
+      end
+      html
+    end
+
     def s_impact
       notice = @data[:impact_notice]
       list = Array(@data[:impact])
@@ -895,6 +965,7 @@ module NetworkAnalyzer
         'devices' => %i[devices],
         'ports' => %i[tests assets],
         'dns' => %i[dns],
+        'dns_hygiene' => %i[],
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],
         'web' => %i[http],
@@ -917,6 +988,7 @@ module NetworkAnalyzer
         'wireless' => %i[wireless],
         'baseline' => %i[baseline],
         'tests' => %i[tests],
+        'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],
         'tools' => %i[tools],
@@ -929,7 +1001,7 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture].include?(section)
+          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

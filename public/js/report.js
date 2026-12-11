@@ -7,6 +7,7 @@
   var currentPreset = 'available';
   var current = null;
   var loaded = false;
+  var userCustomized = false;
 
   function $(id) { return document.getElementById(id); }
 
@@ -36,7 +37,8 @@
       loaded = true;
       renderPresets();
       renderSections();
-      if (hadSections && previous.length) {
+      if (userCustomized && hadSections) {
+        // Kullanıcı elle seçim yaptıysa onu koru; sunucu yine boş bölümleri atar.
         var keep = new Set(previous);
         document.querySelectorAll('#report-sections input[data-sec]').forEach(function (cb) {
           cb.checked = keep.has(cb.dataset.sec);
@@ -46,7 +48,9 @@
         });
         updateCount();
       } else {
-        applyPreset(j.default_preset || 'available');
+        // Varsayılan: her açılışta yeniden hesaplanan "Veri Olanlar" seçimi.
+        // Böylece sonradan yapılan OSINT/exploit/vuln işleri otomatik girer.
+        applyPreset('available');
       }
     } catch (e) {
       // Tazeleme başarısızsa mevcut seçimi silme; yalnızca bilgi ver.
@@ -122,6 +126,7 @@
       b.classList.toggle('on', b.dataset.preset === key);
     });
     currentPreset = key;
+    userCustomized = (key !== 'available');
     updateCount();
   }
 
@@ -130,6 +135,7 @@
       b.classList.remove('on');
     });
     currentPreset = 'custom';
+    userCustomized = true;
   }
 
   function selected() {
@@ -154,9 +160,10 @@
   };
 
   window.generateReport = async function () {
+    var auto = currentPreset === 'available';
     var secs = selected();
     var status = $('report-status');
-    if (!secs.length) {
+    if (!auto && !secs.length) {
       if (status) status.textContent = 'En az bir bölüm seçin.';
       return;
     }
@@ -172,8 +179,10 @@
 
     var payload = {
       format: ($('report-format') || {}).value || 'html',
-      scope: currentPreset === 'custom' ? 'custom' : currentPreset,
-      sections: secs,
+      // Otomatik modda sunucu yalnızca gerçek veri üretmiş bölümleri seçer.
+      // Elle seçimde gönderilen liste esas alınır; boş bölümler yine atılır.
+      scope: auto ? 'available' : (currentPreset === 'custom' ? 'custom' : currentPreset),
+      sections: auto ? [] : secs,
       meta: {
         title: (($('report-title') || {}).value || '').trim(),
         client: (($('report-client') || {}).value || '').trim(),
@@ -194,10 +203,11 @@
         return;
       }
       current = j;
-      var dropped = secs.length - j.sections.length;
+      var included = new Set(j.sections || []);
+      var omitted = secs.filter(function (s) { return !included.has(s); }).length;
       if (status) {
         status.textContent = j.summary + ' · ' + j.filename +
-          (dropped > 0 ? ' · ' + dropped + ' boş bölüm dahil edilmedi' : '');
+          (omitted > 0 ? ' · ' + omitted + ' boş bölüm dahil edilmedi' : '');
       }
       if (res) {
         res.style.display = 'block';

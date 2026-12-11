@@ -44,6 +44,8 @@ begin; require_relative 'baseline_store';        rescue LoadError; end
 begin; require_relative 'evidence_store';        rescue LoadError; end
 # Web Posture — gerçek HTTP/TLS yanıtlarından yapılandırma duruşu
 begin; require_relative 'web_posture';           rescue LoadError; end
+# DNS / e-posta hijyeni — gerçek DoH sorguları ve MTA-STS politika çekimi
+begin; require_relative 'dns_hygiene';           rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -272,6 +274,8 @@ module NetworkAnalyzer
     after do
       if request.path == '/api/osint/web-posture'
         section = 'webposture'
+      elsif request.path == '/api/osint/dns-hygiene'
+        section = 'dns_hygiene'
       else
         section = EVIDENCE_PATHS.find { |prefix, _| request.path.start_with?(prefix) }&.last
       end
@@ -340,7 +344,7 @@ module NetworkAnalyzer
               portscan: (STATE[:portscan_results] || {}).values,
               stress: (STATE[:stress_results] || {}).values,
               flood: (STATE[:flood_tests] || {}).values,
-              exploit: (STATE[:exploit_tests] || {}).values,
+              exploit: (STATE[:exploit_tests] || {}).values.uniq,
               remote: (STATE[:remote_sessions] || {}).values
             },
             ping: (STATE[:ping_results] || {}).values,
@@ -1116,6 +1120,7 @@ module NetworkAnalyzer
             STATE[:nmap_results][scan_id] = results
             STATE[:active_scans].delete(scan_id)
           end
+          record_nmap_vuln_evidence(results)
 
           add_network_event('nmap_complete', "Nmap scan completed: #{target} - #{results[:open_ports].select{|p| p[:state] == 'open'}.length} open ports, #{results[:vulnerabilities].length} findings", { scan_id: scan_id })
           broadcast('nmap_complete', { scan_id: scan_id, results: results })
@@ -1288,6 +1293,7 @@ module NetworkAnalyzer
             STATE[:nmap_results][scan_id] = results
             STATE[:active_scans].delete(scan_id)
           end
+          record_nmap_vuln_evidence(results)
           add_network_event('nmap_complete', "Nmap tamamlandı: #{target} — #{results[:open_ports].count { |p| p[:state] == 'open' }} açık port", { scan_id: scan_id })
           broadcast('nmap_complete', { scan_id: scan_id, results: results })
         rescue => e
@@ -1402,6 +1408,32 @@ module NetworkAnalyzer
 
     def self.nmap_primary_address(host)
       Array(host[:addresses]).find { |a| a[:type].to_s == 'ipv4' }&.[](:address).to_s
+    end
+
+    # Nmap güvenlik denetimi/NSE sonuçlarını rapor havuzuna kaydeder.
+    # Rapor üretimi bu kaydı okur; taramayı yeniden çalıştırmaz.
+    def self.record_nmap_vuln_evidence(results)
+      return unless defined?(NetworkAnalyzer::EvidenceStore)
+      return unless results.is_a?(Hash)
+
+      vulns = Array(results[:vulnerabilities])
+      summary = results[:audit_summary]
+      return if vulns.empty? && !summary.is_a?(Hash)
+
+      payload = {
+        target: results[:target],
+        status: results[:status],
+        scan_id: results[:scan_id],
+        vulnerabilities: vulns,
+        summary: summary,
+        source: (summary.is_a?(Hash) ? summary[:source] : nil) || 'nmap_security_audit'
+      }
+      STATE_MUTEX.synchronize do
+        NetworkAnalyzer::EvidenceStore.record(
+          STATE, section: 'vulnerabilities', target: results[:target],
+          status: results[:status], source: 'nmap_security_audit', data: payload
+        )
+      end
     end
 
     def self.finalize_nmap_error(scan_id, results, target, error, detail)
@@ -5177,6 +5209,41 @@ module NetworkAnalyzer
       begin
         body = JSON.parse(request.body.read) rescue {}
         NetworkAnalyzer::OsintEngine.dns_posture(body).to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    post '/api/osint/dns-hygiene' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DnsHygiene)
+        return { status: 'unavailable', reason: 'dns_hygiene_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        domain = body['domain'].to_s.strip
+        return { status: 'error', error: 'domain_required', reason: 'domain_required', simulated: false }.to_json if domain.empty?
+
+        if defined?(NetworkAnalyzer::AuthzScope)
+          allowed, info = NetworkAnalyzer::AuthzScope.authorized?(domain, 'scan')
+          unless allowed
+            unless explicit_consent?(body)
+              return { status: 'error', error: 'consent_required', reason: 'consent_required',
+                       target: domain, detail: info.to_s, simulated: false }.to_json
+            end
+          end
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'dns_hygiene', target: domain,
+            result: { timeout: body['timeout'] }
+          )
+        end
+
+        result = NetworkAnalyzer::DnsHygiene.audit(
+          domain,
+          timeout: (body['timeout'] || 6).to_i.clamp(2, 15),
+          dkim_selectors: body['dkim_selectors']
+        )
+        result.to_json
       rescue => e
         { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
       end

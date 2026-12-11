@@ -2557,6 +2557,16 @@ function exSteps(){
               try { const d = await osintPost('/api/osint/web-posture', {target:target, consent: !!(consentEl && consentEl.checked)}); osintShow('osint-posture-result', d); osintLog('web_posture', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
             }
+            async function osintDnsHygiene(){
+              const o = document.getElementById('osint-hygiene-result');
+              const domain = (document.getElementById('osint-hygiene-domain').value || '').trim();
+              const consentEl = document.getElementById('osint-hygiene-consent');
+              if(!domain){ o.textContent = 'Domain adı gir.'; return; }
+              const granted = !!(consentEl && consentEl.checked);
+              o.textContent = 'SPF/DMARC/DKIM/MTA-STS/DNSSEC/CAA/MX gerçek DNS ile sorgulanıyor...';
+              try { const d = await osintPost('/api/osint/dns-hygiene', {domain:domain, consent:granted, authorized:granted}); osintShow('osint-hygiene-result', d); osintLog('dns_hygiene', d); }
+              catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
+            }
             async function osintIpRep(){
               const o = document.getElementById('osint-rep-result');
               const ip = (document.getElementById('osint-rep-ip').value || '').trim();
@@ -2716,6 +2726,19 @@ function exSteps(){
                     <button class="btn bo" onclick="osintDnsPosture()">📧 Duruşu Sorgula</button>
                   </div>
                   <pre id="osint-domain-result" class="out" style="min-height:200px;max-height:420px;overflow:auto">Henüz sorgulanmadı.</pre>
+                </div>
+              </div>
+
+              <div class="p" style="margin-top:14px">
+                <div class="pt"><span class="ico">🧾</span> DNS / E-posta Hijyeni (SPF, DMARC, DKIM, MTA-STS, DNSSEC)</div>
+                <div class="pb">
+                  <div class="infobox">Gerçek DNS-over-HTTPS sorguları ve gerçek MTA-STS politika çekimi: SPF (kayıt sayısı, all niteliği, lookup limiti), DMARC (p/sp/pct/rua), yaygın DKIM selector'ları, MX host çözümlemesi, NS yedekliliği, CAA, DNSKEY/AD, TLS-RPT, BIMI ve wildcard DNS. Kayıt yokluğu <b>olgu</b> olarak raporlanır; "uyumlu/güvenli" hükmü verilmez. Skor yalnızca gözlenen kayıtlardan türetilir. Kapsam dışı domain için yetki onayı gerekir.</div>
+                  <div class="row">
+                    <input type="text" id="osint-hygiene-domain" placeholder="ornek.com" style="flex:1">
+                    <button class="btn bo" onclick="osintDnsHygiene()">🧾 Hijyeni Sorgula</button>
+                  </div>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:11px;margin:8px 0"><input type="checkbox" id="osint-hygiene-consent"> Bu domain için yetkim var (kapsam dışıysa onay)</label>
+                  <pre id="osint-hygiene-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz sorgulanmadı.</pre>
                 </div>
               </div>
 
@@ -4027,7 +4050,7 @@ function exSteps(){
 <script src="/js/osintmap.js"></script>
 <script src="/js/app.js?v=4"></script>
         <script src="/js/pentest.js?v=4"></script>
-        <script src="/js/report.js?v=4"></script>
+        <script src="/js/report.js?v=5"></script>
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
       </body>
