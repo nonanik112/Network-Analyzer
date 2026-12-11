@@ -48,6 +48,8 @@ begin; require_relative 'web_posture';           rescue LoadError; end
 begin; require_relative 'dns_hygiene';           rescue LoadError; end
 # Yerel servis keşfi — mDNS/SSDP/SNMP/SMB2 gerçek protokol yanıtları
 begin; require_relative 'service_discovery';    rescue LoadError; end
+# Dosya analizi — hash/entropy/PE/ELF/PDF/Office + gerçek YARA (kuruluysa)
+begin; require_relative 'file_analyzer';        rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -267,11 +269,13 @@ module NetworkAnalyzer
       '/api/osint/' => 'osint',
       '/api/siem/' => 'siem',
       '/api/detection/' => 'siem',
-      '/api/discovery/' => 'services'
+      '/api/discovery/' => 'services',
+      '/api/file/' => 'files'
     }.freeze
     EVIDENCE_SKIP = %w[
       /api/osint/status /api/osint/leak-config /api/osint/playbook
       /api/siem/status /api/detection/status
+      /api/file/status
     ].freeze
 
     after do
@@ -6587,6 +6591,52 @@ module NetworkAnalyzer
       end
       NetworkAnalyzer::DashboardServer.broadcast('dr_cancelled', { task_id: id }) if ok
       { task_id: id, status: ok ? 'cancelled' : 'not_running' }.to_json
+    end
+
+    # ==========================================
+    # DOSYA ANALİZİ — HASH/ENTROPY/PE/ELF/PDF + YARA
+    # Yerel ve salt okunur; YARA yoksa fail-closed.
+    # ==========================================
+    get '/api/file/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::FileAnalyzer)
+        return { status: 'unavailable', reason: 'file_analyzer_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::FileAnalyzer.status.to_json
+    end
+
+    post '/api/file/analyze' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::FileAnalyzer)
+        return { status: 'unavailable', reason: 'file_analyzer_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        paths = Array(body['paths']).map(&:to_s).map(&:strip).reject(&:empty?)
+        return { status: 'error', error: 'paths_required', reason: 'paths_required', simulated: false }.to_json if paths.empty?
+
+        if defined?(NetworkAnalyzer::AuthzScope)
+          allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?('127.0.0.1', 'scan')
+          unless allowed
+            return { status: 'error', error: 'target_out_of_scope', target: '127.0.0.1',
+                     detail: scope_info.to_s, simulated: false }.to_json
+          end
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'file_analysis', target: '127.0.0.1',
+            result: { files: paths.length, yara_rules: body['yara_rules'].to_s }
+          )
+        end
+
+        result = NetworkAnalyzer::FileAnalyzer.analyze(
+          paths: paths,
+          yara_rules: body['yara_rules'],
+          include_strings: body.key?('include_strings') ? !!body['include_strings'] : true,
+          max_files: (body['max_files'] || NetworkAnalyzer::FileAnalyzer::MAX_FILES).to_i
+        )
+        result.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
     end
 
     # ==========================================

@@ -3384,6 +3384,23 @@ function exSteps(){
               </div>
             </div>
           </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">📄</span> Dosya Analizi (Hash / Entropy / PE / ELF / PDF / YARA)</div>
+            <div class="pb">
+              <div class="infobox">Dosyalar yalnızca okunur; SHA256/SHA1/MD5, entropi, tür, PE/ELF başlıkları, PDF/Office/ZIP göstergeleri gerçek içerikten türetilir. YARA yalnızca sistemde kurulu <code>yara</code> binary'si ve gerçek kural dosyasıyla çalışır; yoksa fail-closed.</div>
+              <div class="field">
+                <label>Analiz Edilecek Dosya Yolları (satır başına bir, en fazla 20)</label>
+                <textarea id="file-paths" style="width:100%;min-height:80px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder="C:\Users\MSI\Downloads\sample.exe&#10;C:\Windows\System32\notepad.exe"></textarea>
+              </div>
+              <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+                <input id="file-yara-rules" type="text" placeholder="YARA kural dosyası/klasörü (isteğe bağlı)" style="flex:1;min-width:220px">
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="file-strings" checked> String/URL/IP çıkar</label>
+                <button class="btn bc" onclick="window.fileAnalyze()" id="file-btn">🔎 Analiz Et</button>
+                <button class="btn bo" onclick="window.fileStatus()">⚙ Durum</button>
+              </div>
+              <pre id="file-result" class="out" style="min-height:240px;max-height:460px;overflow:auto;margin-top:10px">Analiz sonucu burada görünecek...</pre>
+            </div>
+          </div>
         </div>
 
         <!-- DR / RESILIENCE -->
@@ -4085,5 +4102,6 @@ function exSteps(){
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
 <script src="/js/discovery.js?v=1"></script>
+<script src="/js/file_analysis.js?v=1"></script>
       </body>
       </html>

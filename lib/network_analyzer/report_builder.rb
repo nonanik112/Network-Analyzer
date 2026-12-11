@@ -30,6 +30,7 @@ module NetworkAnalyzer
       'compliance'      => { label: 'Uyumluluk / Yama',          group: 'Güvenlik' },
       'authz'           => { label: 'Yetki Kapsamı & Kimlik',    group: 'Güvenlik' },
       'malware'         => { label: 'Malware / IOC',             group: 'Güvenlik' },
+      'files'           => { label: 'Dosya Analizi (Hash/Entropy/YARA)', group: 'Güvenlik' },
       'siem'            => { label: 'SIEM / Tespit',             group: 'Güvenlik' },
       'assets'          => { label: 'Varlık Envanteri',          group: 'Varlık' },
       'osint'           => { label: 'OSINT / Maruziyet',         group: 'OSINT' },
@@ -60,17 +61,17 @@ module NetworkAnalyzer
       'server' => {
         label: 'Sunucu',
         hint: 'Sunucu, port, yama ve kimlik odaklı',
-        sections: %w[summary methodology network ports vulnerabilities findings compliance authz security malware logs]
+        sections: %w[summary methodology network ports vulnerabilities findings compliance authz security malware files logs]
       },
       'data' => {
         label: 'Veri / Sızıntı',
         hint: 'Varlık, maruziyet, OSINT ve uyumluluk odaklı',
-        sections: %w[summary methodology assets compliance findings osint osinthunter dns_hygiene stego hash security logs]
+        sections: %w[summary methodology assets compliance findings osint osinthunter dns_hygiene stego hash files security logs]
       },
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services files remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -135,6 +136,7 @@ module NetworkAnalyzer
         'compliance' => Array(data[:compliance_tasks]).size,
         'authz' => authz_count(data[:authz]),
         'malware' => Array(data[:malware_tasks]).size,
+        'files' => evidence_count(ev['files'] || ev[:files]),
         'siem' => evidence_count(ev['siem'] || ev[:siem]),
         'assets' => [assets[:total].to_i, Array(assets[:assets]).size].max,
         'osint' => evidence_count(ev['osint'] || ev[:osint]),
@@ -324,6 +326,7 @@ module NetworkAnalyzer
              when 'compliance'      then s_compliance
              when 'authz'           then s_authz
              when 'malware'         then s_malware
+             when 'files'           then s_files
              when 'siem'            then s_siem
              when 'assets'          then s_assets
              when 'osint'           then s_osint
@@ -579,6 +582,87 @@ module NetworkAnalyzer
       html = st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Malware/IOC motoru durumu alınamadı.</p>'
       rows = tasks.map { |t| [t[:task_id], t[:status], t[:started_at], Array(t[:findings]).size, truncate(t[:error], 120)] }
       html + %(<h3>Son taramalar</h3>) + table(['ID', 'Durum', 'Başlangıç', 'Bulgu', 'Hata'], rows, empty: 'IOC taraması kaydı yok.')
+    end
+
+    def s_files
+      entries = evidence_for('files')
+      if entries.empty?
+        return '<p class="muted">Dosya analizi kaydı yok. Malware sekmesindeki Dosya Analizi panelinden ' \
+               'gerçek bir dosya yolu verip analiz çalıştırın.</p>'
+      end
+
+      all_files = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:files]).map { |f| f.is_a?(Hash) ? f.merge(recorded_at: e[:recorded_at]) : f }
+      end
+
+      rows = all_files.map do |f|
+        hashes = f[:hashes] || {}
+        [f[:name] || File.basename(f[:path].to_s), human_bytes(f[:size]),
+         f[:type] || f[:reason], f[:entropy], truncate(hashes[:sha256], 24),
+         f[:status], f[:recorded_at]]
+      end
+      html = table(['Dosya', 'Boyut', 'Tür', 'Entropi', 'SHA256', 'Durum', 'Zaman'], rows,
+                   empty: 'Dosya kaydı yok.')
+
+      details = all_files.select { |f| f[:status] == 'analyzed' }.map do |f|
+        parts = []
+        if (pe = f[:pe]).is_a?(Hash) && !pe[:error]
+          parts << "PE #{pe[:format]} · #{pe[:machine_name]} · #{pe[:sections_count]} bölüm"
+          parts << "derleme #{pe[:compile_time]}" if pe[:compile_time]
+        end
+        if (elf = f[:elf]).is_a?(Hash) && !elf[:error]
+          parts << "ELF #{elf[:class]} · #{elf[:type]} · #{elf[:machine]}"
+        end
+        if (pdf = f[:pdf]).is_a?(Hash) && Array(pdf[:active_tokens]).any?
+          parts << "PDF etkin belirteçler: #{Array(pdf[:active_tokens]).join(', ')}"
+        end
+        if (ole = f[:ole]).is_a?(Hash) && Array(ole[:macro_indicators]).any?
+          parts << "Office makro göstergeleri: #{Array(ole[:macro_indicators]).first(5).join(', ')}"
+        end
+        if (zip = f[:zip]).is_a?(Hash) && zip[:entry_count]
+          parts << "ZIP #{zip[:entry_count]} girdi" \
+                   "#{Array(zip[:risky_entries]).any? ? " (riskli: #{Array(zip[:risky_entries]).first(3).join(', ')})" : ''}"
+        end
+        next nil if parts.empty?
+        [f[:name], parts.join(' · ')]
+      end.compact
+      unless details.empty?
+        html << %(<h3>Biçim ayrıntıları</h3>) + table(['Dosya', 'Ayrıntı'], details, empty: 'Ayrıntı yok.')
+      end
+
+      observations = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:observations]).map { |o| [sev_badge(o[:severity]), o[:id], o[:fact]] }
+      end
+      unless observations.empty?
+        html << %(<h3>Gözlemler</h3>) +
+                table(['Önem', 'Kod', 'Olgu'], observations, empty: 'Gözlem yok.', raw: [2])
+      end
+
+      yara_rows = entries.map do |e|
+        d = e[:data] || {}
+        y = d[:yara] || {}
+        [y[:status], y[:reason], Array(y[:matches]).size, truncate(y[:rules] || y[:note], 120)]
+      end
+      html << %(<h3>YARA</h3>) + table(['Durum', 'Neden', 'Eşleşme', 'Kural / Not'], yara_rows,
+                                       empty: 'YARA kaydı yok.')
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def human_bytes(value)
+      n = value.to_i
+      return '—' if n <= 0
+      units = %w[B KB MB GB]
+      i = 0
+      f = n.to_f
+      while f >= 1024 && i < units.size - 1
+        f /= 1024.0
+        i += 1
+      end
+      i.zero? ? "#{n} B" : "#{format('%.1f', f)} #{units[i]}"
     end
 
     def s_siem
@@ -1113,6 +1197,7 @@ module NetworkAnalyzer
         'compliance' => %i[compliance compliance_tasks],
         'authz' => %i[authz],
         'malware' => %i[malware malware_tasks],
+        'files' => %i[],
         'siem' => %i[siem],
         'assets' => %i[assets],
         'osint' => %i[osint],
@@ -1138,7 +1223,7 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services].include?(section)
+          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

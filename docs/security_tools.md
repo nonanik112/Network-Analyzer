@@ -195,16 +195,29 @@ Salt okunur kablosuz tarama.
 - **Deauth, handshake yakalama, PMKID, paket enjeksiyonu, parola denemesi yoktur.**
 - Komut yoksa veya arayüz kapalıysa `unavailable`; sahte ağ listesi üretilmez.
 
+## Dosya Analizi (`file_analyzer.rb`)
+
+Yerel ve salt okunur dosya analizi; dosya çalıştırmaz, ağa çıkmaz, yazmaz.
+
+- SHA256/SHA1/MD5, boyut, değişim zamanı, magic tabanlı tür ve Shannon entropisi.
+- PE32/PE32+ başlığı (machine, bölümler, bölüm entropisi, RWX, sertifika tablosu, derleme zamanı).
+- ELF başlığı, PDF etkin belirteçleri (`/JavaScript`, `/OpenAction`, `/Launch`, `/EmbeddedFile`), OLE/Office makro göstergeleri ve ZIP girdileri/riskli uzantılar.
+- Opsiyonel string çıkarımı: URL, IPv4, e-posta ve script/komut anahtar sözcükleri.
+- YARA yalnızca sistemde kurulu `yara` binary'si + gerçek kural dosyası/klasörü varsa çalışır; yoksa `unavailable` döner, sahte eşleşme üretmez.
+- Sınırlar: en fazla 20 dosya, dosya başına 32 MB, toplam 128 MB okuma.
+- API: `GET /api/file/status`, `POST /api/file/analyze`. Sonuç `STATE[:evidence]['files']` ile rapora girer.
+
 ## Rapor entegrasyonu
 
-`ReportBuilder` artık 36 bölüm ve 7 şablon sunar. Yeni bölümler:
+`ReportBuilder` artık 37 bölüm ve 7 şablon sunar. Yeni bölümler:
 
-`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`.
+`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`, `files`.
 
-- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services` eklendi.
+- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `files` eklendi.
 - `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services` eklendi.
 - `web` şablonuna `webposture`, `dns_hygiene` eklendi.
-- `data` şablonuna `stego`, `hash`, `dns_hygiene` eklendi.
+- `data` şablonuna `stego`, `hash`, `dns_hygiene`, `files` eklendi.
+- `server` şablonuna `malware`, `files` eklendi.
 - `all` şablonu tüm bölümleri içerir.
 - Hash bölümünde parola değeri rapora `[redacted]` olarak yazılır.
 
@@ -234,7 +247,7 @@ Gerçek hedeflerle yapılan testler:
 - Stego: BMP LSB `SECRET`, trailing ZIP imzası ve 14 bayt ek veri bulundu.
 - Hash: MD5/SHA-256 `password` çözüldü; geçersiz format reddedildi.
 - Wireless: `netsh` çalıştı, görünür ağ yoksa boş liste döndü (sahte ağ yok).
-- Rapor: 36 bölüm, `pentest` şablonu 16 bölüm, yeni bölümler HTML'de mevcut.
+- Rapor: 37 bölüm, `pentest` şablonu 17 bölüm, yeni bölümler HTML'de mevcut.
 
 ## Yasal uyarı
 
