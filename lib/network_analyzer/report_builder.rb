@@ -160,19 +160,35 @@ module NetworkAnalyzer
     end
 
     # Zafiyet kayıtlarını tarama sonucu sarmalayıcısından düzleştirir.
+    # Hem doğrudan STATE[:vulnerabilities] kayıtlarını hem de rapor havuzuna
+    # yazılmış tarama kanıtlarını okur; ağa çıkmaz, tarama başlatmaz.
     def self.vulnerability_items(data)
       data = data.is_a?(Hash) ? data : {}
       out = []
-      Array(data[:vulnerabilities]).each do |entry|
-        next unless entry.is_a?(Hash)
-        list = entry[:vulnerabilities] || entry['vulnerabilities']
-        if list.is_a?(Array)
-          out.concat(list.select { |v| v.is_a?(Hash) })
-        elsif entry[:title] || entry[:name] || entry[:vulnerability]
-          out << entry
-        end
+      Array(data[:vulnerabilities]).each { |entry| collect_vulnerabilities(entry, out) }
+
+      ev = data[:evidence].is_a?(Hash) ? data[:evidence] : {}
+      Array(ev['vulnerabilities'] || ev[:vulnerabilities]).each do |e|
+        next unless e.is_a?(Hash)
+        payload = e[:data] || e['data']
+        collect_vulnerabilities(payload, out) if payload.is_a?(Hash)
       end
-      out
+
+      out.uniq do |v|
+        [v[:target] || v['target'], v[:port] || v['port'],
+         v[:title] || v['title'] || v[:name] || v['name'],
+         v[:cve] || v['cve']]
+      end
+    end
+
+    def self.collect_vulnerabilities(entry, out)
+      return unless entry.is_a?(Hash)
+      list = entry[:vulnerabilities] || entry['vulnerabilities']
+      if list.is_a?(Array)
+        out.concat(list.select { |v| v.is_a?(Hash) })
+      elsif entry[:title] || entry['title'] || entry[:name] || entry['name'] || entry[:vulnerability]
+        out << entry
+      end
     end
 
     # Yalnızca gerçek veri taşıyan kayıtları sayar. Reddedilen/başarısız
@@ -478,16 +494,21 @@ module NetworkAnalyzer
 
     def s_vulnerabilities
       rows = self.class.vulnerability_items(@data).map do |v|
-        [v[:target] || v[:target_ip] || v[:host], v[:port], v[:title] || v[:name] || v[:vulnerability],
-         v[:severity], v[:cve], truncate(v[:description] || v[:evidence], 160)]
+        [v[:target] || v['target'] || v[:target_ip] || v[:host],
+         v[:port] || v['port'],
+         v[:title] || v['title'] || v[:name] || v['name'] || v[:vulnerability],
+         v[:severity] || v['severity'], v[:cve] || v['cve'],
+         truncate(v[:description] || v['description'] || v[:evidence], 160)]
       end
       html = +''
       scans = evidence_for('vulnerabilities')
       unless scans.empty?
         scan_rows = scans.map do |e|
           d = e[:data] || {}
-          [d[:target] || e[:target], d[:status] || e[:status], Array(d[:vulnerabilities]).size,
-           d.dig(:summary, :score), e[:recorded_at]]
+          summary = d[:summary] || d['summary']
+          score = summary.is_a?(Hash) ? (summary[:score] || summary['score']) : nil
+          [d[:target] || d['target'] || e[:target], d[:status] || d['status'] || e[:status],
+           Array(d[:vulnerabilities] || d['vulnerabilities']).size, score, e[:recorded_at]]
         end
         html << %(<h3>Tarama kayıtları</h3>) +
                 table(['Hedef', 'Durum', 'Bulgu', 'Skor', 'Zaman'], scan_rows, empty: 'Tarama kaydı yok.')
@@ -592,10 +613,31 @@ module NetworkAnalyzer
     end
 
     # Bölüm kayıtlarını (OSINT/SIEM) tablo + ham ayrıntı olarak gösterir.
+    # Kayıt gövdesi JSON'dan (string anahtar) veya motorlardan (symbol
+    # anahtar) gelebilir; render sırasında anahtarlar normalize edilir.
     def evidence_for(section)
       ev = @data[:evidence]
       return [] unless ev.is_a?(Hash)
-      Array(ev[section] || ev[section.to_sym])
+      Array(ev[section] || ev[section.to_sym]).map do |e|
+        next e unless e.is_a?(Hash)
+        copy = e.dup
+        payload = e.key?(:data) ? e[:data] : e['data']
+        copy[:data] = symbolize_keys(payload) unless payload.nil?
+        copy
+      end
+    end
+
+    def symbolize_keys(value)
+      case value
+      when Hash
+        value.each_with_object({}) do |(k, v), out|
+          out[k.to_s.to_sym] = symbolize_keys(v)
+        end
+      when Array
+        value.map { |v| symbolize_keys(v) }
+      else
+        value
+      end
     end
 
     def evidence_table(entries)
