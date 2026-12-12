@@ -20,6 +20,7 @@ module NetworkAnalyzer
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
       'services'        => { label: 'Servis Keşfi (mDNS/SSDP/SNMP/SMB)', group: 'Ağ' },
+      'pcap'            => { label: 'PCAP Analizi (Çevrimdışı)', group: 'Ağ' },
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
       'web'             => { label: 'Web / HTTP / TLS',          group: 'Web' },
@@ -71,7 +72,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services files remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services pcap files remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -81,7 +82,7 @@ module NetworkAnalyzer
       'network' => {
         label: 'Ağ Keşfi',
         hint: 'Ağ, cihaz, port, DNS ve izleme',
-        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline services security logs]
+        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline services pcap security logs]
       },
       'all' => {
         label: 'Hepsi',
@@ -126,6 +127,7 @@ module NetworkAnalyzer
         'dns' => Array(data[:dns]).size,
         'dns_hygiene' => evidence_count(ev['dns_hygiene'] || ev[:dns_hygiene]),
         'services' => evidence_count(ev['services'] || ev[:services]),
+        'pcap' => evidence_count(ev['pcap'] || ev[:pcap]),
         'traceroute' => Array(data[:traceroute]).size,
         'ping' => Array(data[:ping]).size,
         'web' => Array(data[:http]).size,
@@ -316,6 +318,7 @@ module NetworkAnalyzer
              when 'dns'             then s_dns
              when 'dns_hygiene'     then s_dns_hygiene
              when 'services'        then s_services
+             when 'pcap'            then s_pcap
              when 'traceroute'      then s_traceroute
              when 'ping'            then s_ping
              when 'web'             then s_web
@@ -1084,6 +1087,103 @@ module NetworkAnalyzer
       count.positive? ? "#{hash[:status]} (#{count})" : hash[:status].to_s
     end
 
+    def s_pcap
+      entries = evidence_for('pcap')
+      if entries.empty?
+        return '<p class="muted">PCAP analizi kaydı yok. Wireshark sekmesindeki Çevrimdışı PCAP panelinden ' \
+               'gerçek bir .pcap/.pcapng dosyası analiz edin.</p>'
+      end
+
+      file_rows = entries.map do |e|
+        d = e[:data] || {}
+        f = d[:file] || {}
+        [f[:name], f[:format], f[:packets] || d[:packets], human_bytes(f[:size]),
+         f[:duration_s], f[:linktype_name], f[:first_ts], f[:last_ts]]
+      end
+      html = table(['Dosya', 'Format', 'Paket', 'Boyut', 'Süre (sn)', 'Link', 'Başlangıç', 'Bitiş'],
+                   file_rows, empty: 'PCAP kaydı yok.')
+
+      stats_rows = entries.map do |e|
+        d = e[:data] || {}
+        s = d[:stats] || {}
+        [d.dig(:file, :name), s[:tcp], s[:udp], s[:icmp], s[:arp], s[:dns],
+         s[:fragmented], s[:truncated], human_bytes(s[:bytes])]
+      end
+      html << %(<h3>Trafik sayaçları</h3>) +
+              table(['Dosya', 'TCP', 'UDP', 'ICMP', 'ARP', 'DNS', 'Parçalı', 'Kesik', 'Bayt'],
+                    stats_rows, empty: 'Sayaç yok.')
+
+      proto_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        (d[:protocols] || {}).map { |k, v| [d.dig(:file, :name), k, v] }
+      end
+      unless proto_rows.empty?
+        html << %(<h3>Protokol dağılımı</h3>) + table(['Dosya', 'Protokol', 'Paket'], proto_rows, empty: 'Protokol yok.')
+      end
+
+      port_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:ports]).first(30).map do |p|
+          [p[:port], p[:service], p[:tcp], p[:udp], p[:packets]]
+        end
+      end
+      unless port_rows.empty?
+        html << %(<h3>Port / servis dağılımı</h3>) +
+                table(['Port', 'Servis', 'TCP', 'UDP', 'Paket'], port_rows, empty: 'Port yok.')
+      end
+
+      talker_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:top_src]).first(10).map { |t| ['kaynak', t[:ip], t[:packets], human_bytes(t[:bytes])] } +
+          Array(d[:top_dst]).first(10).map { |t| ['hedef', t[:ip], t[:packets], human_bytes(t[:bytes])] }
+      end
+      unless talker_rows.empty?
+        html << %(<h3>En çok konuşanlar</h3>) +
+                table(['Yön', 'IP', 'Paket', 'Bayt'], talker_rows, empty: 'Trafik yok.')
+      end
+
+      flow_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:flows]).first(40).map do |fl|
+          [fl[:proto], "#{fl[:src_ip]}:#{fl[:src_port]}", "#{fl[:dst_ip]}:#{fl[:dst_port]}",
+           fl[:packets], human_bytes(fl[:bytes]), fl[:started_at], fl[:last_at]]
+        end
+      end
+      unless flow_rows.empty?
+        html << %(<h3>Akışlar (5-tuple)</h3>) +
+                table(['Proto', 'Kaynak', 'Hedef', 'Paket', 'Bayt', 'Başlangıç', 'Son'],
+                      flow_rows, empty: 'Akış yok.')
+      end
+
+      dns_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:dns_queries]).map { |q| [q[:name], q[:qtype], q[:count]] }
+      end
+      unless dns_rows.empty?
+        html << %(<h3>DNS sorguları</h3>) + table(['Ad', 'Tür', 'Adet'], dns_rows, empty: 'DNS sorgusu yok.')
+      end
+
+      http_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:http_requests]).map { |r| [r[:method], r[:host], r[:path]] }
+      end
+      unless http_rows.empty?
+        html << %(<h3>HTTP istekleri</h3>) + table(['Metot', 'Host', 'Yol'], http_rows, empty: 'HTTP isteği yok.')
+      end
+
+      observations = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:observations]).map { |o| [sev_badge(o[:severity]), o[:id], o[:fact]] }
+      end
+      unless observations.empty?
+        html << %(<h3>Gözlemler</h3>) +
+                table(['Önem', 'Kod', 'Olgu'], observations, empty: 'Gözlem yok.', raw: [2])
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
     def s_exploit
       entries = evidence_for('exploit')
       html = +''
@@ -1187,6 +1287,7 @@ module NetworkAnalyzer
         'dns' => %i[dns],
         'dns_hygiene' => %i[],
         'services' => %i[],
+        'pcap' => %i[],
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],
         'web' => %i[http],
@@ -1223,7 +1324,7 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files].include?(section)
+          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

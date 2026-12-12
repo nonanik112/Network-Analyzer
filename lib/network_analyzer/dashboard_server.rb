@@ -50,6 +50,8 @@ begin; require_relative 'dns_hygiene';           rescue LoadError; end
 begin; require_relative 'service_discovery';    rescue LoadError; end
 # Dosya analizi — hash/entropy/PE/ELF/PDF/Office + gerçek YARA (kuruluysa)
 begin; require_relative 'file_analyzer';        rescue LoadError; end
+# Çevrimdışı PCAP/PCAPNG dosya analizi — salt okunur, ağa çıkmaz
+begin; require_relative 'pcap_analyzer';        rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -270,12 +272,14 @@ module NetworkAnalyzer
       '/api/siem/' => 'siem',
       '/api/detection/' => 'siem',
       '/api/discovery/' => 'services',
-      '/api/file/' => 'files'
+      '/api/file/' => 'files',
+      '/api/pcap/' => 'pcap'
     }.freeze
     EVIDENCE_SKIP = %w[
       /api/osint/status /api/osint/leak-config /api/osint/playbook
       /api/siem/status /api/detection/status
       /api/file/status
+      /api/pcap/status
     ].freeze
 
     after do
@@ -6632,6 +6636,51 @@ module NetworkAnalyzer
           yara_rules: body['yara_rules'],
           include_strings: body.key?('include_strings') ? !!body['include_strings'] : true,
           max_files: (body['max_files'] || NetworkAnalyzer::FileAnalyzer::MAX_FILES).to_i
+        )
+        result.to_json
+      rescue => e
+        { status: 'error', reason: e.class.to_s, simulated: false, error: safe_text(e.message, 200) }.to_json
+      end
+    end
+
+    # ==========================================
+    # ÇEVRİMDIŞI PCAP/PCAPNG ANALİZİ
+    # Mevcut dosyayı salt-okunur ayrıştırır; ağa çıkmaz.
+    # ==========================================
+    get '/api/pcap/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PcapAnalyzer)
+        return { status: 'unavailable', reason: 'pcap_analyzer_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::PcapAnalyzer.status.to_json
+    end
+
+    post '/api/pcap/analyze' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PcapAnalyzer)
+        return { status: 'unavailable', reason: 'pcap_analyzer_unavailable', simulated: false }.to_json
+      end
+      begin
+        body = JSON.parse(request.body.read) rescue {}
+        path = body['path'].to_s.strip
+        return { status: 'error', error: 'path_required', reason: 'path_required', simulated: false }.to_json if path.empty?
+
+        if defined?(NetworkAnalyzer::AuthzScope)
+          allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?('127.0.0.1', 'scan')
+          unless allowed
+            return { status: 'error', error: 'target_out_of_scope', target: '127.0.0.1',
+                     detail: scope_info.to_s, simulated: false }.to_json
+          end
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'pcap_analysis', target: '127.0.0.1',
+            result: { path: path, max_packets: body['max_packets'] }
+          )
+        end
+
+        result = NetworkAnalyzer::PcapAnalyzer.analyze(
+          path: path,
+          max_packets: body['max_packets'],
+          include_payload_strings: body.key?('include_payload_strings') ? !!body['include_payload_strings'] : true
         )
         result.to_json
       rescue => e

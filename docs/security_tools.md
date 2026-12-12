@@ -207,14 +207,26 @@ Yerel ve salt okunur dosya analizi; dosya çalıştırmaz, ağa çıkmaz, yazmaz
 - Sınırlar: en fazla 20 dosya, dosya başına 32 MB, toplam 128 MB okuma.
 - API: `GET /api/file/status`, `POST /api/file/analyze`. Sonuç `STATE[:evidence]['files']` ile rapora girer.
 
+## PCAP Analizi (`pcap_analyzer.rb`)
+
+Mevcut `.pcap`/`.pcapng` dosyalarını çevrimdışı ve salt-okunur ayrıştırır.
+
+- pcap (μs/ns, LE/BE) + pcapng; Ethernet/RAW/Linux SLL link katmanı.
+- IPv4/IPv6 → TCP/UDP/ICMP/ARP; 5-tuple akışlar, port/servis dağılımı, TCP bayrakları.
+- DNS sorguları ve gerçek TCP yükünden HTTP metot/host/yol.
+- Gerçek byte'lardan doğrulanabilir gözlemler: SYN taraması, ARP süpürmesi,
+  düz metin FTP/Basic Auth, oransal akış baskınlığı vb.
+- Ağa çıkmaz, araç/gem gerektirmez. Dosya yok/geçersiz/çok büyükse fail-closed.
+- API: `GET /api/pcap/status`, `POST /api/pcap/analyze`. Sonuç `STATE[:evidence]['pcap']` ile rapora girer.
+
 ## Rapor entegrasyonu
 
-`ReportBuilder` artık 37 bölüm ve 7 şablon sunar. Yeni bölümler:
+`ReportBuilder` artık 38 bölüm ve 7 şablon sunar. Yeni bölümler:
 
-`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`, `files`.
+`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`, `files`, `pcap`.
 
-- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `files` eklendi.
-- `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services` eklendi.
+- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `files`, `pcap` eklendi.
+- `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services`, `pcap` eklendi.
 - `web` şablonuna `webposture`, `dns_hygiene` eklendi.
 - `data` şablonuna `stego`, `hash`, `dns_hygiene`, `files` eklendi.
 - `server` şablonuna `malware`, `files` eklendi.
@@ -247,7 +259,7 @@ Gerçek hedeflerle yapılan testler:
 - Stego: BMP LSB `SECRET`, trailing ZIP imzası ve 14 bayt ek veri bulundu.
 - Hash: MD5/SHA-256 `password` çözüldü; geçersiz format reddedildi.
 - Wireless: `netsh` çalıştı, görünür ağ yoksa boş liste döndü (sahte ağ yok).
-- Rapor: 37 bölüm, `pentest` şablonu 17 bölüm, yeni bölümler HTML'de mevcut.
+- Rapor: 38 bölüm, `pentest` şablonu 18 bölüm, yeni bölümler HTML'de mevcut.
 
 ## Yasal uyarı
 

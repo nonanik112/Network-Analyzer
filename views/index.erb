@@ -618,6 +618,23 @@
               </div>
             </div>
           </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">🗂️</span> Çevrimdışı PCAP / PCAPNG Analizi (salt okunur)</div>
+            <div class="pb">
+              <div class="infobox">Mevcut bir .pcap/.pcapng dosyasını yerel olarak ayrıştırır: global başlık, TCP/UDP/ICMP/ARP, 5-tuple akışlar, port dağılımı, DNS sorguları ve gerçek HTTP istekleri. Ağa çıkmaz, paket üretmez; dosya yoksa/geçersizse açık hata döner.</div>
+              <div class="field">
+                <label>PCAP Dosya Yolu</label>
+                <input id="pcap-path" type="text" placeholder="C:\Users\MSI\Downloads\capture.pcapng" style="width:100%">
+              </div>
+              <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+                <input id="pcap-max" type="number" value="200000" min="100" max="200000" style="max-width:140px" title="En fazla paket">
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="pcap-strings" checked> Yük stringleri tara</label>
+                <button class="btn bc" onclick="window.pcapAnalyze()" id="pcap-btn">🔎 Analiz Et</button>
+                <button class="btn bo" onclick="window.pcapStatus()">⚙ Durum</button>
+              </div>
+              <pre id="pcap-result" class="out" style="min-height:240px;max-height:460px;overflow:auto;margin-top:10px">PCAP analiz sonucu burada görünecek...</pre>
+            </div>
+          </div>
         </div>
 
         <!-- NMAP / ZENMAP PAGE - YENİ -->
@@ -4103,5 +4120,6 @@ function exSteps(){
         <script src="/js/security_tools.js?v=1"></script>
 <script src="/js/discovery.js?v=1"></script>
 <script src="/js/file_analysis.js?v=1"></script>
+<script src="/js/pcap.js?v=1"></script>
       </body>
       </html>
