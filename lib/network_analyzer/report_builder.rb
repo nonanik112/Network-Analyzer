@@ -970,11 +970,18 @@ module NetworkAnalyzer
                     st.map { |r| [r[:target], r[:status], r[:req_per_sec] || r[:rps], r[:total_requests] || r[:sent], r[:errors], r[:avg_ms] || r[:avg_latency_ms]] },
                     empty: 'Stres testi kaydı yok.')
 
-      fl = Array(@data.dig(:tests, :flood))
+      fl = Array(@data.dig(:tests, :flood)).uniq { |r| [r[:target], r[:type], r[:start_time] || r[:job_id]] }
+      fl_rows = fl.map do |r|
+        [r[:target], r[:type], r[:status], r[:packets_sent] || r[:sent], r[:req_per_sec], r[:duration],
+         r[:latency_ms], r[:latency_after_ms],
+         r[:packet_loss_pct], r[:packet_loss_after_pct],
+         r[:target_dropped] ? 'evet' : 'hayır']
+      end
       html << %(<h3>Flood / DoS testleri</h3>) +
-              table(['Hedef', 'Tür', 'Durum', 'Gönderilen', 'Süre (sn)'],
-                    fl.map { |r| [r[:target], r[:type], r[:status], r[:sent], r[:duration]] },
-                    empty: 'Flood testi kaydı yok.')
+              table(['Hedef', 'Tür', 'Durum', 'Gönderilen', 'RPS', 'Süre (sn)',
+                     'Gecikme öncesi (ms)', 'Gecikme sonrası (ms)', 'Kayıp öncesi (%)', 'Kayıp sonrası (%)',
+                     'Hedef düştü'],
+                    fl_rows, empty: 'Flood testi kaydı yok.')
 
       ex = Array(@data.dig(:tests, :exploit))
       html << %(<h3>Sömürü / exploit testleri</h3>) +
@@ -1402,10 +1409,51 @@ module NetworkAnalyzer
       list = Array(@data[:impact])
       html = notice ? %(<h3>Yetki bildirimi</h3>#{generic(notice)}) : ''
       rows = list.map do |r|
-        [r[:target], r[:status], r[:verified] ? 'evet' : 'hayır', truncate(r[:error] || r[:summary], 140)]
+        proof = r[:proof].is_a?(Hash) ? r[:proof] : {}
+        marker = proof[:marker_in_body] || proof[:marker_in_headers] ? 'yanıtla' : nil
+        detail = if r[:verified]
+                   "kanıt: #{r[:poc_type]}#{marker ? " / işaretçi #{marker} görüldü" : ''}"
+                 else
+                   truncate(r[:error] || r[:summary], 140)
+                 end
+        [r[:target], r[:poc_type] || r[:type], r[:status], r[:verified] ? 'evet' : 'hayır', detail]
       end
-      html + %(<h3>Etki doğrulama sonuçları</h3>) +
-        table(['Hedef', 'Durum', 'Doğrulanmış', 'Not'], rows, empty: 'Etki doğrulama kaydı yok.')
+      html << %(<h3>Etki doğrulama sonuçları</h3>) +
+              table(['Hedef', 'PoC', 'Durum', 'Doğrulanmış', 'Not'], rows,
+                    empty: 'Etki doğrulama kaydı yok. Impact sekmesinden onay + yetkili hedefle çalıştırın.')
+
+      proof_rows = list.flat_map do |r|
+        next [] unless r[:verified]
+        p = r[:proof].is_a?(Hash) ? r[:proof] : {}
+        base = p[:baseline].is_a?(Hash) ? p[:baseline] : {}
+        inj  = p[:injected].is_a?(Hash) ? p[:injected] : {}
+        rows = []
+        if base.any?
+          rows << [r[:target], r[:poc_type], 'Baseline', base[:status], base[:body_sha256],
+                   truncate(base[:body_excerpt], 60), 'istemci tarafı karşılaştırma']
+        end
+        if inj.any?
+          rows << [r[:target], r[:poc_type], 'Enjeksiyon', inj[:status], inj[:body_sha256],
+                   truncate(inj[:body_excerpt], 60),
+                   p[:marker_in_body] ? 'işaretçi yanıt gövdesinde görüldü' : 'işaretçi yanıtı doğrulanamadı']
+        end
+        rows << [r[:target], r[:poc_type], nil, nil, nil, nil, truncate(p[:note], 120)] if p[:note]
+        rows
+      end
+      unless proof_rows.empty?
+        html << %(<h3>Doğrulanmış kanıt detayı</h3>) +
+                table(['Hedef', 'PoC', 'İstek', 'HTTP', 'Body SHA-256', 'Alıntı', 'Not'],
+                      proof_rows, empty: 'Kanıt detayı yok.')
+      end
+
+      err_rows = list.select { |r| !r[:verified] && r[:error] }.map do |r|
+        [r[:target], r[:poc_type] || r[:type], r[:status], truncate(r[:error], 140)]
+      end
+      unless err_rows.empty?
+        html << %(<h3>Doğrulanamayan / engellenmiş</h3>) +
+                table(['Hedef', 'PoC', 'Durum', 'Hata'], err_rows, empty: 'Hata yok.')
+      end
+      html
     end
 
     def s_dr

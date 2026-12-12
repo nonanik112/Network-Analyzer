@@ -264,6 +264,11 @@ Gerçek hedeflerle yapılan testler:
 - `nessus` bölümü yalnızca tamamlanmış yerel Nessus-benzeri taramaları gösterir;
   iptal/hatalı tarama kanıt sayılmaz. Tablolar şablon, açık port, gerçek bulgu
   (port/servis/önem/doğrulama) ve ham kayıtları içerir.
+- `tests` bölümündeki Flood/DoS tablosu gerçek metrikleri taşır: gönderilen
+  paket, RPS, gecikme öncesi/sonrası (ms), paket kaybı öncesi/sonrası (%) ve
+  hedefin düşüp düşmediği. `impact` bölümü doğrulanmış PoC kanıtını
+  (baseline/enjeksiyon HTTP kodu, body SHA-256, işaretçi görünümü) ve
+  doğrulanamayan/engellenen testleri ayrı gösterir.
 
 ## Yasal uyarı
 
