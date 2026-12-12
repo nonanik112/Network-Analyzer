@@ -52,6 +52,7 @@ module NetworkAnalyzer
       'exploit'         => { label: 'Sömürü / Exploit',          group: 'Testler' },
       'impact'          => { label: 'Etki Doğrulama',            group: 'Testler' },
       'dr'              => { label: 'Dayanıklılık / DR',         group: 'Testler' },
+      'nessus'          => { label: 'Nessus Benzeri Tarama',     group: 'Testler' },
       'tools'           => { label: 'Araç Durumu',               group: 'Sistem' },
       'pentest'         => { label: 'Pentest Durumu',            group: 'Sistem' },
       'logs'            => { label: 'Olay Kayıtları',            group: 'Sistem' }
@@ -67,7 +68,7 @@ module NetworkAnalyzer
       'server' => {
         label: 'Sunucu',
         hint: 'Sunucu, port, yama ve kimlik odaklı',
-        sections: %w[summary methodology network ports vulnerabilities findings compliance authz security malware files logs]
+        sections: %w[summary methodology network ports vulnerabilities findings compliance authz nessus security malware files logs]
       },
       'data' => {
         label: 'Veri / Sızıntı',
@@ -77,7 +78,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit services firewall pcap files remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit services firewall pcap files remoteadmin xss impact nessus tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -164,6 +165,7 @@ module NetworkAnalyzer
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
+        'nessus' => evidence_count(ev['nessus'] || ev[:nessus]),
         'tools' => tool_count(data[:tools]),
         'pentest' => data[:pentest].is_a?(Hash) && !data[:pentest].empty? ? 1 : 0,
         'logs' => Array(data[:logs]).size
@@ -360,6 +362,7 @@ module NetworkAnalyzer
              when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
+             when 'nessus'          then s_nessus
              when 'tools'           then s_tools
              when 'pentest'         then s_pentest
              when 'logs'            then s_logs
@@ -1411,6 +1414,56 @@ module NetworkAnalyzer
       table(['ID', 'Tür', 'Hedef', 'Durum', 'Hata'], rows, empty: 'Dayanıklılık/DR kaydı yok.')
     end
 
+    def s_nessus
+      entries = evidence_for('nessus')
+      if entries.empty?
+        return '<p class="muted">Nessus benzeri tarama kaydı yok. Keşif+ sekmesindeki Nessus Tarama ' \
+               'panelinden gerçek yerel orkestratörü çalıştırın. Tamamlanmamış/hatalı taramalar ' \
+               'rapora girmez.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        disc = d[:discovery].is_a?(Hash) ? d[:discovery] : {}
+        [d[:template_name] || d[:template], d[:target], d[:status],
+         Array(disc[:open_ports]).size, Array(d[:findings]).size, d[:source], e[:recorded_at]]
+      end
+      html = table(['Şablon', 'Hedef', 'Durum', 'Açık port', 'Bulgu', 'Kaynak', 'Zaman'],
+                   rows, empty: 'Nessus tarama kaydı yok.')
+
+      finding_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:findings]).map do |f|
+          [f[:target], f[:port], f[:service], f[:title], f[:severity],
+           f[:verified] ? 'evet' : 'hayır', f[:source]]
+        end
+      end
+      unless finding_rows.empty?
+        html << %(<h3>Bulgular</h3>) +
+                table(['Hedef', 'Port', 'Servis', 'Başlık', 'Önem', 'Doğrulanmış', 'Kaynak'],
+                      finding_rows, empty: 'Bulgu yok.')
+      end
+
+      port_rows_nessus = entries.flat_map do |e|
+        d = e[:data] || {}
+        disc = d[:discovery].is_a?(Hash) ? d[:discovery] : {}
+        Array(disc[:open_ports]).map do |p|
+          if p.is_a?(Hash)
+            [d[:target], p[:port] || p['port'], p[:service] || p['service'], disc[:source]]
+          else
+            [d[:target], p, nil, disc[:source]]
+          end
+        end
+      end
+      unless port_rows_nessus.empty?
+        html << %(<h3>Açık portlar</h3>) +
+                table(['Hedef', 'Port', 'Servis', 'Keşif kaynağı'], port_rows_nessus, empty: 'Açık port yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
     def s_tools
       st = @data[:tools]
       return '<p class="muted">Araç durumu alınamadı.</p>' unless st
@@ -1504,6 +1557,7 @@ module NetworkAnalyzer
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],
+        'nessus' => %i[],
         'tools' => %i[tools],
         'pentest' => %i[pentest],
         'logs' => %i[logs]
@@ -1514,7 +1568,8 @@ module NetworkAnalyzer
       # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap].include?(section)
+          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap
+                         dns_enum firewall risk mitre cloud nessus].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?

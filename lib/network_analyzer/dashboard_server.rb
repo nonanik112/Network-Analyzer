@@ -7357,6 +7357,14 @@ module NetworkAnalyzer
 
           results[:end_time] = Time.now.iso8601
           STATE_MUTEX.synchronize { STATE[:nessus_tasks][task_id] = results }
+          if results[:status] == 'completed' && defined?(NetworkAnalyzer::EvidenceStore)
+            STATE_MUTEX.synchronize do
+              NetworkAnalyzer::EvidenceStore.record(
+                STATE, section: 'nessus', target: target, status: 'completed',
+                source: 'nessus/scan', data: results
+              )
+            end
+          end
           if results[:status] == 'cancelled'
             nessus_emit(task_id, 'nessus_cancelled', results)
           else
