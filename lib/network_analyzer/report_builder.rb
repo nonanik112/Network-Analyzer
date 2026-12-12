@@ -17,6 +17,9 @@ module NetworkAnalyzer
       'network'         => { label: 'Ağ & Arayüz',               group: 'Ağ' },
       'devices'         => { label: 'Cihaz Envanteri',           group: 'Ağ' },
       'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
+      'nmap'            => { label: 'Nmap Taramaları',           group: 'Testler' },
+      'auxiliary'       => { label: 'Auxiliary Modülleri',       group: 'Testler' },
+      'payload'         => { label: 'Payload Üretimi (msfvenom)', group: 'Testler' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_enum'        => { label: 'DNS Numaralandırma (A/MX/NS/TXT)', group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
@@ -78,7 +81,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit services firewall pcap files remoteadmin xss impact nessus tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload services firewall pcap files remoteadmin xss impact nessus tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -88,7 +91,7 @@ module NetworkAnalyzer
       'network' => {
         label: 'Ağ Keşfi',
         hint: 'Ağ, cihaz, port, DNS ve izleme',
-        sections: %w[summary methodology network devices ports dns dns_enum traceroute ping sniffnet wireless baseline services firewall cloud pcap security logs]
+        sections: %w[summary methodology network devices ports nmap dns dns_enum traceroute ping sniffnet wireless baseline services firewall cloud pcap security logs]
       },
       'all' => {
         label: 'Hepsi',
@@ -162,6 +165,9 @@ module NetworkAnalyzer
         'wireless' => data[:wireless].is_a?(Hash) ? 1 : 0,
         'baseline' => data[:baseline].is_a?(Hash) ? 1 : 0,
         'tests' => %i[portscan stress flood exploit remote].sum { |k| Array(tests[k]).size },
+        'nmap' => Array(data[:nmap]).size,
+        'auxiliary' => Array(data[:auxiliary]).size,
+        'payload' => Array(data[:payloads]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
@@ -359,6 +365,9 @@ module NetworkAnalyzer
              when 'wireless'        then s_wireless
              when 'baseline'        then s_baseline
              when 'tests'           then s_tests
+             when 'nmap'            then s_nmap
+             when 'auxiliary'       then s_auxiliary
+             when 'payload'         then s_payload
              when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
@@ -997,6 +1006,111 @@ module NetworkAnalyzer
       html
     end
 
+    def s_nmap
+      list = Array(@data[:nmap])
+      if list.empty?
+        return '<p class="muted">Nmap taraması kaydı yok. Nmap sekmesinden yetkili hedefte gerçek nmap ' \
+               'binary taraması çalıştırın. Binary yoksa kayıt üretilmez (fail-closed).</p>'
+      end
+
+      rows = list.map do |r|
+        v = r[:verification].is_a?(Hash) ? r[:verification] : {}
+        [r[:target], r[:scan_type], r[:status], Array(r[:open_ports]).size, r[:command] || r[:scan_flags],
+         v[:verified] ? 'doğrulandı' : v[:verified] == false ? 'doğrulanamadı' : '-', r[:start_time]]
+      end
+      html = table(['Hedef', 'Tür', 'Durum', 'Açık port', 'Komut / bayrak', 'Doğrulama', 'Başlangıç'],
+                   rows, empty: 'Nmap kaydı yok.')
+
+      port_rows_n = list.flat_map do |r|
+        Array(r[:open_ports]).map do |p|
+          if p.is_a?(Hash)
+            [r[:target], p[:port] || p['port'], p[:service] || p['service'],
+             p[:state] || p['state'], p[:product].is_a?(Hash) ? p[:product][:name] : (p[:product] || p['product'])]
+          else
+            [r[:target], p, nil, nil, nil]
+          end
+        end
+      end
+      unless port_rows_n.empty?
+        html << %(<h3>Açık portlar</h3>) +
+                table(['Hedef', 'Port', 'Servis', 'Durum', 'Ürün'], port_rows_n.uniq, empty: 'Açık port yok.')
+      end
+
+      vuln_rows = list.flat_map do |r|
+        (Array(r[:vulnerabilities]) + Array(r[:security_audit])).map do |v|
+          next nil unless v.is_a?(Hash)
+          [r[:target], v[:port] || v[:id], v[:service] || v[:name], v[:title] || v[:finding], v[:severity]]
+        end.compact
+      end
+      unless vuln_rows.empty?
+        html << %(<h3>Bulgular</h3>) +
+                table(['Hedef', 'Port', 'Servis', 'Başlık', 'Önem'], vuln_rows.uniq, empty: 'Nmap bulgusu yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
+    def s_auxiliary
+      list = Array(@data[:auxiliary])
+      if list.empty?
+        return '<p class="muted">Auxiliary/modül kaydı yok. Auxiliary sekmesinden gerçek bir yerel modül ' \
+               '(scanner_port, scanner_smb, gather_dns vb.) çalıştırın. Sonuç hedefte oturumdaki gerçek ' \
+               'gözlemlerden üretilir.</p>'
+      end
+
+      rows = list.map do |r|
+        data = r[:data]
+        detail = if data.is_a?(Array)
+                   "#{data.length} kayıt"
+                 elsif data.is_a?(Hash) && data[:open_ports]
+                   "#{Array(data[:open_ports]).length} açık port"
+                 elsif data.is_a?(Hash) && data[:packets_sent]
+                   "#{data[:packets_sent]} paket"
+                 elsif data.is_a?(Hash) && data[:error]
+                   truncate(data[:error], 80)
+                 else
+                   data.is_a?(Hash) ? "#{data.length} alan" : '-'
+                 end
+        [r[:module], r[:target], r[:status], detail, r[:duration].to_f.round(2), (r[:module] == :dos_synflood ? 'flood' : 'scan')]
+      end
+      html = table(['Modül', 'Hedef', 'Durum', 'Sonuç', 'Süre (sn)', 'Tür'], rows, empty: 'Auxiliary kaydı yok.')
+
+      rec_rows = list.flat_map do |r|
+        Array(r[:data]).first(60).map do |rec|
+          next nil unless rec.is_a?(Hash)
+          rec[:error] ? [r[:module], r[:target], 'error', truncate(rec[:error], 100)] :
+                        [r[:module], r[:target], rec[:port] || rec[:ip] || rec[:host] || '-',
+                         rec[:service] || rec[:product] || rec[:state] || '-']
+        end.compact
+      end
+      unless rec_rows.empty?
+        html << %(<h3>Kayıtlar</h3>) +
+                table(['Modül', 'Hedef', 'Port/Host', 'Servis'], rec_rows, empty: 'Kayıt yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
+    def s_payload
+      list = Array(@data[:payloads])
+      if list.empty?
+        return '<p class="muted">Payload üretimi kaydı yok. Payload sekmesinden gerçek bir msfvenom ' \
+               'komutu üretin; buraya yalnızca hazırlanan komut ve parametreleri (dosya oluşturulmadan) işlenir.</p>'
+      end
+
+      rows = list.reverse.map do |r|
+        [r[:type], r[:payload], "#{r[:platform]}/#{r[:arch]}",
+         r[:lhost] ? "#{r[:lhost]}:#{r[:lport]}" : "LPORT=#{r[:lport]}",
+         r[:output_file] || '-', r[:command], r[:generated] == true ? 'evet' : 'hayır']
+      end
+      html = table(['Tür', 'Modül', 'Platform/Arch', 'LHOST:LPORT', 'Dosya', 'Komut', 'Dosya üretildi'],
+                   rows, empty: 'Payload kaydı yok.')
+      html << %(<p class="muted">Yalnızca komut üretilir; hiçbir dosya oluşturulmaz, indirilmez veya çalıştırılmaz. Komutu yetkili ortamda msfvenom ile çalıştırın.</p>)
+      html
+    end
+
     def s_risk
       entries = evidence_for('risk')
       if entries.empty?
@@ -1559,6 +1673,7 @@ module NetworkAnalyzer
         siem: @data[:siem], osint: @data[:osint], osinthunter: @data[:osinthunter],
         security: @data[:security], tests: @data[:tests], impact: @data[:impact],
         impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
+        nmap: @data[:nmap], auxiliary: @data[:auxiliary], payloads: @data[:payloads],
         pentest: @data[:pentest], logs: @data[:logs],
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
@@ -1602,6 +1717,9 @@ module NetworkAnalyzer
         'wireless' => %i[wireless],
         'baseline' => %i[baseline],
         'tests' => %i[tests],
+        'nmap' => %i[nmap],
+        'auxiliary' => %i[auxiliary],
+        'payload' => %i[payloads],
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],

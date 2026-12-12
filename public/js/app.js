@@ -1460,6 +1460,27 @@ window.generatePayload = async function() {
     ].join('\n'));
     if(copyBtn) copyBtn.disabled=false;
     clog('payload',`Komut hazır: ${module}`,'ok');
+
+    // Üretilen gerçek komutu rapor havuzuna kaydet (dosya oluşturulmaz; salt kayıt).
+    // Başarısızlık kullanıcı akışını bozmaz; yalnızca log'a yazılır.
+    api('/api/metasploit/payload', {
+      method: 'POST',
+      body: {
+        payload_type: payType,
+        options: {
+          lhost: lhost,
+          lport: lport,
+          platform: platform,
+          arch: arch,
+          file: file,
+          command: cmd
+        }
+      }
+    }).then(function (res) {
+      if (res && res.error) clog('payload', 'Kayıt hatası: ' + res.error, 'err');
+    }).catch(function (e) {
+      clog('payload', 'Rapor kaydı başarısız: ' + e.message, 'warn');
+    });
   } finally {
     btn('payload-btn',false);
   }
