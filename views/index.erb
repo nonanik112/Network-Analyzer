@@ -489,6 +489,7 @@
           <div class="tab" data-tab="stego"><span class="icon">🖼</span> Stego</div>
           <div class="tab" data-tab="hashcrack"><span class="icon">🔓</span> Hash Cracking</div>
           <div class="tab" data-tab="wireless"><span class="icon">📡</span> Wireless</div>
+          <div class="tab" data-tab="discoveryplus"><span class="icon">🧩</span> Keşif+</div>
         </nav>
         <div class="hstats">
           <div class="hstat"><div class="v"><span class="dot"></span></div><div class="k">LIVE</div></div>
@@ -4111,6 +4112,67 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- KEŞİF+ : arayüzde gizli kalmış gerçek motorlar -->
+        <div class="page" id="p-discoveryplus">
+          <div class="p">
+            <div class="pt"><span class="ico">🧩</span> Keşif+ — Gizli Kalan Gerçek Motorlar</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:12px">
+                Bu panelde daha önce yalnızca API üzerinden erişilebilen gerçek motorlar
+                yüzeye çıkarılır. Sonuçlar uydurulmaz: DNS kayıtları gerçek çözücüden,
+                güvenlik duvarı parmak izi gerçek TTL + TCP durumundan, trafik/cihaz/skor
+                ise bu oturumda toplanmış gerçek sayaçlardan gelir. Yetkisiz hedefler
+                <code>AuthzScope</code> tarafından reddedilir.
+              </div>
+
+              <div class="g2">
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">DNS NUMARALANDIRMA</h4>
+                  <div class="row">
+                    <input id="dp-domain" type="text" placeholder="example.com" style="flex:1">
+                    <button class="btn bc" onclick="window.dpDnsEnum()">🔎 Sorgula</button>
+                  </div>
+                  <pre id="dp-dns-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">A/MX/NS/TXT kayıtları burada görünecek.</pre>
+                </div>
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">GÜVENLİK DUVARI PARMAK İZİ</h4>
+                  <div class="row">
+                    <input id="dp-fw-target" type="text" placeholder="ağ geçidi / yetkili hedef" style="flex:1">
+                    <button class="btn bc" onclick="window.dpFirewall()">🛡 Analiz</button>
+                  </div>
+                  <pre id="dp-fw-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">TTL ve port durumları burada görünecek.</pre>
+                </div>
+              </div>
+
+              <div class="g2" style="margin-top:14px">
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">TRAFİK ANALİZİ</h4>
+                  <button class="btn bo" onclick="window.dpTraffic()">📈 Analiz Et</button>
+                  <pre id="dp-traffic-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">Oturum sayaçları burada görünecek.</pre>
+                </div>
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">BİLİNMEYEN CİHAZLAR</h4>
+                  <button class="btn bo" onclick="window.dpUnknown()">❓ Listele</button>
+                  <pre id="dp-unknown-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">Kimliği belirsiz cihazlar burada görünecek.</pre>
+                </div>
+              </div>
+
+              <div class="g2" style="margin-top:14px">
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">GÜVENLİK SKORU</h4>
+                  <button class="btn bo" onclick="window.dpScore()">🧮 Hesapla</button>
+                  <pre id="dp-score-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">Gerçek durum verisinden skor burada görünecek.</pre>
+                </div>
+                <div>
+                  <h4 style="font-size:11px;color:var(--td);margin-bottom:6px">YEREL BAĞLANTI DURUMU</h4>
+                  <button class="btn bo" onclick="window.dpConnection()">🔌 Durum</button>
+                  <pre id="dp-conn-result" class="out" style="min-height:150px;max-height:300px;overflow:auto;margin-top:8px">Arayüz/ağ geçidi durumu burada görünecek.</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </main>
        <script src="/js/worldmap.js"></script>
 <script src="/js/osintmap.js"></script>
@@ -4122,5 +4184,6 @@ function exSteps(){
 <script src="/js/discovery.js?v=1"></script>
 <script src="/js/file_analysis.js?v=1"></script>
 <script src="/js/pcap.js?v=1"></script>
+<script src="/js/discovery_plus.js?v=1"></script>
       </body>
       </html>

@@ -221,13 +221,13 @@ Mevcut `.pcap`/`.pcapng` dosyalarını çevrimdışı ve salt-okunur ayrıştır
 
 ## Rapor entegrasyonu
 
-`ReportBuilder` artık 38 bölüm ve 7 şablon sunar. Yeni bölümler:
+`ReportBuilder` artık 40 bölüm ve 7 şablon sunar. Yeni bölümler:
 
-`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `exploit`, `services`, `files`, `pcap`.
+`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `dns_enum`, `firewall`, `exploit`, `services`, `files`, `pcap`.
 
-- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `files`, `pcap` eklendi.
-- `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services`, `pcap` eklendi.
-- `web` şablonuna `webposture`, `dns_hygiene` eklendi.
+- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `firewall`, `files`, `pcap` eklendi.
+- `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services`, `dns_enum`, `firewall`, `pcap` eklendi.
+- `web` şablonuna `webposture`, `dns_enum`, `dns_hygiene` eklendi.
 - `data` şablonuna `stego`, `hash`, `dns_hygiene`, `files` eklendi.
 - `server` şablonuna `malware`, `files` eklendi.
 - `all` şablonu tüm bölümleri içerir.
@@ -260,7 +260,7 @@ Gerçek hedeflerle yapılan testler:
 - Stego: BMP LSB `SECRET`, trailing ZIP imzası ve 14 bayt ek veri bulundu.
 - Hash: MD5/SHA-256 `password` çözüldü; geçersiz format reddedildi.
 - Wireless: `netsh` çalıştı, görünür ağ yoksa boş liste döndü (sahte ağ yok).
-- Rapor: 38 bölüm, `pentest` şablonu 18 bölüm, yeni bölümler HTML'de mevcut.
+- Rapor: 40 bölüm, `pentest` şablonu 19 bölüm, yeni bölümler HTML'de mevcut.
 
 ## Yasal uyarı
 

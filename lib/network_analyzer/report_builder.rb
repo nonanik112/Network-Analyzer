@@ -18,8 +18,10 @@ module NetworkAnalyzer
       'devices'         => { label: 'Cihaz Envanteri',           group: 'Ağ' },
       'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
+      'dns_enum'        => { label: 'DNS Numaralandırma (A/MX/NS/TXT)', group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
       'services'        => { label: 'Servis Keşfi (mDNS/SSDP/SNMP/SMB)', group: 'Ağ' },
+      'firewall'        => { label: 'Güvenlik Duvarı Parmak İzi', group: 'Ağ' },
       'pcap'            => { label: 'PCAP Analizi (Çevrimdışı)', group: 'Ağ' },
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
@@ -57,7 +59,7 @@ module NetworkAnalyzer
       'web' => {
         label: 'Sadece Web',
         hint: 'Web uygulaması / HTTP / TLS odaklı',
-        sections: %w[summary methodology web webposture dns dns_hygiene vulnerabilities findings security]
+        sections: %w[summary methodology web webposture dns dns_enum dns_hygiene vulnerabilities findings security]
       },
       'server' => {
         label: 'Sunucu',
@@ -72,7 +74,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services pcap files remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services firewall pcap files remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -82,7 +84,7 @@ module NetworkAnalyzer
       'network' => {
         label: 'Ağ Keşfi',
         hint: 'Ağ, cihaz, port, DNS ve izleme',
-        sections: %w[summary methodology network devices ports dns traceroute ping sniffnet wireless baseline services pcap security logs]
+        sections: %w[summary methodology network devices ports dns dns_enum traceroute ping sniffnet wireless baseline services firewall pcap security logs]
       },
       'all' => {
         label: 'Hepsi',
@@ -125,8 +127,10 @@ module NetworkAnalyzer
         'devices' => Array(data[:devices]).size,
         'ports' => ports,
         'dns' => Array(data[:dns]).size,
+        'dns_enum' => evidence_count(ev['dns_enum'] || ev[:dns_enum]),
         'dns_hygiene' => evidence_count(ev['dns_hygiene'] || ev[:dns_hygiene]),
         'services' => evidence_count(ev['services'] || ev[:services]),
+        'firewall' => evidence_count(ev['firewall'] || ev[:firewall]),
         'pcap' => evidence_count(ev['pcap'] || ev[:pcap]),
         'traceroute' => Array(data[:traceroute]).size,
         'ping' => Array(data[:ping]).size,
@@ -316,8 +320,10 @@ module NetworkAnalyzer
              when 'devices'         then s_devices
              when 'ports'           then s_ports
              when 'dns'             then s_dns
+             when 'dns_enum'        then s_dns_enum
              when 'dns_hygiene'     then s_dns_hygiene
              when 'services'        then s_services
+             when 'firewall'        then s_firewall
              when 'pcap'            then s_pcap
              when 'traceroute'      then s_traceroute
              when 'ping'            then s_ping
@@ -972,6 +978,84 @@ module NetworkAnalyzer
       html
     end
 
+    def s_dns_enum
+      entries = evidence_for('dns_enum')
+      if entries.empty?
+        return '<p class="muted">DNS numaralandırma kaydı yok. Keşif+ sekmesindeki DNS Numaralandırma ' \
+               'panelinden gerçek bir A/MX/NS/TXT sorgusu çalıştırın.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        rec = d[:records] || {}
+        [d[:domain] || e[:target], Array(rec[:A]).size, Array(rec[:MX]).size,
+         Array(rec[:NS]).size, Array(rec[:TXT]).size, e[:recorded_at]]
+      end
+      html = table(['Domain', 'A', 'MX', 'NS', 'TXT', 'Zaman'], rows, empty: 'DNS kaydı yok.')
+
+      a_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d.dig(:records, :A)).map { |ip| [d[:domain] || e[:target], 'A', ip] }
+      end
+      unless a_rows.empty?
+        html << %(<h3>A kayıtları</h3>) + table(['Domain', 'Tür', 'Değer'], a_rows, empty: 'A kaydı yok.')
+      end
+
+      mx_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d.dig(:records, :MX)).map do |mx|
+          [d[:domain] || e[:target], mx[:pref], mx[:exchange]]
+        end
+      end
+      unless mx_rows.empty?
+        html << %(<h3>MX kayıtları</h3>) + table(['Domain', 'Öncelik', 'Sunucu'], mx_rows, empty: 'MX kaydı yok.')
+      end
+
+      other_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        rec = d[:records] || {}
+        Array(rec[:NS]).map { |x| [d[:domain] || e[:target], 'NS', x] } +
+          Array(rec[:TXT]).map { |x| [d[:domain] || e[:target], 'TXT', truncate(x, 200)] }
+      end
+      unless other_rows.empty?
+        html << %(<h3>NS / TXT kayıtları</h3>) + table(['Domain', 'Tür', 'Değer'], other_rows, empty: 'Kayıt yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def s_firewall
+      entries = evidence_for('firewall')
+      if entries.empty?
+        return '<p class="muted">Güvenlik duvarı parmak izi kaydı yok. Keşif+ sekmesindeki Güvenlik Duvarı ' \
+               'paneline yetkili bir hedef girip analiz çalıştırın.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        ports = d[:ports].is_a?(Hash) ? d[:ports] : {}
+        open_ports = ports.select { |_p, st| st.to_s == 'open' }.keys.sort
+        filtered = ports.select { |_p, st| st.to_s == 'filtered' }.keys.sort
+        [d[:target] || e[:target], d[:ttl], d[:firewall_type],
+         open_ports.join(', '), filtered.join(', '), e[:recorded_at]]
+      end
+      html = table(['Hedef', 'TTL', 'Tahmini Duvar', 'Açık', 'Filtreli', 'Zaman'], rows,
+                   empty: 'Güvenlik duvarı kaydı yok.')
+
+      port_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        ports = d[:ports].is_a?(Hash) ? d[:ports] : {}
+        ports.map { |port, st| [d[:target] || e[:target], port, st] }
+      end
+      unless port_rows.empty?
+        html << %(<h3>Port durumları</h3>) + table(['Hedef', 'Port', 'Durum'], port_rows, empty: 'Port yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
     def s_dns_hygiene
       entries = evidence_for('dns_hygiene')
       return '<p class="muted">DNS/e-posta hijyeni kaydı yok. OSINT sekmesindeki DNS Hijyeni panelinden gerçek bir sorgu çalıştırın.</p>' if entries.empty?
@@ -1285,8 +1369,10 @@ module NetworkAnalyzer
         'devices' => %i[devices],
         'ports' => %i[tests assets],
         'dns' => %i[dns],
+        'dns_enum' => %i[],
         'dns_hygiene' => %i[],
         'services' => %i[],
+        'firewall' => %i[],
         'pcap' => %i[],
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],

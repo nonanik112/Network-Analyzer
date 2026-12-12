@@ -55,7 +55,7 @@
   // ------------------------------------------------------------ navigation
   var GROUPS = {
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
-    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'dns'],
+    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'dns', 'discoveryplus'],
     'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'assets', 'malware', 'dr', 'impact'],
     'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest'],
     'OSINT': ['osint', 'osinthunter', 'netsoc'],

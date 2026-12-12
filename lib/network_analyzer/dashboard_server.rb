@@ -275,7 +275,9 @@ module NetworkAnalyzer
       '/api/detection/' => 'siem',
       '/api/discovery/' => 'services',
       '/api/file/' => 'files',
-      '/api/pcap/' => 'pcap'
+      '/api/pcap/' => 'pcap',
+      '/api/dns/' => 'dns_enum',
+      '/api/analyze/firewall' => 'firewall'
     }.freeze
     EVIDENCE_SKIP = %w[
       /api/osint/status /api/osint/leak-config /api/osint/playbook
@@ -304,6 +306,9 @@ module NetworkAnalyzer
       parsed = JSON.parse(body) rescue nil
       next unless parsed.is_a?(Hash)
       next if parsed['error'] && !parsed['status']
+      # Başarısız/engellenmiş çalıştırmalar kanıt sayılmaz; bölümü "dolu"
+      # göstermez. Yalnızca gerçek sonuç kaydedilir.
+      next if parsed['error'] && %w[error denied refused unavailable].include?(parsed['status'].to_s)
 
       record_evidence(
         section, parsed,
@@ -3802,15 +3807,14 @@ module NetworkAnalyzer
     get '/api/network/ips' do
       content_type :json
       ips = STATE_MUTEX.synchronize do
-        (STATE[:discovered_ips] || []) + 
-        (STATE[:current_network] ? [STATE[:current_network][:ip]] : []) +
-        ['8.8.8.8', '1.1.1.1']
-      end.uniq
-      
-      { 
+        (STATE[:discovered_ips] || []) +
+        (STATE[:current_network] ? [STATE[:current_network][:ip]] : [])
+      end.compact.map(&:to_s).reject(&:empty?).uniq
+      {
         ips: ips,
         current_network: STATE[:current_network],
-        gateway: STATE[:gateway]
+        gateway: STATE[:gateway],
+        note: 'Yalnızca bu oturumda gerçekten keşfedilen adresler; sabit/sahte IP eklenmez.'
       }.to_json
     end
 
@@ -4298,8 +4302,19 @@ module NetworkAnalyzer
     post '/api/analyze/firewall' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      target = safe_target(body['target'] || STATE[:gateway] || '8.8.8.8')
-      return { error: 'invalid_target' }.to_json unless target
+      target = safe_target(body['target'].to_s.strip.empty? ? STATE_MUTEX.synchronize { STATE[:gateway] } : body['target'])
+      return { status: 'error', error: 'invalid_target', simulated: false }.to_json unless target
+
+      if defined?(NetworkAnalyzer::AuthzScope)
+        allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(target, 'vuln')
+        unless allowed
+          return { status: 'error', error: 'target_out_of_scope', target: target,
+                   detail: scope_info.to_s, simulated: false }.to_json
+        end
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'firewall_fingerprint', target: target, result: { method: 'ttl_and_tcp_probe' }
+        )
+      end
 
       begin
         output, _status = Open3.capture2e(*safe_ping_argv(target, count: 1, timeout_sec: 2))
@@ -4335,7 +4350,8 @@ module NetworkAnalyzer
       probe_threads.each(&:join)
       filtered = filtered.sort.to_h
 
-      { target: target, ttl: ttl, firewall_type: fw_type, ports: filtered }.to_json
+      { target: target, ttl: ttl, firewall_type: fw_type, ports: filtered,
+        status: 'completed', simulated: false }.to_json
     end
 
     get '/api/threats' do
@@ -5973,10 +5989,21 @@ module NetworkAnalyzer
     post '/api/dns/enum' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}
-      domain = body['domain'].to_s.strip
-      return { error: 'No domain' }.to_json if domain.empty?
+      domain = safe_target(body['domain'].to_s.strip)
+      return { status: 'error', error: 'invalid_domain', simulated: false }.to_json unless domain
 
-      results = { domain: domain, records: {}, timestamp: Time.now.to_s }
+      if defined?(NetworkAnalyzer::AuthzScope)
+        allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(domain, 'scan')
+        unless allowed
+          return { status: 'error', error: 'target_out_of_scope', domain: domain,
+                   detail: scope_info.to_s, simulated: false }.to_json
+        end
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'dns_enumeration', target: domain, result: { record_types: %w[A MX NS TXT] }
+        )
+      end
+
+      results = { domain: domain, records: {}, status: 'completed', simulated: false, timestamp: Time.now.to_s }
       resolver = Resolv::DNS.new
       begin
         results[:records][:A]   = resolver.getresources(domain, Resolv::DNS::Resource::IN::A).map { |r| r.address.to_s }

@@ -10,7 +10,7 @@ Amaç: Toplanan gerçek yerel verilerden, **işin türüne göre** yalnızca ilg
 
 1. **Hazır kapsam şablonu** — Sadece Web, Sunucu, Veri / Sızıntı, Sızma Testi, DoS / Dayanıklılık, Ağ Keşfi, Hepsi.
 2. **Meta alanları** — rapor başlığı, müşteri/varlık, operatör, not.
-3. **Rapor bölümleri** — gruplara ayrılmış 38 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
+3. **Rapor bölümleri** — gruplara ayrılmış 40 onay kutusu. Her bölümün yanında gerçek kayıt sayısı görünür; **Veri Olanlar** varsayılan olarak yalnızca kaydı bulunan bölümleri işaretler. Şablon seçimi kutuları otomatik doldurur; elle değişiklik yapılırsa kapsam `custom` olur.
 4. **Çıktı biçimi** — HTML, JSON, terminal metni veya yerel headless tarayıcı (`pdf_exporter.rb`) ile gerçek PDF. PDF aracı yoksa `unavailable` döner; sahte PDF üretilmez.
 4. **Format** — HTML (yazdırılabilir) veya JSON (makine okunur).
 5. **Rapor Oluştur** — raporu üretir; önizleme iframe içinde açılır ve indirme bağlantısı verilir.
