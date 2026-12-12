@@ -277,13 +277,17 @@ module NetworkAnalyzer
       '/api/file/' => 'files',
       '/api/pcap/' => 'pcap',
       '/api/dns/' => 'dns_enum',
-      '/api/analyze/firewall' => 'firewall'
+      '/api/analyze/firewall' => 'firewall',
+      '/api/risk/' => 'risk',
+      '/api/mitre/' => 'mitre'
     }.freeze
     EVIDENCE_SKIP = %w[
       /api/osint/status /api/osint/leak-config /api/osint/playbook
       /api/siem/status /api/detection/status
       /api/file/status
       /api/pcap/status
+      /api/risk/status
+      /api/mitre/status
     ].freeze
 
     after do
@@ -309,6 +313,7 @@ module NetworkAnalyzer
       # Başarısız/engellenmiş çalıştırmalar kanıt sayılmaz; bölümü "dolu"
       # göstermez. Yalnızca gerçek sonuç kaydedilir.
       next if parsed['error'] && %w[error denied refused unavailable].include?(parsed['status'].to_s)
+      next if %w[unavailable skipped empty].include?(parsed['status'].to_s)
 
       record_evidence(
         section, parsed,
@@ -5750,7 +5755,11 @@ module NetworkAnalyzer
     get '/api/cloud/discover' do
       content_type :json
       begin
-        NetworkAnalyzer::CloudDetector.new.detect_environment.to_json
+        result = NetworkAnalyzer::CloudDetector.new.detect_environment
+        if result.is_a?(Hash) && %w[completed observed].include?(result[:status].to_s)
+          record_evidence('cloud', result, source: 'cloud/discover')
+        end
+        result.to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
       end

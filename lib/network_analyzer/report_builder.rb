@@ -22,6 +22,7 @@ module NetworkAnalyzer
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
       'services'        => { label: 'Servis Keşfi (mDNS/SSDP/SNMP/SMB)', group: 'Ağ' },
       'firewall'        => { label: 'Güvenlik Duvarı Parmak İzi', group: 'Ağ' },
+      'cloud'           => { label: 'Bulut / Container Ortamı',   group: 'Ağ' },
       'pcap'            => { label: 'PCAP Analizi (Çevrimdışı)', group: 'Ağ' },
       'traceroute'      => { label: 'Traceroute',                group: 'Ağ' },
       'ping'            => { label: 'Ping / Erişilebilirlik',    group: 'Ağ' },
@@ -29,6 +30,8 @@ module NetworkAnalyzer
       'webposture'      => { label: 'Web Duruşu (Posture)',       group: 'Web' },
       'vulnerabilities' => { label: 'Zafiyetler',                group: 'Güvenlik' },
       'findings'        => { label: 'Bulgular (Findings)',       group: 'Güvenlik' },
+      'risk'            => { label: 'Risk Skoru & Kontroller',    group: 'Güvenlik' },
+      'mitre'           => { label: 'MITRE ATT&CK Eşlemesi',      group: 'Güvenlik' },
       'security'        => { label: 'Güvenlik Skoru',            group: 'Güvenlik' },
       'compliance'      => { label: 'Uyumluluk / Yama',          group: 'Güvenlik' },
       'authz'           => { label: 'Yetki Kapsamı & Kimlik',    group: 'Güvenlik' },
@@ -74,7 +77,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings authz tests exploit services firewall pcap files remoteadmin xss impact tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit services firewall pcap files remoteadmin xss impact tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -84,7 +87,7 @@ module NetworkAnalyzer
       'network' => {
         label: 'Ağ Keşfi',
         hint: 'Ağ, cihaz, port, DNS ve izleme',
-        sections: %w[summary methodology network devices ports dns dns_enum traceroute ping sniffnet wireless baseline services firewall pcap security logs]
+        sections: %w[summary methodology network devices ports dns dns_enum traceroute ping sniffnet wireless baseline services firewall cloud pcap security logs]
       },
       'all' => {
         label: 'Hepsi',
@@ -138,6 +141,9 @@ module NetworkAnalyzer
         'webposture' => evidence_count(ev['webposture'] || ev[:webposture]),
         'vulnerabilities' => [vulnerability_items(data).size, evidence_count(ev['vulnerabilities'] || ev[:vulnerabilities])].max,
         'findings' => findings[:total].to_i,
+        'risk' => evidence_count(ev['risk'] || ev[:risk]),
+        'mitre' => evidence_count(ev['mitre'] || ev[:mitre]),
+        'cloud' => evidence_count(ev['cloud'] || ev[:cloud]),
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
         'compliance' => Array(data[:compliance_tasks]).size,
         'authz' => authz_count(data[:authz]),
@@ -331,6 +337,9 @@ module NetworkAnalyzer
              when 'webposture'      then s_webposture
              when 'vulnerabilities' then s_vulnerabilities
              when 'findings'        then s_findings
+             when 'risk'            then s_risk
+             when 'mitre'           then s_mitre
+             when 'cloud'           then s_cloud
              when 'security'        then s_security
              when 'compliance'      then s_compliance
              when 'authz'           then s_authz
@@ -978,6 +987,98 @@ module NetworkAnalyzer
       html
     end
 
+    def s_risk
+      entries = evidence_for('risk')
+      if entries.empty?
+        return '<p class="muted">Risk analizi kaydı yok. Güvenlik sekmesindeki Risk panelinden ' \
+               'gerçek bulgular üzerinde analiz çalıştırın.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        s = d[:summary] || {}
+        sev = s[:severity_counts] || {}
+        [s[:findings_total], s[:scored_count], s[:max_cvss], s[:average_cvss],
+         sev[:critical], sev[:high], sev[:medium], sev[:low], e[:recorded_at]]
+      end
+      html = table(['Bulgu', 'Skorlanan', 'Maks CVSS', 'Ort CVSS', 'Kritik', 'Yüksek', 'Orta', 'Düşük', 'Zaman'],
+                   rows, empty: 'Risk kaydı yok.')
+
+      top_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d.dig(:summary, :top_risks)).map do |r|
+          [r[:id], r[:title], r[:target], r[:cvss_score], r[:remediation]]
+        end
+      end
+      unless top_rows.empty?
+        html << %(<h3>En yüksek riskler</h3>) +
+                table(['ID', 'Başlık', 'Hedef', 'CVSS', 'İyileştirme'], top_rows, empty: 'Risk yok.')
+      end
+
+      fw_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:frameworks]).map do |f|
+          [f[:framework], f[:control_id], f[:title], f[:evidence_count], f[:status]]
+        end
+      end
+      unless fw_rows.empty?
+        html << %(<h3>Kontrol eşlemesi</h3>) +
+                table(['Çerçeve', 'Kontrol', 'Başlık', 'Kanıt', 'Durum'], fw_rows, empty: 'Kontrol yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def s_mitre
+      entries = evidence_for('mitre')
+      if entries.empty?
+        return '<p class="muted">MITRE ATT&CK eşlemesi kaydı yok. Güvenlik sekmesindeki MITRE panelinden ' \
+               'gerçek bulguları resmi feed ile eşleyin.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        feed = d[:feed] || {}
+        [d[:findings_total], d[:findings_mapped], d[:coverage_ratio],
+         Array(d[:techniques]).size, feed[:status], e[:recorded_at]]
+      end
+      html = table(['Bulgu', 'Eşlenen', 'Kapsam', 'Teknik', 'Feed', 'Zaman'], rows, empty: 'MITRE kaydı yok.')
+
+      tech_rows = entries.flat_map do |e|
+        d = e[:data] || {}
+        Array(d[:techniques]).map do |t|
+          [t[:technique_id], t[:name], Array(t[:tactics]).join(', '), t[:evidence_count],
+           t[:verified_against_feed] ? 'evet' : 'hayır']
+        end
+      end
+      unless tech_rows.empty?
+        html << %(<h3>Teknikler</h3>) +
+                table(['ID', 'Ad', 'Taktik', 'Kanıt', 'Feed doğrulaması'], tech_rows, empty: 'Teknik yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
+    def s_cloud
+      entries = evidence_for('cloud')
+      if entries.empty?
+        return '<p class="muted">Bulut/container ortam kaydı yok. Keşif+ sekmesindeki Bulut Ortamı ' \
+               'panelinden gerçek metadata sorgusu çalıştırın. Yanıt yoksa bölüm boş kalır.</p>'
+      end
+
+      rows = entries.map do |e|
+        d = e[:data] || {}
+        details = d[:details].is_a?(Hash) ? d[:details] : {}
+        [d[:type], d[:observed] ? 'evet' : 'hayır', d[:evidence_count],
+         details.map { |k, v| "#{k}=#{v}" }.join(', '), d[:recommendation], e[:recorded_at]]
+      end
+      html = table(['Tür', 'Gözlem', 'Kanıt', 'Ayrıntı', 'Öneri', 'Zaman'], rows, empty: 'Bulut kaydı yok.')
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(entries)
+      html
+    end
+
     def s_dns_enum
       entries = evidence_for('dns_enum')
       if entries.empty?
@@ -1373,6 +1474,7 @@ module NetworkAnalyzer
         'dns_hygiene' => %i[],
         'services' => %i[],
         'firewall' => %i[],
+        'cloud' => %i[],
         'pcap' => %i[],
         'traceroute' => %i[traceroute],
         'ping' => %i[ping],
@@ -1380,6 +1482,8 @@ module NetworkAnalyzer
         'webposture' => %i[],
         'vulnerabilities' => %i[vulnerabilities],
         'findings' => %i[findings],
+        'risk' => %i[],
+        'mitre' => %i[],
         'security' => %i[security],
         'compliance' => %i[compliance compliance_tasks],
         'authz' => %i[authz],

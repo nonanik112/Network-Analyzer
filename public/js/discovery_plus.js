@@ -84,4 +84,13 @@
       show('dp-conn-result', 'API erişilemedi: ' + e.message);
     }
   };
+
+  window.dpCloud = async function () {
+    show('dp-cloud-result', 'Yerel bulut/container metadata uçları yoklanıyor...');
+    try {
+      show('dp-cloud-result', await api('/api/cloud/discover'));
+    } catch (e) {
+      show('dp-cloud-result', 'API erişilemedi: ' + e.message);
+    }
+  };
 })();

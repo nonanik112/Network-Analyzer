@@ -13,6 +13,7 @@ yerde toplar. Hiçbir sonuç sabit, örnek veya simüle değildir.
 | Bilinmeyen Cihazlar | `GET /api/devices/unknown` | `STATE[:hosts]` içindeki kimliksiz cihazlar |
 | Güvenlik Skoru | `POST /api/security/score` | Mevcut cihaz/port/zafiyet/DNS/HTTP verisi |
 | Yerel Bağlantı | `GET /api/connection/status` | Arayüz, ağ geçidi, ağ, uptime |
+| Bulut / Container | `GET /api/cloud/discover` | Yerel metadata uçları + K8s/Docker soket varlığı |
 
 ## Yetki ve fail-closed
 
@@ -31,6 +32,12 @@ yerde toplar. Hiçbir sonuç sabit, örnek veya simüle değildir.
   Numaralandırma (A/MX/NS/TXT)** bölümüne girer.
 - Firewall sonuçları `STATE[:evidence]['firewall']` altına yazılır ve
   **Güvenlik Duvarı Parmak İzi** bölümüne girer.
+- Risk analizi `POST /api/risk/analyze` → `STATE[:evidence]['risk']` →
+  **Risk Skoru & Kontroller**.
+- MITRE eşlemesi `POST /api/mitre/map` → `STATE[:evidence]['mitre']` →
+  **MITRE ATT&CK Eşlemesi** (feed yoksa kayıt yazılmaz).
+- Bulut tespiti yalnızca gerçekten gözlenirse `STATE[:evidence]['cloud']` →
+  **Bulut / Container Ortamı**.
 - Rapor üretimi sorguları yeniden çalıştırmaz; yalnızca kayıtlı veriyi okur.
 
 ## Test
