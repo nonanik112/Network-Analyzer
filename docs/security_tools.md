@@ -232,6 +232,7 @@ Mevcut `.pcap`/`.pcapng` dosyalarını çevrimdışı ve salt-okunur ayrıştır
 - `server` şablonuna `malware`, `files` eklendi.
 - `all` şablonu tüm bölümleri içerir.
 - Hash bölümünde parola değeri rapora `[redacted]` olarak yazılır.
+- **PDF** çıktısı: `format: "pdf"` ile yerel headless Edge/Chrome/Chromium veya `wkhtmltopdf` kullanılır; araç yoksa `unavailable`/`pdf_tool_not_found`. Detay: `docs/pdf_export.md`.
 
 ## Tamamen yerel çalışma
 

@@ -52,6 +52,8 @@ begin; require_relative 'service_discovery';    rescue LoadError; end
 begin; require_relative 'file_analyzer';        rescue LoadError; end
 # Çevrimdışı PCAP/PCAPNG dosya analizi — salt okunur, ağa çıkmaz
 begin; require_relative 'pcap_analyzer';        rescue LoadError; end
+# HTML raporu yerel headless tarayıcı ile gerçek PDF'e çevirir
+begin; require_relative 'pdf_exporter';         rescue LoadError; end
 begin; require_relative 'cloud_discovery';      rescue LoadError; end
 begin; require_relative 'gateway';              rescue LoadError; end
 begin; require_relative 'interface';            rescue LoadError; end
@@ -5832,7 +5834,7 @@ module NetworkAnalyzer
     post '/api/report/generate' do
       content_type :json
       body   = JSON.parse(request.body.read) rescue {}
-      format = %w[terminal json html].include?(body['format'].to_s) ? body['format'].to_s : 'html'
+      format = %w[terminal json html pdf].include?(body['format'].to_s) ? body['format'].to_s : 'html'
       scope  = body['scope'].to_s
       scope  = 'all' if scope.empty?
       requested = Array(body['sections']).map(&:to_s) & NetworkAnalyzer::ReportBuilder::SECTIONS.keys
@@ -5859,7 +5861,7 @@ module NetworkAnalyzer
       sections = NetworkAnalyzer::ReportBuilder::SECTIONS.keys & sections
 
       begin
-        ext      = format == 'json' ? 'json' : (format == 'terminal' ? 'txt' : 'html')
+        ext      = format == 'json' ? 'json' : (format == 'terminal' ? 'txt' : (format == 'pdf' ? 'pdf' : 'html'))
         filename = "netanalyzer-#{report_id}.#{ext}"
         path     = File.join(Dir.tmpdir, filename)
 
@@ -5878,6 +5880,24 @@ module NetworkAnalyzer
             generated_at: data[:generated_at]
           }
           NetworkAnalyzer::Reporter.new(legacy, format: :terminal, output: path).render
+        elsif format == 'pdf'
+          unless defined?(NetworkAnalyzer::PdfExporter)
+            return { status: 'unavailable', reason: 'pdf_exporter_unavailable', simulated: false }.to_json
+          end
+          html = NetworkAnalyzer::ReportBuilder.new(
+            data, format: :html, sections: sections, scope: scope, meta: meta
+          ).render
+          result = NetworkAnalyzer::PdfExporter.export(
+            html: html, output_path: path, title: meta['title'] || meta[:title]
+          )
+          unless result[:status] == 'completed'
+            return {
+              status: result[:status] == 'unavailable' ? 'unavailable' : 'error',
+              reason: result[:reason], simulated: false,
+              message: result[:note] || result[:error] || 'PDF üretilemedi',
+              detail: (result[:tool] || {}).to_s
+            }.to_json
+          end
         else
           content = NetworkAnalyzer::ReportBuilder.new(
             data, format: format.to_sym, sections: sections, scope: scope, meta: meta
@@ -5906,6 +5926,14 @@ module NetworkAnalyzer
       end
     end
 
+    get '/api/report/pdf-status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PdfExporter)
+        return { status: 'unavailable', reason: 'pdf_exporter_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::PdfExporter.status.to_json
+    end
+
     get '/api/report/download/:id' do
       report_id = params[:id].to_s
       report    = STATE_MUTEX.synchronize { (STATE[:reports] || {})[report_id] }
@@ -5913,7 +5941,7 @@ module NetworkAnalyzer
       return { error: 'Rapor bulunamadı' }.to_json unless report
       path = report[:path].to_s
       return { error: 'Rapor dosyası bulunamadı' }.to_json unless File.file?(path)
-      content_type(report[:format] == 'json' ? 'application/json' : (report[:format] == 'terminal' ? 'text/plain' : 'text/html'))
+      content_type(report[:format] == 'json' ? 'application/json' : (report[:format] == 'terminal' ? 'text/plain' : (report[:format] == 'pdf' ? 'application/pdf' : 'text/html')))
       headers 'Content-Disposition' => "attachment; filename=\"#{report[:filename]}\""
       File.binread(path)
     end

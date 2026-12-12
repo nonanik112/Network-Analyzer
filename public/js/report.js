@@ -221,7 +221,7 @@
         dl.style.display = 'inline-block';
       }
       if (pbtn) pbtn.disabled = false;
-      if (j.format === 'html') await loadPreview();
+      if (j.format === 'html' || j.format === 'pdf') await loadPreview();
     } catch (e) {
       if (status) status.textContent = 'İstek hatası: ' + e.message;
     } finally {
@@ -239,6 +239,11 @@
       if (current.format === 'json') {
         wrap.innerHTML = '<pre style="margin:0;padding:12px;max-height:560px;overflow:auto;background:#0d1117;color:#c9d1d9;font-size:11px;white-space:pre-wrap"></pre>';
         wrap.querySelector('pre').textContent = text;
+      } else if (current.format === 'pdf') {
+        var pdfBlob = new Blob([text], { type: 'application/pdf' });
+        var pdfUrl = URL.createObjectURL(pdfBlob);
+        wrap.innerHTML = '<iframe title="PDF önizleme" style="width:100%;height:640px;border:0"></iframe>';
+        wrap.querySelector('iframe').src = pdfUrl;
       } else {
         var blob = new Blob([text], { type: 'text/html' });
         var url = URL.createObjectURL(blob);
