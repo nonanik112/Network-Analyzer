@@ -4289,8 +4289,19 @@ module NetworkAnalyzer
     post '/api/security/threat-check' do
       content_type :json
       body = JSON.parse(request.body.read) rescue {}
-      ip = body['ip'].to_s.strip
-      return { error: 'No IP' }.to_json if ip.empty?
+      ip = safe_target(body['ip'])
+      return { status: 'error', error: 'invalid_target', simulated: false }.to_json unless ip
+
+      if defined?(NetworkAnalyzer::AuthzScope)
+        allowed, scope_info = NetworkAnalyzer::AuthzScope.authorized?(ip, 'vuln')
+        unless allowed
+          return { status: 'error', error: 'target_out_of_scope', target: ip,
+                   detail: scope_info.to_s, simulated: false }.to_json
+        end
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'threat_check', target: ip, result: { sources: %w[local_ioc dnsbl abuseipdb virustotal] }
+        )
+      end
 
       result = NetworkAnalyzer::DashboardServer.check_threat(ip)
 
@@ -6051,11 +6062,30 @@ module NetworkAnalyzer
     # External connection test
     post '/api/connection/external' do
       content_type :json
-      targets = [
-        { host: '8.8.8.8',  label: 'Google DNS' },
-        { host: '1.1.1.1',  label: 'Cloudflare DNS' },
-        { host: '208.67.222.222', label: 'OpenDNS' }
-      ]
+      gateway = STATE_MUTEX.synchronize { STATE[:gateway] }
+      targets = []
+
+      if gateway && defined?(NetworkAnalyzer::AuthzScope)
+        allowed, = NetworkAnalyzer::AuthzScope.authorized?(gateway, 'scan')
+        targets << { host: gateway, label: 'Yerel ağ geçidi' } if allowed
+      end
+
+      if defined?(NetworkAnalyzer::AuthzScope)
+        scope = NetworkAnalyzer::AuthzScope.load_scope
+        Array(scope[:targets]).first(3).each do |t|
+          next unless safe_target(t)
+          allowed, = NetworkAnalyzer::AuthzScope.authorized?(t, 'scan')
+          targets << { host: t, label: 'Yetkili hedef' } if allowed
+        end
+      end
+
+      targets.uniq! { |t| t[:host] }
+      if targets.empty?
+        return { internet: false, targets: [], status: 'unavailable',
+                 reason: 'no_authorized_target', simulated: false,
+                 note: 'Kapsamda yetkili hedef yok; harici bağlantı testi yapılmadı.' }.to_json
+      end
+
       results = targets.map do |t|
         t0      = Time.now
         ok      = NetworkAnalyzer::DashboardServer.ping_host(t[:host], 2)
@@ -6063,7 +6093,8 @@ module NetworkAnalyzer
         { host: t[:host], label: t[:label], reachable: ok, latency_ms: ok ? latency : nil }
       end
       internet_ok = results.any? { |r| r[:reachable] }
-      { internet: internet_ok, targets: results, timestamp: Time.now.to_s }.to_json
+      { internet: internet_ok, targets: results, status: 'completed',
+        simulated: false, timestamp: Time.now.to_s }.to_json
     end
 
     # Yabancı cihaz tespiti

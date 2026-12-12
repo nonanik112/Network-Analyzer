@@ -25,6 +25,11 @@ yerde toplar. Hiçbir sonuç sabit, örnek veya simüle değildir.
 - `GET /api/network/ips`: yalnızca oturumda gerçekten keşfedilen adresleri
   döndürür. Sabit `8.8.8.8` / `1.1.1.1` gibi enjeksiyonlar kaldırılmıştır.
 - Geçersiz domain/hedef `invalid_domain` / `invalid_target` ile reddedilir.
+- `POST /api/connection/external` artık sabit public DNS hedeflerini yoklamaz;
+  yalnızca yerel ağ geçidini ve kapsam dosyasındaki yetkili hedefleri test eder.
+  Yetkili hedef yoksa `no_authorized_target` döner.
+- `POST /api/security/threat-check` hedefi `AuthzScope` (`vuln`) ile doğrulanır;
+  kapsam dışı hedef `target_out_of_scope` döner ve harici kaynak sorgulanmaz.
 
 ## Rapor
 
