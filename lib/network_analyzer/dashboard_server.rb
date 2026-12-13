@@ -373,6 +373,7 @@ module NetworkAnalyzer
             nmap: (STATE[:nmap_results] || {}).values.last(30),
             auxiliary: (STATE[:auxiliary_results] || {}).values.last(40),
             payloads: (STATE[:payloads] || []).last(50),
+            terminal: (defined?(NetworkAnalyzer::PentestTerminal) ? (NetworkAnalyzer::PentestTerminal.history(300) rescue []) : []),
             ping: (STATE[:ping_results] || {}).values,
             http: (STATE[:http_tests] || {}).values,
             dns: (STATE[:dns_tests] || []),
@@ -4580,6 +4581,19 @@ module NetworkAnalyzer
       end
 
       ws.rack_response
+    end
+
+    # Terminal komut geçmişi — Rapor bölümü için.
+    # Yalnızca oturumda gerçekten girilen komutlar döner; çıktı kaydedilmez,
+    # sahte kayıt üretilmez.
+    get '/api/terminal/history' do
+      content_type :json
+      list = if defined?(NetworkAnalyzer::PentestTerminal)
+               (NetworkAnalyzer::PentestTerminal.history(300) rescue [])
+             else
+               []
+             end
+      { status: 'ok', count: list.length, commands: list }.to_json
     end
 
     # ==========================================

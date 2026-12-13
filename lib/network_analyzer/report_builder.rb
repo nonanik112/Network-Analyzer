@@ -20,6 +20,7 @@ module NetworkAnalyzer
       'nmap'            => { label: 'Nmap Taramaları',           group: 'Testler' },
       'auxiliary'       => { label: 'Auxiliary Modülleri',       group: 'Testler' },
       'payload'         => { label: 'Payload Üretimi (msfvenom)', group: 'Testler' },
+      'terminal'        => { label: 'Terminal Oturumu (Komut Geçmişi)', group: 'Testler' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_enum'        => { label: 'DNS Numaralandırma (A/MX/NS/TXT)', group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
@@ -81,7 +82,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload services firewall pcap files remoteadmin xss impact nessus tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload terminal services firewall pcap files remoteadmin xss impact nessus tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -168,6 +169,7 @@ module NetworkAnalyzer
         'nmap' => Array(data[:nmap]).size,
         'auxiliary' => Array(data[:auxiliary]).size,
         'payload' => Array(data[:payloads]).size,
+        'terminal' => Array(data[:terminal]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
@@ -368,6 +370,7 @@ module NetworkAnalyzer
              when 'nmap'            then s_nmap
              when 'auxiliary'       then s_auxiliary
              when 'payload'         then s_payload
+             when 'terminal'        then s_terminal
              when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
@@ -386,6 +389,7 @@ module NetworkAnalyzer
       open_ports = port_rows.size
       tests = test_count
       osint_count = Array(@data[:osinthunter]).size
+      terminal_count = Array(@data[:terminal]).size
       score = @data.dig(:security, :score)
 
       stats = [
@@ -395,6 +399,7 @@ module NetworkAnalyzer
         [f[:total].to_i, 'Birleşik bulgu'],
         [tests, 'Test / görev'],
         [osint_count, 'OSINT sonucu'],
+        [terminal_count, 'Terminal komutu'],
         [score.nil? ? '—' : score, 'Güvenlik skoru']
       ]
       stat_html = stats.map { |n, l| %(<div class="stat"><div class="n">#{h(n)}</div><div class="l">#{h(l)}</div></div>) }.join
@@ -1111,6 +1116,26 @@ module NetworkAnalyzer
       html
     end
 
+    def s_terminal
+      list = Array(@data[:terminal])
+      if list.empty?
+        return '<p class="muted">Terminal komut kaydı yok. Terminal sekmesinden gerçek bir oturum açıp ' \
+               'komut çalıştırın; yalnızca Enter ile tamamlanan komut satırları buraya işlenir. ' \
+               'Komut çıktısı ve gizli alanlar (parola vb.) kaydedilmez.</p>'
+      end
+
+      rows = list.map do |r|
+        [r[:at] || r['at'], r[:shell] || r['shell'], r[:command] || r['command']]
+      end
+      html = table(['Zaman (UTC)', 'Kabuk', 'Komut'], rows, empty: 'Terminal komutu yok.')
+      shells = list.group_by { |r| r[:shell] || r['shell'] }
+                   .map { |s, rs| "#{s}: #{rs.size}" }.join(' · ')
+      html << %(<p class="muted">Toplam #{list.size} komut · #{h(shells)}. Kayıtlar bu oturumda ' \
+               'gerçekten girilen komutlardır; çıktı saklanmaz, sahte kayıt üretilmez.</p>)
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
     def s_risk
       entries = evidence_for('risk')
       if entries.empty?
@@ -1674,6 +1699,7 @@ module NetworkAnalyzer
         security: @data[:security], tests: @data[:tests], impact: @data[:impact],
         impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
         nmap: @data[:nmap], auxiliary: @data[:auxiliary], payloads: @data[:payloads],
+        terminal: @data[:terminal],
         pentest: @data[:pentest], logs: @data[:logs],
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
@@ -1720,6 +1746,7 @@ module NetworkAnalyzer
         'nmap' => %i[nmap],
         'auxiliary' => %i[auxiliary],
         'payload' => %i[payloads],
+        'terminal' => %i[terminal],
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],
