@@ -57,6 +57,20 @@ POST /api/pcap/analyze
 | `dominant_flow` | low | Tek akış toplam trafiğin > %40'ı |
 | `dns_repetitive` | info | ≥ 50 DNS sorgusu, < 3 benzersiz ad |
 
+## Canlı yakalama oturumları
+
+Wireshark sekmesindeki canlı yakalama (`POST /api/capture/start` / `stop`) gerçek
+`tshark`/`tcpdump`/`pktmon` akışıdır. Oturum durdurulduğunda yalnızca **gerçekten
+paket yakalandıysa** özet `pcap` rapor bölümüne kanıt olarak yazılır:
+
+- Backend, arayüz, filtre, başlangıç/bitiş ve süre.
+- Oturum boyunca yakalanan paket/bayt sayısı, TCP/UDP/ICMP/ARP/DNS dağılımı.
+- En çok konuşan kaynak/hedef IP'ler (ilk 20).
+- Rapor tablosunda `CANLI · …` etiketiyle çevrimdışı dosya analizlerinden ayrılır.
+
+Backend yoksa veya yetki/arayüz hatası varsa `503` + açık hata döner ve **sahte
+kanıt üretilmez** (paket sayısı 0 ise kayıt oluşmaz).
+
 ## Fail-closed davranış
 
 - Dosya yok → `not_found`; normal dosya değil → `not_regular_file`.
@@ -68,8 +82,10 @@ POST /api/pcap/analyze
 ## Rapor
 
 Sonuçlar `STATE[:evidence]['pcap']` altında saklanır ve `pcap` rapor bölümüne
-girer. Rapor üretimi analizi yeniden çalıştırmaz. Bölüm yalnızca gerçek bir
-analiz kaydı varsa "Veri Olanlar" seçiminde görünür.
+girer. Canlı yakalama oturumları da (backend varsa) aynı bölüme `CANLI · …`
+etiketiyle yazılır. Rapor üretimi analizi/yakalamayı yeniden çalıştırmaz. Bölüm
+yalnızca gerçek bir analiz veya yakalama kaydı varsa "Veri Olanlar" seçiminde
+görünür.
 
 ## Arayüz
 

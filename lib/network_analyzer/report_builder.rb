@@ -1424,18 +1424,26 @@ module NetworkAnalyzer
     def s_pcap
       entries = evidence_for('pcap')
       if entries.empty?
-        return '<p class="muted">PCAP analizi kaydı yok. Wireshark sekmesindeki Çevrimdışı PCAP panelinden ' \
-               'gerçek bir .pcap/.pcapng dosyası analiz edin.</p>'
+        return '<p class="muted">PCAP kaydı yok. Wireshark sekmesinden canlı yakalama başlatıp durdurun ' \
+               '(tshark/Npcap veya tcpdump; pktmon için yönetici yetkisi gerekir) ya da Çevrimdışı PCAP ' \
+               'panelinden gerçek bir .pcap/.pcapng dosyası analiz edin.</p>'
       end
 
       file_rows = entries.map do |e|
         d = e[:data] || {}
         f = d[:file] || {}
-        [f[:name], f[:format], f[:packets] || d[:packets], human_bytes(f[:size]),
+        live = d[:live] ? 'CANLI · ' : ''
+        [live + f[:name].to_s, f[:format], f[:packets] || d[:packets], human_bytes(f[:size]),
          f[:duration_s], f[:linktype_name], f[:first_ts], f[:last_ts]]
       end
-      html = table(['Dosya', 'Format', 'Paket', 'Boyut', 'Süre (sn)', 'Link', 'Başlangıç', 'Bitiş'],
+      html = table(['Dosya / Oturum', 'Format', 'Paket', 'Boyut', 'Süre (sn)', 'Link', 'Başlangıç', 'Bitiş'],
                    file_rows, empty: 'PCAP kaydı yok.')
+
+      live_n = entries.count { |e| (e[:data] || {})[:live] }
+      if live_n > 0
+        html << %(<p class="muted">#{live_n} canlı yakalama oturumu, #{entries.size - live_n} çevrimdışı dosya kaydı. ' \
+                 'Canlı oturumlar yalnızca gerçekten paket yakalandıysa kaydedilir; backend yoksa kayıt üretilmez.</p>)
+      end
 
       stats_rows = entries.map do |e|
         d = e[:data] || {}

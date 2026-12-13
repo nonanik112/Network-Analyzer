@@ -1924,6 +1924,7 @@ module NetworkAnalyzer
         STATE[:capture_error] = safe
         STATE[:capture_pid] = nil
       end
+      finalize_capture_session
       add_network_event('error', "Packet capture error: #{safe}")
       broadcast('capture_error', { error: safe })
       { status: 'error', error: safe }
@@ -1947,6 +1948,13 @@ module NetworkAnalyzer
         STATE[:capture_interface] = device || 'default'
         STATE[:capture_filter] = filter.to_s
         STATE[:capture_started] = started
+        # Oturum özeti — durdurulduğunda pcap rapor bölümüne kanıt olarak yazılır.
+        STATE[:capture_session] = {
+          backend: backend[:kind], interface: device || 'default', filter: filter.to_s,
+          started_at: Time.at(started).iso8601, t0: started,
+          packets: 0, bytes: 0,
+          proto: Hash.new(0), src: Hash.new(0), dst: Hash.new(0)
+        }
       end
 
       begin
@@ -2013,9 +2021,61 @@ module NetworkAnalyzer
       end
       thread.join(2) rescue nil
 
+      finalize_capture_session
       add_network_event('capture_stopped', 'Packet capture stopped')
       broadcast('capture_stopped', { backend: backend, pid: pid })
       { status: 'stopped' }
+    end
+
+    # Canlı yakalama oturumunu tek seferlik kapatır ve gerçek sayaçları
+    # pcap rapor bölümüne kanıt olarak yazar. Paket yoksa kayıt üretilmez.
+    def self.finalize_capture_session
+      session = STATE_MUTEX.synchronize do
+        s = STATE[:capture_session]
+        STATE[:capture_session] = nil
+        s
+      end
+      record_capture_session(session)
+      session
+    end
+
+    def self.record_capture_session(session)
+      return nil unless session.is_a?(Hash)
+      return nil if session[:packets].to_i <= 0
+      return nil unless defined?(NetworkAnalyzer::EvidenceStore)
+
+      stopped = Time.now
+      duration = (stopped.to_f - session[:t0].to_f).round(2)
+      proto   = session[:proto] || {}
+      top = lambda do |h|
+        h.to_a.sort_by { |_ip, n| -n.to_i }.first(20).map { |ip, n| { ip: ip, packets: n } }
+      end
+      data = {
+        live: true,
+        backend: session[:backend],
+        interface: session[:interface],
+        filter: session[:filter],
+        file: {
+          name: "canli:#{session[:backend]} @ #{session[:interface]}",
+          format: 'live', packets: session[:packets], size: session[:bytes],
+          duration_s: duration, linktype_name: 'live',
+          first_ts: session[:started_at], last_ts: stopped.iso8601
+        },
+        stats: {
+          tcp: proto['TCP'].to_i, udp: proto['UDP'].to_i, icmp: proto['ICMP'].to_i,
+          arp: proto['ARP'].to_i, dns: proto['DNS'].to_i, bytes: session[:bytes]
+        },
+        protocols: proto.to_a.sort_by { |_k, v| -v.to_i }.to_h,
+        top_src: top.call(session[:src] || {}),
+        top_dst: top.call(session[:dst] || {})
+      }
+      STATE_MUTEX.synchronize do
+        NetworkAnalyzer::EvidenceStore.record(
+          STATE, section: 'pcap', target: session[:interface].to_s, status: 'completed',
+          source: "capture/#{session[:backend]}", data: data,
+          note: 'Canlı paket yakalama oturumu (gerçek tshark/tcpdump/pktmon akışı).'
+        )
+      end
     end
 
     def self.process_packet(pkt)
@@ -2024,7 +2084,16 @@ module NetworkAnalyzer
         STATE[:captured_packets].shift if STATE[:captured_packets].size > 1000
         STATE[:proto_stats][pkt[:protocol]] ||= 0
         STATE[:proto_stats][pkt[:protocol]] += 1
-        
+
+        sess = STATE[:capture_session]
+        if sess
+          sess[:packets] += 1
+          sess[:bytes] += pkt[:length].to_i
+          sess[:proto][pkt[:protocol].to_s] += 1
+          sess[:src][pkt[:src_ip].to_s] += 1 if pkt[:src_ip]
+          sess[:dst][pkt[:dst_ip].to_s] += 1 if pkt[:dst_ip]
+        end
+
         [pkt[:src_ip], pkt[:dst_ip]].each do |ip|
           next unless ip
           STATE[:device_usage][ip] ||= { in: 0, out: 0, packets: 0, last_seen: nil }
