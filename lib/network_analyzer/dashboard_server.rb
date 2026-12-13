@@ -377,6 +377,8 @@ module NetworkAnalyzer
             tool_runs: (STATE[:tool_results] || {}).values.last(30),
             deep: (STATE[:deep_results] || {}).values.last(30),
             threat: (STATE[:threat_results] || {}).values.last(30),
+            cve: (STATE[:cve_results] || {}).values.last(50),
+            honeypot: (STATE[:honeypot_results] || {}).values.last(20),
             ping: (STATE[:ping_results] || {}).values,
             http: (STATE[:http_tests] || {}).values,
             dns: (STATE[:dns_tests] || []),
@@ -467,7 +469,7 @@ module NetworkAnalyzer
       threat_ips: [], threat_results: {}, uptime_start: Time.now.to_s,
       vulnerabilities: [], payloads: [], auxiliary_results: {},
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
-      vuln_results: {}, deep_results: {}, tool_results: {}, cve_results: {}, dr_results: {},
+      vuln_results: {}, deep_results: {}, tool_results: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, asset_tasks: {},
       compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {}
     }
@@ -1202,7 +1204,9 @@ module NetworkAnalyzer
           emit_stage.call('binary', 3, 'Gerçek nmap binary kontrolü')
           tool_status = NetworkAnalyzer::ToolIntegration.status['nmap'] || {}
           unless tool_status['available'] || tool_status[:available]
-            finalize_nmap_error(scan_id, results, target, 'nmap_binary_unavailable', tool_status.merge(scan_flags: flags))
+            finalize_nmap_error(scan_id, results, target, 'nmap_binary_unavailable',
+                                tool_status.merge(scan_flags: flags,
+                                                  message: nmap_unavailable_message))
             next
           end
 
@@ -1464,6 +1468,13 @@ module NetworkAnalyzer
           status: results[:status], source: 'nmap_security_audit', data: payload
         )
       end
+    end
+
+    # Gerçek nmap binary yoksa kullanıcıya kurulum bilgisi verilir; sahte sonuç üretilmez.
+    def self.nmap_unavailable_message
+      'Gerçek nmap binary bulunamadı (PATH üzerinde yok). Sahte tarama sonucu üretilmez. ' \
+        'Kurulum — Windows: winget install -e --id Insecure.Nmap · Debian/Ubuntu: sudo apt install nmap · ' \
+        'macOS: brew install nmap. Kurulumdan sonra NetAnalyzer sunucusunu yeniden başlatın.'
     end
 
     def self.finalize_nmap_error(scan_id, results, target, error, detail)
@@ -3600,7 +3611,11 @@ module NetworkAnalyzer
         return { error: 'target_out_of_scope', target: target, detail: scope_info }.to_json
       end
       unless NetworkAnalyzer::ToolIntegration.which('nmap')
-        return { error: 'nmap_binary_unavailable', target: target, method: 'real_nmap_binary' }.to_json
+        return {
+          status: 'error', error: 'nmap_binary_unavailable',
+          message: NetworkAnalyzer::DashboardServer.nmap_unavailable_message,
+          target: target, method: 'real_nmap_binary'
+        }.to_json
       end
       nmap_options = {
         scan_type: body['scan_type'] || 'syn',
@@ -4735,6 +4750,13 @@ module NetworkAnalyzer
           action: 'honeypot_detect', target: target,
           result: { status: result[:status], evidence_count: result[:evidence_count], probability: result[:probability] }
         )
+        if result.is_a?(Hash) && %w[completed unavailable].include?(result[:status].to_s)
+          id = SecureRandom.hex(8)
+          STATE_MUTEX.synchronize do
+            STATE[:honeypot_results][id] = result.merge(id: id, target: target, checked_at: Time.now.utc.iso8601)
+          end
+          result = result.merge(id: id)
+        end
         result.to_json
       rescue => e
         { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
@@ -6471,6 +6493,17 @@ module NetworkAnalyzer
         action: 'cve_match', target: target,
         result: { product: body['product'], version: body['version'], matches: hits.length }
       ) unless target.empty?
+      real = hits.select { |x| x.is_a?(Hash) && x[:cve_id] }
+      record = {
+        id: SecureRandom.hex(8), target: target.empty? ? nil : target,
+        product: NetworkAnalyzer::DashboardServer.safe_text(body['product'].to_s, 120),
+        version: NetworkAnalyzer::DashboardServer.safe_text(body['version'].to_s, 60),
+        vendor: NetworkAnalyzer::DashboardServer.safe_text(body['vendor'].to_s, 120),
+        count: real.length, matches: hits.first(50),
+        status: real.empty? ? 'unavailable' : 'ok', simulated: false,
+        queried_at: Time.now.utc.iso8601
+      }
+      STATE_MUTEX.synchronize { STATE[:cve_results][record[:id]] = record }
       { status: 'ok', matches: hits, count: hits.length }.to_json
     rescue => e
       { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json

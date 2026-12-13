@@ -218,7 +218,7 @@ Sonuçta cihaz, port, bulgu, HTTP ve DNS kategorilerinde `added` / `removed` / `
 | Sadece Web | özet, metodoloji, web/HTTP/TLS, web duruşu, DNS, DNS numaralandırma, DNS/e-posta hijyeni, zafiyetler, bulgular, güvenlik skoru |
 | Sunucu | özet, metodoloji, ağ, portlar, zafiyetler, bulgular, uyumluluk, yetki, Nessus benzeri tarama, güvenlik, malware, dosya analizi, loglar |
 | Veri / Sızıntı | özet, metodoloji, varlıklar, uyumluluk, bulgular, OSINT, OsintHunter, DNS/e-posta hijyeni, stego, hash, dosya analizi, güvenlik, loglar |
-| Sızma Testi | özet, metodoloji, ağ, portlar, web, zafiyetler, bulgular, risk, MITRE, yetki, testler, etki, servis keşfi, güvenlik duvarı parmak izi, PCAP analizi, dosya analizi, remote admin, XSS, Nessus benzeri tarama, Nmap taramaları, Auxiliary modülleri, Payload üretimi, Terminal komut geçmişi, araç çalıştırmaları, derin doğrulama, tehdit istihbaratı, araçlar, güvenlik |
+| Sızma Testi | özet, metodoloji, ağ, portlar, web, zafiyetler, bulgular, risk, MITRE, yetki, testler, etki, servis keşfi, güvenlik duvarı parmak izi, PCAP analizi, dosya analizi, remote admin, XSS, Nessus benzeri tarama, Nmap taramaları, Auxiliary modülleri, Payload üretimi, Terminal komut geçmişi, araç çalıştırmaları, derin doğrulama, tehdit istihbaratı, CVE eşleştirme, honeypot tespiti, araçlar, güvenlik |
 | DoS / Dayanıklılık | özet, metodoloji, ağ, testler, etki, DR, güvenlik, loglar |
 | Ağ Keşfi | özet, metodoloji, ağ, cihazlar, portlar, Nmap taramaları, DNS, DNS numaralandırma, traceroute, ping, servis keşfi, güvenlik duvarı parmak izi, bulut/container, PCAP analizi, güvenlik, loglar |
 | Hepsi | tüm bölümler |

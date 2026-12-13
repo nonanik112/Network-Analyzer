@@ -85,24 +85,32 @@ module NetworkAnalyzer
     def grab_banners(target)
       probes = []
       matches = []
-      @ports.each do |port|
-        sock = nil
-        begin
-          sock = Socket.tcp(target, port, connect_timeout: CONNECT_TIMEOUT)
-          payload = port == 80 ? "GET / HTTP/1.0\r\nHost: #{target}\r\n\r\n" : nil
-          sock.write(payload) if payload
-          banner = Timeout.timeout(READ_TIMEOUT) { sock.readpartial(512) }.to_s
-          clean = banner.gsub(/[^\x20-\x7E\r\n]/, ' ').strip[0, 200]
-          probes << { port: port, observed: true, banner: clean }
-          KNOWN_SIGNATURES.each do |name, regex|
-            matches << { name: name, port: port, banner: clean } if clean.match?(regex)
+      mutex = Mutex.new
+      threads = @ports.map do |port|
+        Thread.new do
+          sock = nil
+          begin
+            sock = Socket.tcp(target, port, connect_timeout: CONNECT_TIMEOUT)
+            payload = port == 80 ? "GET / HTTP/1.0\r\nHost: #{target}\r\n\r\n" : nil
+            sock.write(payload) if payload
+            # Windows'ta Timeout.timeout bloklanan socket okumasını kesmez;
+            # gerçek bekleme süresini IO.select ile sınırla.
+            banner = IO.select([sock], nil, nil, READ_TIMEOUT) ? sock.readpartial(512) : ''
+            clean = banner.to_s.gsub(/[^\x20-\x7E\r\n]/, ' ').strip[0, 200]
+            found = KNOWN_SIGNATURES.filter_map { |name, regex| { name: name, port: port, banner: clean } if clean.match?(regex) }
+            mutex.synchronize do
+              probes << { port: port, observed: true, banner: clean }
+              matches.concat(found)
+            end
+          rescue => e
+            mutex.synchronize { probes << { port: port, observed: false, reason: e.class.to_s } }
+          ensure
+            begin; sock&.close; rescue; end
           end
-        rescue => e
-          probes << { port: port, observed: false, reason: e.class.to_s }
-        ensure
-          begin; sock&.close; rescue; end
         end
       end
+      threads.each(&:join)
+      probes.sort_by! { |p| p[:port] }
       { observed: probes.any? { |p| p[:observed] }, probes: probes, matches: matches }
     end
 

@@ -1097,7 +1097,7 @@ window.startNmapScan = async function() {
     pollNmap(data.scan_id);
   } else {
     btn('nmap-btn',false);
-    const reason=data?.error||data?.reason||'bilinmeyen hata';
+    const reason=data?.message||data?.error||data?.reason||'bilinmeyen hata';
     setText('nmap-status','Error');
     setHTML('nmap-results',`<div style="padding:24px;color:var(--r)">Nmap başlatılamadı: ${esc(reason)}</div>`);
     setHTML('nmap-scan-info',`Hata: ${esc(reason)}`);
@@ -1172,11 +1172,12 @@ function handleNmapWS(event, data) {
   if(event==='nmap_error') {
     btn('nmap-btn',false);
     const sb=$('nmap-stop-btn'); if(sb) sb.disabled=true;
+    const msg=data.detail?.message||data.error||'unknown';
     setText('nmap-status','Error: '+(data.error||'unknown'));
-    setHTML('nmap-results',`<div style="padding:24px;color:var(--r)">Nmap hatası: ${esc(data.error||'unknown')}</div>`);
+    setHTML('nmap-results',`<div style="padding:24px;color:var(--r)">Nmap hatası: ${esc(msg)}</div>`);
     setHTML('nmap-scan-info',JSON.stringify(data.detail||{},null,2));
     if(data.scan_id) { delete activeTasks[data.scan_id]; refreshTaskCount(); }
-    clog('nmap','Nmap hatası: '+(data.error||'unknown'),'err');
+    clog('nmap','Nmap hatası: '+msg,'err');
   }
   if(event==='nmap_cancelled') {
     btn('nmap-btn',false);

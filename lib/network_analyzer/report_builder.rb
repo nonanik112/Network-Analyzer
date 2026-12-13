@@ -24,6 +24,8 @@ module NetworkAnalyzer
       'tool_runs'       => { label: 'Araç Çalıştırmaları (nmap/nuclei/masscan/testssl)', group: 'Testler' },
       'deep'            => { label: 'Derin Doğrulama (HTTP/TLS/SMB/FTP)', group: 'Testler' },
       'threat'          => { label: 'Tehdit İstihbaratı (Threat Check)', group: 'Güvenlik' },
+      'cve'             => { label: 'CVE Eşleştirme',            group: 'Güvenlik' },
+      'honeypot'        => { label: 'Honeypot Tespiti',          group: 'Güvenlik' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_enum'        => { label: 'DNS Numaralandırma (A/MX/NS/TXT)', group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
@@ -85,7 +87,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload terminal tool_runs deep threat services firewall pcap files remoteadmin xss impact nessus tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload terminal tool_runs deep threat cve honeypot services firewall pcap files remoteadmin xss impact nessus tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -176,6 +178,8 @@ module NetworkAnalyzer
         'tool_runs' => Array(data[:tool_runs]).size,
         'deep' => Array(data[:deep]).size,
         'threat' => Array(data[:threat]).size,
+        'cve' => Array(data[:cve]).size,
+        'honeypot' => Array(data[:honeypot]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
@@ -380,6 +384,8 @@ module NetworkAnalyzer
              when 'tool_runs'       then s_tool_runs
              when 'deep'            then s_deep
              when 'threat'          then s_threat
+             when 'cve'             then s_cve
+             when 'honeypot'        then s_honeypot
              when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
@@ -1277,6 +1283,77 @@ module NetworkAnalyzer
       html
     end
 
+    def s_cve
+      list = Array(@data[:cve])
+      if list.empty?
+        return '<p class="muted">CVE eşleştirme kaydı yok. Zafiyet sekmesindeki CVE panelinden ürün/sürüm ' \
+               'sorgulayın. Yerel CVE indeksi yoksa sonuç <code>unavailable</code> döner; ' \
+               'uydurma CVE, skor veya açıklama üretilmez.</p>'
+      end
+
+      rows = list.map do |r|
+        [r[:product], r[:version], r[:vendor], r[:target], r[:count],
+         r[:status], r[:queried_at]]
+      end
+      html = table(['Ürün', 'Sürüm', 'Üretici', 'Hedef', 'Eşleşme', 'Durum', 'Zaman'], rows,
+                   empty: 'CVE kaydı yok.')
+
+      hit_rows = list.flat_map do |r|
+        Array(r[:matches]).first(50).map do |m|
+          next [r[:product], r[:version], m, nil, nil, nil, nil] unless m.is_a?(Hash)
+          [r[:product], r[:version], m[:cve_id], m[:severity], m[:cvss_score],
+           truncate(m[:description].to_s, 200), m[:cvss_vector]]
+        end
+      end
+      unless hit_rows.empty?
+        html << %(<h3>Eşleşen CVE'ler</h3>) +
+                table(['Ürün', 'Sürüm', 'CVE', 'Önem', 'CVSS', 'Açıklama', 'Vektör'], hit_rows,
+                      empty: 'Eşleşen CVE yok.')
+      end
+
+      html << %(<p class="muted">Toplam #{list.sum { |r| r[:count].to_i }} eşleşme · #{list.size} sorgu. ' \
+               'Sonuçlar yerel CVE indeksinden gelir; ağa istek atılmaz.</p>)
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
+    def s_honeypot
+      list = Array(@data[:honeypot])
+      if list.empty?
+        return '<p class="muted">Honeypot tespit kaydı yok. Security sekmesindeki Honeypot panelinden ' \
+               'gerçek hedef analizi çalıştırın. Bağlantı kurulamazsa durum <code>unavailable</code> döner; ' \
+               'sahte olasılık üretilmez.</p>'
+      end
+
+      rows = list.map do |r|
+        [r[:target], r[:status], r[:is_honeypot] ? 'evet' : 'hayır', r[:probability],
+         r[:evidence_count], r[:checked_at]]
+      end
+      html = table(['Hedef', 'Durum', 'Honeypot', 'Olasılık', 'Kanıt', 'Zaman'], rows,
+                   empty: 'Honeypot kaydı yok.')
+
+      ind_rows = list.flat_map do |r|
+        inds = r[:indicators]
+        next [] unless inds.is_a?(Hash)
+        inds.map do |name, v|
+          next [r[:target], name, nil, nil] unless v.is_a?(Hash)
+          detail = v[:reason] ||
+                   (v[:matches].is_a?(Array) && !v[:matches].empty? ? "eşleşme: #{Array(v[:matches]).join(', ')}" : nil) ||
+                   (v[:samples].is_a?(Array) ? "#{v[:samples].size} örnek" : nil)
+          [r[:target], name, v[:observed] ? 'gözlendi' : 'gözlenmedi', truncate(detail.to_s, 160)]
+        end
+      end
+      unless ind_rows.empty?
+        html << %(<h3>Göstergeler</h3>) +
+                table(['Hedef', 'Gösterge', 'Durum', 'Ayrıntı'], ind_rows, empty: 'Gösterge yok.')
+      end
+
+      html << %(<p class="muted">#{list.size} analiz · #{list.count { |r| r[:is_honeypot] }} honeypot işaretli. ' \
+               'Sonuç gerçek banner/zamanlama/TCP yığını gözlemlerinden hesaplanır.</p>)
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
     def s_risk
       entries = evidence_for('risk')
       if entries.empty?
@@ -1849,6 +1926,7 @@ module NetworkAnalyzer
         impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
         nmap: @data[:nmap], auxiliary: @data[:auxiliary], payloads: @data[:payloads],
         terminal: @data[:terminal], tool_runs: @data[:tool_runs], deep: @data[:deep], threat: @data[:threat],
+        cve: @data[:cve], honeypot: @data[:honeypot],
         pentest: @data[:pentest], logs: @data[:logs],
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
@@ -1899,6 +1977,8 @@ module NetworkAnalyzer
         'tool_runs' => %i[tool_runs],
         'deep' => %i[deep],
         'threat' => %i[threat],
+        'cve' => %i[cve],
+        'honeypot' => %i[honeypot],
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],
