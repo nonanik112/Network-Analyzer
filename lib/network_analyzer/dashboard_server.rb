@@ -374,6 +374,9 @@ module NetworkAnalyzer
             auxiliary: (STATE[:auxiliary_results] || {}).values.last(40),
             payloads: (STATE[:payloads] || []).last(50),
             terminal: (defined?(NetworkAnalyzer::PentestTerminal) ? (NetworkAnalyzer::PentestTerminal.history(300) rescue []) : []),
+            tool_runs: (STATE[:tool_results] || {}).values.last(30),
+            deep: (STATE[:deep_results] || {}).values.last(30),
+            threat: (STATE[:threat_results] || {}).values.last(30),
             ping: (STATE[:ping_results] || {}).values,
             http: (STATE[:http_tests] || {}).values,
             dns: (STATE[:dns_tests] || []),
@@ -4386,6 +4389,11 @@ module NetworkAnalyzer
       end
 
       result = NetworkAnalyzer::DashboardServer.check_threat(ip)
+      if result.is_a?(Hash) && result[:verdict]
+        task_id = SecureRandom.hex(8)
+        result = result.merge(task_id: task_id)
+        STATE_MUTEX.synchronize { STATE[:threat_results][task_id] = result }
+      end
 
       NetworkAnalyzer::DashboardServer.push_alert(
         severity: result[:malicious] ? :critical : :info,

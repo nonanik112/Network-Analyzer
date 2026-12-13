@@ -21,6 +21,9 @@ module NetworkAnalyzer
       'auxiliary'       => { label: 'Auxiliary Modülleri',       group: 'Testler' },
       'payload'         => { label: 'Payload Üretimi (msfvenom)', group: 'Testler' },
       'terminal'        => { label: 'Terminal Oturumu (Komut Geçmişi)', group: 'Testler' },
+      'tool_runs'       => { label: 'Araç Çalıştırmaları (nmap/nuclei/masscan/testssl)', group: 'Testler' },
+      'deep'            => { label: 'Derin Doğrulama (HTTP/TLS/SMB/FTP)', group: 'Testler' },
+      'threat'          => { label: 'Tehdit İstihbaratı (Threat Check)', group: 'Güvenlik' },
       'dns'             => { label: 'DNS',                       group: 'Ağ' },
       'dns_enum'        => { label: 'DNS Numaralandırma (A/MX/NS/TXT)', group: 'Ağ' },
       'dns_hygiene'     => { label: 'DNS / E-posta Hijyeni',     group: 'Ağ' },
@@ -82,7 +85,7 @@ module NetworkAnalyzer
       'pentest' => {
         label: 'Sızma Testi',
         hint: 'Keşif + zafiyet + yetki + sömürü/etki',
-        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload terminal services firewall pcap files remoteadmin xss impact nessus tools security]
+        sections: %w[summary methodology network ports web vulnerabilities findings risk mitre authz tests exploit nmap auxiliary payload terminal tool_runs deep threat services firewall pcap files remoteadmin xss impact nessus tools security]
       },
       'dos' => {
         label: 'DoS / Dayanıklılık',
@@ -170,6 +173,9 @@ module NetworkAnalyzer
         'auxiliary' => Array(data[:auxiliary]).size,
         'payload' => Array(data[:payloads]).size,
         'terminal' => Array(data[:terminal]).size,
+        'tool_runs' => Array(data[:tool_runs]).size,
+        'deep' => Array(data[:deep]).size,
+        'threat' => Array(data[:threat]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
@@ -371,6 +377,9 @@ module NetworkAnalyzer
              when 'auxiliary'       then s_auxiliary
              when 'payload'         then s_payload
              when 'terminal'        then s_terminal
+             when 'tool_runs'       then s_tool_runs
+             when 'deep'            then s_deep
+             when 'threat'          then s_threat
              when 'exploit'         then s_exploit
              when 'impact'          then s_impact
              when 'dr'              then s_dr
@@ -1136,6 +1145,138 @@ module NetworkAnalyzer
       html
     end
 
+    def s_tool_runs
+      list = Array(@data[:tool_runs])
+      if list.empty?
+        return '<p class="muted">Araç çalıştırma kaydı yok. Vuln sekmesindeki gerçek araç panelinden ' \
+               'nmap/nuclei/masscan/testssl çalıştırın. Binary yoksa araç çalışmaz ve kayıt üretilmez.</p>'
+      end
+
+      rows = list.map do |r|
+        detail = if r[:summary].is_a?(Hash)
+                   r[:summary].map { |k, v| "#{k}=#{v}" }.join(' ')
+                 elsif r[:raw_excerpt]
+                   truncate(r[:raw_excerpt].to_s, 120)
+                 else
+                   r[:reason] || r[:error] || "#{Array(r[:hosts]).size} host"
+                 end
+        [r[:tool], r[:target], r[:status],
+         r[:available] == false ? 'hayır' : (r[:available] ? 'evet' : '-'),
+         truncate(detail.to_s, 140), r[:task_id]]
+      end
+      html = table(['Araç', 'Hedef', 'Durum', 'Kullanılabilir', 'Özet / neden', 'Görev'], rows,
+                   empty: 'Araç kaydı yok.')
+
+      host_rows = list.flat_map do |r|
+        Array(r[:hosts]).first(20).flat_map do |host|
+          next [] unless host.is_a?(Hash)
+          ip = (Array(host[:addresses]).find { |a| a.is_a?(Hash) && a[:type] == 'ipv4' } || {})[:address]
+          ip ||= host[:ip] || (Array(host[:addresses]).first || {})[:address]
+          Array(host[:ports]).map do |p|
+            next nil unless p.is_a?(Hash)
+            [r[:tool], r[:target], ip, p[:port], p[:service], p[:state], p[:product]]
+          end.compact
+        end
+      end
+      unless host_rows.empty?
+        html << %(<h3>Host / port sonuçları</h3>) +
+                table(['Araç', 'Hedef', 'Host', 'Port', 'Servis', 'Durum', 'Ürün'], host_rows, empty: 'Host sonucu yok.')
+      end
+
+      find_rows = list.flat_map do |r|
+        Array(r[:findings]).first(40).map do |f|
+          if f.is_a?(Hash)
+            [r[:tool], r[:target], f[:template] || f[:name] || f[:title], f[:severity],
+             f[:matched_at] || f[:url] || f[:host] || f[:ip]]
+          else
+            [r[:tool], r[:target], f.to_s, nil, nil]
+          end
+        end
+      end
+      unless find_rows.empty?
+        html << %(<h3>Bulgu / eşleşmeler</h3>) +
+                table(['Araç', 'Hedef', 'Bulgu', 'Önem', 'Konum'], find_rows, empty: 'Bulgu yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
+    def s_deep
+      list = Array(@data[:deep])
+      if list.empty?
+        return '<p class="muted">Derin doğrulama kaydı yok. Vuln sekmesinden gerçek HTTP/TLS/SMB/FTP ' \
+               'sondalarını çalıştırın. Yalnızca ağ yanıtı alınan kontroller doğrulanmış sayılır; ' \
+               'yanıt yoksa doğrulanamadı olarak yazılır.</p>'
+      end
+
+      rows = list.map do |r|
+        results = r[:results].is_a?(Hash) ? r[:results] : {}
+        verified = results.select { |_k, v| v.is_a?(Hash) && v[:verified] }.keys
+        [r[:target], r[:port], r[:status], r[:verified_checks], verified.join(', '),
+         Array(r[:checks]).join(', '), r[:task_id]]
+      end
+      html = table(['Hedef', 'Port', 'Durum', 'Doğrulanmış', 'Doğrulanan kontroller', 'İstenen kontroller', 'Görev'],
+                   rows, empty: 'Derin doğrulama kaydı yok.')
+
+      check_rows = list.flat_map do |r|
+        results = r[:results].is_a?(Hash) ? r[:results] : {}
+        results.map do |check, v|
+          detail = if v.is_a?(Hash)
+                     v[:error] || v[:dialect] ||
+                       (v[:methods].is_a?(Array) ? "metotlar: #{v[:methods].join(',')}" : nil) ||
+                       (v[:protocols].is_a?(Hash) ? v[:protocols].map { |k, p| "#{k}:#{p.is_a?(Hash) ? p[:supported] : p}" }.join(' ') : nil) ||
+                       (v[:hits].is_a?(Array) ? "#{v[:hits].length} eşleşme" : nil)
+                   else
+                     v
+                   end
+          [r[:target], r[:port], check, v.is_a?(Hash) && v[:verified] ? 'doğrulandı' : 'doğrulanamadı',
+           truncate(detail.to_s, 160)]
+        end
+      end
+      unless check_rows.empty?
+        html << %(<h3>Kontrol sonuçları</h3>) +
+                table(['Hedef', 'Port', 'Kontrol', 'Sonuç', 'Ayrıntı / kanıt'], check_rows, empty: 'Kontrol kaydı yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
+    def s_threat
+      list = Array(@data[:threat])
+      if list.empty?
+        return '<p class="muted">Tehdit istihbaratı kaydı yok. Security sekmesinden gerçek threat intel ' \
+               'kontrolü çalıştırın. Kaynak yoksa hüküm UNKNOWN/NO_LISTING_PARTIAL_COVERAGE döner; ' \
+               'sahte skor üretilmez.</p>'
+      end
+
+      rows = list.map do |r|
+        [r[:ip] || r[:target], r[:verdict], r[:confidence], r[:malicious] ? 'evet' : 'hayır',
+         Array(r[:sources]).size, truncate(r[:error].to_s, 100), r[:checked_at]]
+      end
+      html = table(['Hedef', 'Hüküm', 'Güven %', 'Zararlı', 'Kaynak', 'Hata', 'Zaman'], rows,
+                   empty: 'Tehdit kaydı yok.')
+
+      src_rows = list.flat_map do |r|
+        Array(r[:sources]).map do |s|
+          if s.is_a?(Hash)
+            [r[:ip] || r[:target], s[:source] || s[:name], s[:status], s[:confidence], s[:ip],
+             truncate((s[:detail] || s[:note] || s[:error]).to_s, 120)]
+          else
+            [r[:ip] || r[:target], s.to_s, nil, nil, nil, nil]
+          end
+        end
+      end
+      unless src_rows.empty?
+        html << %(<h3>Kaynak sonuçları</h3>) +
+                table(['Hedef', 'Kaynak', 'Durum', 'Güven %', 'IP', 'Not'], src_rows, empty: 'Kaynak sonucu yok.')
+      end
+
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html
+    end
+
     def s_risk
       entries = evidence_for('risk')
       if entries.empty?
@@ -1707,7 +1848,7 @@ module NetworkAnalyzer
         security: @data[:security], tests: @data[:tests], impact: @data[:impact],
         impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
         nmap: @data[:nmap], auxiliary: @data[:auxiliary], payloads: @data[:payloads],
-        terminal: @data[:terminal],
+        terminal: @data[:terminal], tool_runs: @data[:tool_runs], deep: @data[:deep], threat: @data[:threat],
         pentest: @data[:pentest], logs: @data[:logs],
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
@@ -1755,6 +1896,9 @@ module NetworkAnalyzer
         'auxiliary' => %i[auxiliary],
         'payload' => %i[payloads],
         'terminal' => %i[terminal],
+        'tool_runs' => %i[tool_runs],
+        'deep' => %i[deep],
+        'threat' => %i[threat],
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],

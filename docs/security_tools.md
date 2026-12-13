@@ -221,15 +221,16 @@ Mevcut `.pcap`/`.pcapng` dosyalarını çevrimdışı ve salt-okunur ayrıştır
 
 ## Rapor entegrasyonu
 
-`ReportBuilder` artık 48 bölüm ve 7 şablon sunar. Yeni bölümler:
+`ReportBuilder` artık 51 bölüm ve 7 şablon sunar. Yeni bölümler:
 
-`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `dns_enum`, `firewall`, `cloud`, `risk`, `mitre`, `exploit`, `services`, `files`, `pcap`, `nessus`, `nmap`, `auxiliary`, `payload`, `terminal`.
+`sniffnet`, `remoteadmin`, `xss`, `stego`, `hash`, `wireless`, `baseline`, `webposture`, `dns_hygiene`, `dns_enum`, `firewall`, `cloud`, `risk`, `mitre`, `exploit`, `services`, `files`, `pcap`, `nessus`, `nmap`, `auxiliary`, `payload`, `terminal`, `tool_runs`, `deep`, `threat`.
 
-- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `risk`, `mitre`, `firewall`, `files`, `pcap`, `nessus`, `nmap`, `auxiliary`, `payload`, `terminal` eklendi.
+- `pentest` şablonuna `remoteadmin`, `xss`, `exploit`, `services`, `risk`, `mitre`, `firewall`, `files`, `pcap`, `nessus`, `nmap`, `auxiliary`, `payload`, `terminal`, `tool_runs`, `deep`, `threat` eklendi.
 - `network` şablonuna `sniffnet`, `wireless`, `baseline`, `services`, `dns_enum`, `firewall`, `cloud`, `pcap`, `nmap` eklendi.
 - **Payload / Auxiliary / Nmap raporu:** Payload sekmesi her üretilen gerçek msfvenom komutunu (`/api/metasploit/payload`) kaydeder; Auxiliary modülleri (`/api/msf` — scanner_port, scanner_smb, scanner_ssh, gather_dns, dos_synflood) gerçek sonuçlarını; Nmap taramaları (`/api/nmap/scan`) gerçek binary çıktısını yazar. Her bölümün yanında **kaç kez çalıştırıldığı** görünür; Raporda ilgili bölümleri seçip çıktı üretirsin. Binary/modül yoksa bölüm boş kalır, sahte kayıt üretilmez.
 - **Terminal oturumu:** Terminal sekmesindeki gerçek WebSocket oturumunda Enter ile tamamlanan her komut satırı `/api/terminal/history` üzerinden okunur ve rapora işlenir. Komut çıktısı, ANSI dizileri ve parola gibi gizli baytlar saklanmaz; hiçbir komut uydurulmaz.
 - **Canlı PCAP:** Wireshark sekmesindeki gerçek `tshark`/`tcpdump`/`pktmon` oturumu durdurulduğunda, gerçekten paket yakalandıysa backend/arayüz/filtre/süre/paket-bayt/protokol ve en çok konuşan IP özeti `pcap` bölümüne `CANLI · …` etiketiyle yazılır. Backend veya yetki yoksa kayıt üretilmez (fail-closed).
+- **Araç / derin doğrulama / tehdit:** `/api/tools/run` (nmap/nuclei/masscan/testssl), `/api/vuln/deep` (HTTP/TLS/SMB/FTP sondaları) ve `/api/threat` (DNSBL/AbuseIPDB/VirusTotal) sonuçları `tool_runs`, `deep`, `threat` bölümlerine gerçek çıktılarıyla girer. Binary/anahtar yoksa sonuç açıkça `error`/`unavailable` olarak yazılır; sahte bulgu veya skor üretilmez.
 - **NetSoc OSINT:** NetSoc sekmesi `/api/osinthunter/social`'e gider; sonuçlar OsintHunter deposunda tutulur ve mevcut **OsintHunter Sonuçları** rapor bölümüne (`OsintHunter.recent`) akar. Onay (consent + authorized) zorunludur.
 - `web` şablonuna `webposture`, `dns_enum`, `dns_hygiene` eklendi.
 - `data` şablonuna `stego`, `hash`, `dns_hygiene`, `files` eklendi.
@@ -264,7 +265,7 @@ Gerçek hedeflerle yapılan testler:
 - Stego: BMP LSB `SECRET`, trailing ZIP imzası ve 14 bayt ek veri bulundu.
 - Hash: MD5/SHA-256 `password` çözüldü; geçersiz format reddedildi.
 - Wireless: `netsh` çalıştı, görünür ağ yoksa boş liste döndü (sahte ağ yok).
-- Rapor: 48 bölüm, `pentest` şablonu 26 bölüm, yeni bölümler HTML'de mevcut.
+- Rapor: 51 bölüm, `pentest` şablonu 29 bölüm, yeni bölümler HTML'de mevcut.
 - `nessus` bölümü yalnızca tamamlanmış yerel Nessus-benzeri taramaları gösterir;
   iptal/hatalı tarama kanıt sayılmaz. Tablolar şablon, açık port, gerçek bulgu
   (port/servis/önem/doğrulama) ve ham kayıtları içerir.
