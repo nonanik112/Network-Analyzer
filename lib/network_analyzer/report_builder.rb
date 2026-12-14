@@ -108,6 +108,8 @@ module NetworkAnalyzer
 
     SENSITIVE_KEY = /(password|passwd|pass$|secret|token|private_key|authorization|cookie)/i
     MAX_ROWS = 300
+    # Her zaman mevcut olan, "çalıştırma" gerektirmeyen rapor bölümleri.
+    GENERATED_SECTIONS = %w[summary methodology].freeze
 
     def self.section_list
       SECTIONS.map { |key, meta| { key: key, label: meta[:label], group: meta[:group] } }
@@ -306,6 +308,9 @@ module NetworkAnalyzer
           tr:last-child td{border-bottom:0}
           .muted{color:var(--muted);font-size:12.5px;margin:6px 0}
           .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:600;background:#eef2ff;color:#3730a3}
+          .run{display:inline-block;margin-left:8px;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:600;vertical-align:middle}
+          .run.ok{background:#dcfce7;color:#166534}
+          .run.empty{background:#f1f5f9;color:#64748b}
           .sev-critical{color:#fff;background:var(--bad);border-radius:4px;padding:1px 7px;font-size:10.5px}
           .sev-high{color:#fff;background:#ea580c;border-radius:4px;padding:1px 7px;font-size:10.5px}
           .sev-medium{color:#78350f;background:#fde68a;border-radius:4px;padding:1px 7px;font-size:10.5px}
@@ -338,6 +343,10 @@ module NetworkAnalyzer
     private
 
     # ── Bölüm dağıtımı ─────────────────────────────────────────
+    def section_availability
+      @section_availability ||= self.class.availability(@data)
+    end
+
     def render_section(key)
       body = case key
              when 'summary'         then s_summary
@@ -395,7 +404,15 @@ module NetworkAnalyzer
              when 'logs'            then s_logs
              else '<p class="muted">Bilinmeyen bölüm.</p>'
              end
-      %(<section class="card" id="sec-#{h(key)}"><h2>#{h(SECTIONS.dig(key, :label) || key)}</h2>#{body}</section>)
+      info = section_availability[key] || { count: 0, available: false }
+      badge = if GENERATED_SECTIONS.include?(key)
+                ''
+              elsif info[:available]
+                %(<span class="run ok" title="Bu bölümde gerçek kayıt var">✅ çalıştı · #{h(info[:count])} kayıt</span>)
+              else
+                %(<span class="run empty" title="Bu bölüm için gerçek kayıt yok">çalıştırılmadı · kayıt yok</span>)
+              end
+      %(<section class="card" id="sec-#{h(key)}"><h2>#{h(SECTIONS.dig(key, :label) || key)} #{badge}</h2>#{body}</section>)
     end
 
     def s_summary
@@ -429,11 +446,23 @@ module NetworkAnalyzer
                      ''
                    end
 
+      section_rows = @sections.map do |s|
+        info = section_availability[s] || { count: 0, available: false }
+        durum = if GENERATED_SECTIONS.include?(s)
+                  'rapor bölümü'
+                elsif info[:available]
+                  '✅ çalıştı'
+                else
+                  'çalıştırılmadı (kayıt yok)'
+                end
+        [SECTIONS.dig(s, :label) || s, durum, info[:count]]
+      end
+
       <<~HTML
         <div class="grid">#{stat_html}</div>
         <h3>Önem dağılımı</h3><p>#{sev}</p>
-        <h3>Rapora dahil edilen bölümler</h3>
-        <p class="muted">#{@sections.map { |s| h(SECTIONS.dig(s, :label) || s) }.join(' · ')}</p>
+        <h3>Rapora dahil edilen bölümler ve çalıştırma durumu</h3>
+        #{table(['Bölüm', 'Durum', 'Gerçek kayıt'], section_rows, empty: 'Bölüm seçilmedi.')}
         #{scope_note}
       HTML
     end

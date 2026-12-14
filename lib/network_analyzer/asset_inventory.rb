@@ -93,6 +93,8 @@ module NetworkAnalyzer
     end
 
     def self.nmap_address_info(host)
+      # Dashboard nmap sonuçlarında hosts bazen doğrudan IP string'i olur.
+      return { ip: host.to_s, mac: nil, vendor: nil, hostname: nil } unless host.is_a?(Hash)
       addresses = Array(host[:addresses])
       ipv4 = addresses.find { |a| a[:type].to_s == 'ipv4' }
       mac = addresses.find { |a| a[:type].to_s == 'mac' }

@@ -109,6 +109,14 @@ module NetworkAnalyzer
 
     private
 
+    # Net::HTTP open_timeout, Windows'ta link-local/ARP bekleyen bağlantıyı
+    # her zaman kesmez; gerçek TCP bağlantısını kısa bir deadline ile ön kontrol et.
+    def tcp_reachable?(host, port)
+      Socket.tcp(host, port, connect_timeout: @timeout) { true }
+    rescue
+      false
+    end
+
     def local_ipv4
       Socket.ip_address_list.find { |a| a.ipv4? && !a.ipv4_loopback? }&.ip_address.to_s
     rescue
@@ -150,6 +158,10 @@ module NetworkAnalyzer
 
     def http_probe(ep)
       uri = URI.parse(ep[:url])
+      unless tcp_reachable?(uri.host, uri.port)
+        return { provider: ep[:provider], url: ep[:url], observed: false,
+                 reason: 'connection_unreachable', note: ep[:note] }
+      end
       req = Net::HTTP::Get.new(uri)
       (ep[:headers] || {}).each { |k, v| req[k] = v }
       res = Net::HTTP.start(uri.host, uri.port,
@@ -172,8 +184,12 @@ module NetworkAnalyzer
 
     # AWS IMDSv2 token gerçekten alınır, token değeri asla döndürülmez.
     def probe_aws(ep)
-      token = fetch_aws_token
       uri = URI.parse(ep[:url])
+      unless tcp_reachable?(uri.host, uri.port)
+        return { provider: :aws, url: ep[:url], observed: false,
+                 reason: 'connection_unreachable', imdsv2_token_obtained: false }
+      end
+      token = fetch_aws_token
       req = Net::HTTP::Get.new(uri)
       req['X-aws-ec2-metadata-token'] = token if token
       res = Net::HTTP.start(uri.host, uri.port,

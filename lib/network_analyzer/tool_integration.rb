@@ -19,16 +19,100 @@ module NetworkAnalyzer
     }.freeze
 
     class << self
+      # İşletim sistemine göre gerçek binary arar. Sıra:
+      #   1) PATH (`where` / `command -v`)
+      #   2) Ortam değişkeni: NMAP_PATH, NETANALYZER_NMAP_PATH
+      #   3) Bilinen kurulum dizinleri (Windows: Program Files, Chocolatey,
+      #      Scoop, App Paths kaydı; Unix: /usr/local/bin, Homebrew, snap)
+      # Yalnızca gerçekten var olan dosya döner; bulunamazsa nil.
       def which(name)
-        if Gem.win_platform?
-          out = `where "#{name}" 2>NUL`.to_s.lines.map(&:strip).reject(&:empty?)
-          out.first
-        else
-          out = `which "#{name}" 2>/dev/null`.to_s.strip
-          out.empty? ? nil : out
+        path_candidates(name).each do |candidate|
+          resolved = resolve_executable(candidate)
+          return resolved if resolved
         end
+        nil
       rescue
         nil
+      end
+
+      def path_candidates(name)
+        base = name.to_s.sub(/\.(exe|sh|bat|cmd)\z/i, '')
+        env_key = base.upcase.gsub(/[^A-Z0-9]/, '_')
+        list = [
+          ENV["#{env_key}_PATH"],
+          ENV["NETANALYZER_#{env_key}_PATH"]
+        ]
+        if Gem.win_platform?
+          list.concat(`where "#{name}" 2>NUL`.to_s.lines.map(&:strip).reject(&:empty?))
+          list.concat(win_registry_candidates(base))
+          list.concat(win_known_dirs(base, name))
+        else
+          list << `command -v "#{name}" 2>/dev/null`.to_s.strip
+          list << `which "#{name}" 2>/dev/null`.to_s.strip
+          list.concat(unix_known_dirs(base, name))
+        end
+        list.map { |p| p.to_s.strip }.reject(&:empty?).uniq
+      end
+
+      def resolve_executable(path)
+        expanded = File.expand_path(path.to_s.strip)
+        if Gem.win_platform?
+          return expanded if File.file?(expanded)
+          %w[.exe .bat .cmd .com].each do |ext|
+            candidate = expanded + ext
+            return candidate if File.file?(candidate)
+          end
+        elsif File.file?(expanded) && File.executable?(expanded)
+          return expanded
+        end
+        nil
+      rescue
+        nil
+      end
+
+      # Windows kurulumları PATH'i güncellemese bile yolu App Paths kaydına yazar.
+      def win_registry_candidates(base)
+        exe = "#{base}.exe"
+        keys = [
+          %Q{"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"},
+          %Q{"HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"},
+          %Q{"HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"}
+        ]
+        keys.flat_map do |key|
+          `reg query #{key} /ve 2>NUL`.to_s.lines.filter_map do |line|
+            parts = line.split(/\s{2,}/)
+            next unless parts.size >= 3 && parts[1].to_s.match?(/REG_(SZ|EXPAND_SZ)/i)
+            value = parts[2].to_s.strip.gsub('%ProgramFiles%', ENV['ProgramFiles'].to_s)
+                                  .gsub('%ProgramFiles(x86)%', ENV['ProgramFiles(x86)'].to_s)
+            value.empty? ? nil : value
+          end
+        end
+      rescue
+        []
+      end
+
+      def win_known_dirs(base, name)
+        roots = [
+          ENV['ProgramFiles(x86)'], ENV['ProgramFiles'], ENV['ProgramW6432'],
+          (File.join(ENV['LOCALAPPDATA'], 'Programs') if ENV['LOCALAPPDATA']),
+          (File.join(ENV['USERPROFILE'], 'scoop', 'shims') if ENV['USERPROFILE']),
+          'C:\ProgramData\chocolatey\bin',
+          'C:\ProgramData\scoop\shims'
+        ].compact.reject(&:empty?)
+        roots.flat_map do |root|
+          [
+            File.join(root, name), File.join(root, "#{base}.exe"),
+            File.join(root, base, name), File.join(root, base, "#{base}.exe"),
+            File.join(root, base, 'bin', "#{base}.exe")
+          ]
+        end
+      end
+
+      def unix_known_dirs(base, name)
+        %w[/usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin
+           /opt/homebrew/bin /opt/local/bin /snap/bin /opt/nmap/bin].flat_map do |dir|
+          [File.join(dir, name), File.join(dir, base)]
+        end
       end
 
       def status
@@ -42,9 +126,10 @@ module NetworkAnalyzer
 
       def version_of(name, path)
         args = TOOLS[name][:args]
-        out, err, st = Open3.capture3("\"#{path}\" #{args}", timeout: 6)
-        text = (out.to_s + err.to_s).lines.first.to_s.strip[0, 160]
-        st.success? || !text.empty? ? text : nil
+        # Ruby 4.0 Open3.capture3 timeout: anahtarını kabul etmez; Timeout kullan.
+        text, st = Timeout.timeout(6) { Open3.capture2e("\"#{path}\" #{args}") }
+        line = text.to_s.lines.first.to_s.strip[0, 160]
+        st.success? || !line.empty? ? line : nil
       rescue
         nil
       end
@@ -55,7 +140,7 @@ module NetworkAnalyzer
         return unavailable('nmap', target) unless path
         clean_flags = sanitize_flags(flags)
         return error_result('nmap', target, 'unsafe_scan_flags') unless clean_flags
-        cmd = "\"#{path}\" #{clean_flags} -oX - #{ShellWords.escape(target.to_s)}"
+        cmd = "\"#{path}\" #{clean_flags} -oX - #{Shellwords.escape(target.to_s)}"
         stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
         if parsed[:cancelled]
           return { available: true, tool: 'nmap', target: target, command: cmd,
@@ -63,6 +148,7 @@ module NetworkAnalyzer
                    verification: 'real_nmap_binary',
                    stderr_excerpt: stderr.to_s[0, 400] }
         end
+        return timeout_result('nmap', target, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('nmap', target), stdout, stderr) unless parsed[:ok]
         {
           available: true, tool: 'nmap', target: target, command: cmd,
@@ -81,11 +167,12 @@ module NetworkAnalyzer
       def nuclei(target, templates: nil, severity: nil, timeout: 180, cancelled: nil)
         path = which('nuclei')
         return unavailable('nuclei', target) unless path
-        args = ['-target', ShellWords.escape(target), '-json']
-        args += ['-t', ShellWords.escape(templates)] unless templates.to_s.empty?
-        args += ['-severity', ShellWords.escape(severity)] unless severity.to_s.empty?
+        args = ['-target', Shellwords.escape(target), '-json']
+        args += ['-t', Shellwords.escape(templates)] unless templates.to_s.empty?
+        args += ['-severity', Shellwords.escape(severity)] unless severity.to_s.empty?
         cmd = "\"#{path}\" #{args.join(' ')}"
         stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        return timeout_result('nuclei', target, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('nuclei', target), stdout, stderr) unless parsed[:ok]
         findings = stdout.to_s.lines.filter_map do |line|
           begin
@@ -114,8 +201,9 @@ module NetworkAnalyzer
       def masscan(target, ports: '1-1000', rate: 1000, timeout: 120, cancelled: nil)
         path = which('masscan')
         return unavailable('masscan', target) unless path
-        cmd = "\"#{path}\" #{ShellWords.escape(target)} -p#{ShellWords.escape(ports.to_s)} --rate #{rate.to_i} -oJ -"
+        cmd = "\"#{path}\" #{Shellwords.escape(target)} -p#{Shellwords.escape(ports.to_s)} --rate #{rate.to_i} -oJ -"
         stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        return timeout_result('masscan', target, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('masscan', target), stdout, stderr) unless parsed[:ok]
         begin
           data = JSON.parse(stdout.to_s.empty? ? '[]' : stdout)
@@ -132,8 +220,9 @@ module NetworkAnalyzer
       def testssl(host, port: 443, timeout: 180, cancelled: nil)
         path = which('testssl.sh') || which('testssl')
         return unavailable('testssl.sh', host) unless path
-        cmd = "\"#{path}\" --json-pretty --ports #{port.to_i} #{ShellWords.escape(host)}"
+        cmd = "\"#{path}\" --json-pretty --ports #{port.to_i} #{Shellwords.escape(host)}"
         stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        return timeout_result('testssl.sh', host, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('testssl.sh', host), stdout, stderr) unless parsed[:ok]
         begin
           data = JSON.parse(stdout.to_s)
@@ -148,44 +237,86 @@ module NetworkAnalyzer
 
       private
 
+      # Süreç çıktısını okuyup süre aşımında süreci (alt süreçleriyle)
+      # sonlandırır. popen3'ün blok biçimi Timeout ile kesildiğinde
+      # Process.wait2 içinde asılı kalabildiği için blok kullanılmaz.
       def run_command(cmd, timeout:, cancelled: nil)
         out = +''
         err = +''
-        ok = false
+        timed_out = false
         was_cancelled = false
+        stdin, stdout, stderr, wait = Open3.popen3(cmd)
         begin
-          Timeout.timeout(timeout) do
-            Open3.popen3(cmd) do |_in, o, e, wait|
-              t = Thread.new { o.each_char { |c| out << c } }
-              te = Thread.new { e.each_char { |c| err << c } }
-              if cancelled
-                watcher = Thread.new do
-                  loop do
-                    if cancelled.call
-                      was_cancelled = true
-                      begin
-                        if Gem.win_platform?
-                          system("taskkill /T /F /PID #{wait.pid} > NUL 2>&1")
-                        else
-                          Process.kill('TERM', wait.pid) rescue nil
-                        end
-                      rescue
-                      end
-                      break
-                    end
-                    sleep 0.2
-                  end
-                end
-              end
-              t.join; te.join
-              watcher&.kill
-              ok = !was_cancelled && (wait.value.success? || !out.empty?)
+          stdin.close rescue nil
+          t_out = Thread.new do
+            begin
+              stdout.each_char { |c| out << c }
+            rescue IOError, Errno::EINVAL, Errno::EBADF
+              nil
             end
           end
-        rescue Timeout::Error
-          err << "\n[timeout after #{timeout}s]"
+          t_err = Thread.new do
+            begin
+              stderr.each_char { |c| err << c }
+            rescue IOError, Errno::EINVAL, Errno::EBADF
+              nil
+            end
+          end
+          deadline = Time.now + timeout.to_f
+          loop do
+            break if wait.join(0.2)
+            if cancelled&.call
+              was_cancelled = true
+              break
+            end
+            if Time.now >= deadline
+              timed_out = true
+              break
+            end
+          end
+          kill_process(wait.pid) if timed_out || was_cancelled
+          # Okuyucuların kalanı boşaltması için kısa süre tanı; süreç
+          # öldürüldüyse borular kapanır ve EOF gelir.
+          [t_out, t_err].each { |t| t.join(5) }
+          unless wait.join(3)
+            kill_process(wait.pid)
+            wait.join(2)
+          end
+          status = begin
+            wait.value
+          rescue
+            nil
+          end
+          ok = !timed_out && !was_cancelled &&
+               (status.nil? ? !out.empty? : (status.success? || !out.empty?))
+          [out, err, { ok: ok, cancelled: was_cancelled, timeout: timed_out }]
+        ensure
+          [stdout, stderr].each { |io| io.close rescue nil }
         end
-        [out, err, { ok: ok, cancelled: was_cancelled }]
+      end
+
+      def kill_process(pid)
+        pid = pid.to_i
+        return if pid <= 0
+        if Gem.win_platform?
+          system("taskkill /T /F /PID #{pid} > NUL 2>&1")
+        else
+          Process.kill('TERM', pid) rescue nil
+          sleep 0.3
+          Process.kill('KILL', pid) rescue nil
+        end
+      rescue
+        nil
+      end
+
+      # Binary gerçekten var ama süre aşımına uğradı: "binary yok" demek
+      # yanlış olur; ayrı ve dürüst bir sonuç döner.
+      def timeout_result(tool, target, cmd, stderr, timeout)
+        { available: true, tool: tool, target: target, command: cmd,
+          status: 'error', reason: 'tool_timeout', timeout_seconds: timeout.to_i,
+          stdout_excerpt: '', stderr_excerpt: stderr.to_s[0, 400].strip,
+          verification: 'real_binary_timeout',
+          note: 'Araç kurulu ve çalıştırıldı ancak verilen süre içinde bitmedi.' }
       end
 
       # Nmap argümanları yalnızca güvenli karakterlerden oluşmalı.
@@ -303,8 +434,8 @@ module NetworkAnalyzer
         base.merge(stderr_excerpt: err.to_s[0, 300], stdout_excerpt: out.to_s[0, 300])
       end
 
-      # ShellWords, Ruby stdlib içindedir; require edilmemişse yüklenir.
-      require 'shellwords' unless defined?(ShellWords)
+      # Shellwords, Ruby stdlib içindedir; require edilmemişse yüklenir.
+      require 'shellwords' unless defined?(Shellwords)
     end
   end
 end

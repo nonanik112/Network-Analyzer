@@ -6540,7 +6540,7 @@ module NetworkAnalyzer
           result = case tool
                    when 'nmap'
                      NetworkAnalyzer::ToolIntegration.nmap(target, flags: body['flags'].to_s.empty? ? '-sS -sV --open' : body['flags'].to_s,
-                                                            timeout: (body['timeout'] || 120).to_i,
+                                                            timeout: (body['timeout'] || 300).to_i,
                                                             cancelled: -> { NetworkAnalyzer::DashboardServer.scan_cancelled?(task_id) })
                    when 'nuclei'
                      NetworkAnalyzer::ToolIntegration.nuclei(target, templates: body['templates'], severity: body['severity'],
@@ -6558,7 +6558,16 @@ module NetworkAnalyzer
                      { available: false, status: 'error', reason: "unsupported_tool: #{tool}" }
                    end
           cancelled = NetworkAnalyzer::DashboardServer.scan_cancelled?(task_id)
-          final = result.merge(task_id: task_id, status: cancelled ? 'cancelled' : (result[:available] ? 'completed' : 'error'))
+          final_status = if cancelled
+                           'cancelled'
+                         elsif result[:status].to_s == 'error'
+                           'error'
+                         elsif result[:available]
+                           'completed'
+                         else
+                           'error'
+                         end
+          final = result.merge(task_id: task_id, status: final_status)
           STATE_MUTEX.synchronize { STATE[:tool_results][task_id] = final }
           NetworkAnalyzer::AuthzScope.audit_action(action: "tool_#{tool}", target: target, task_id: task_id, result: { available: result[:available], status: final[:status] })
           NetworkAnalyzer::DashboardServer.broadcast(cancelled ? 'tool_cancelled' : 'tool_complete', final)

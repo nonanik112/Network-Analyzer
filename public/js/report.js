@@ -96,9 +96,12 @@
     box.innerHTML = Object.keys(groups).map(function (g) {
       var items = groups[g].map(function (s) {
         var count = s.count || 0;
-        var meta = s.available
-          ? '<span class="report-count" title="Gerçek kayıt sayısı">' + count + ' kayıt</span>'
-          : '<span class="report-count empty">veri yok</span>';
+        var always = s.key === 'summary' || s.key === 'methodology';
+        var meta = always
+          ? '<span class="report-count" title="Rapor üretimi için hazır">rapor bölümü</span>'
+          : (s.available
+              ? '<span class="report-count" title="Bu bölüm çalıştırıldı; gerçek kayıt sayısı">✅ çalıştı · ' + count + ' kayıt</span>'
+              : '<span class="report-count empty" title="Bu bölüm çalıştırılmadı">çalıştırılmadı</span>');
         return '<label class="report-check' + (s.available ? ' has-data' : '') + '">' +
           '<input type="checkbox" data-sec="' + esc(s.key) + '"> ' +
           '<span class="report-sec-label">' + esc(s.label) + '</span>' + meta + '</label>';
