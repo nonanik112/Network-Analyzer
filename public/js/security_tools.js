@@ -55,12 +55,14 @@
   // ------------------------------------------------------------ navigation
   var GROUPS = {
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
-    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'dns', 'discoveryplus'],
+    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus'],
     'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'assets', 'malware', 'dr', 'impact'],
     'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest'],
     'OSINT': ['osint', 'osinthunter', 'netsoc'],
-    'Araçlar / Rapor': ['tools', 'report', 'baseline', 'stego', 'hashcrack', 'wireless']
+    'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless']
   };
+  // Sidebar bu tek kaynaktan gruplama yapar.
+  window.NAV_GROUPS = GROUPS;
 
   function tabLabel(tab) {
     var clone = tab.cloneNode(true);

@@ -17,7 +17,11 @@
       }
 
       html,body{height:100%;margin:0;padding:0;overflow:hidden}
-      body{background:var(--bg);color:var(--t);font-family:var(--ui);display:flex;flex-direction:column}
+      /* Uygulama kabuğu: solda kalıcı sidebar, sağda içerik */
+      body{background:var(--bg);color:var(--t);font-family:var(--ui);display:grid;
+        grid-template-columns:272px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+        height:100vh;transition:grid-template-columns .22s ease}
+      body.sidebar-collapsed{grid-template-columns:76px minmax(0,1fr)}
       body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9998;
         background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,212,255,.015) 2px,rgba(0,212,255,.015) 3px)}
       
@@ -88,49 +92,87 @@
       
       /* Network Info Bar - YENİ */
       .net-info-bar{
-        display:flex;gap:20px;padding:10px 20px;background:var(--bg3);
-        border-bottom:1px solid var(--b);font-family:var(--mono);font-size:11px;
+        grid-column:2;grid-row:1;display:flex;align-items:center;gap:20px;
+        padding:8px 20px;background:var(--bg3);border-bottom:1px solid var(--b);
+        font-family:var(--mono);font-size:11px;min-height:44px;z-index:90;
       }
       .net-info-item{display:flex;align-items:center;gap:8px}
       .net-info-label{color:var(--td)}.net-info-value{color:var(--c);font-weight:700}
       .net-info-value.devices{color:var(--g)}
       
-      header{
-        display:flex;align-items:center;background:var(--bg2);
-        border-bottom:1px solid var(--b2);height:56px;flex-shrink:0;position:relative;z-index:100;
+      /* ── Collapsible Sidebar / Navigation Drawer ───────────────── */
+      header.sidebar{
+        grid-column:1;grid-row:1 / span 2;display:flex;flex-direction:column;
+        height:100vh;min-height:0;background:linear-gradient(180deg,var(--bg2) 0%,#070b13 100%);
+        border-right:1px solid var(--b2);position:relative;z-index:120;overflow:hidden;
       }
-      .logo{
-        padding:0 24px;height:100%;display:flex;align-items:center;gap:12px;
-        font-family:var(--mono);font-size:18px;font-weight:700;letter-spacing:2px;
-        color:var(--c);border-right:1px solid var(--b2);white-space:nowrap;
-      }
-      .logo::before{content:'◈';color:var(--g);font-size:24px;animation:pulse 2s infinite}
+      .sidebar-head{display:flex;align-items:center;gap:10px;padding:14px 12px;
+        border-bottom:1px solid var(--b);flex-shrink:0;min-height:60px}
+      .logo{display:flex;align-items:center;gap:10px;min-width:0;
+        font-family:var(--mono);font-size:15px;font-weight:700;letter-spacing:1.6px;
+        color:var(--c);white-space:nowrap;overflow:hidden}
+      .logo::before{content:'◈';color:var(--g);font-size:22px;animation:pulse 2s infinite;flex-shrink:0}
+      .logo-text{overflow:hidden;text-overflow:ellipsis}
       @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-      nav{display:flex;height:100%;flex:1;overflow-x:auto;gap:1px;padding:0 4px;scroll-behavior:smooth}
-      nav::-webkit-scrollbar{height:2px}
-      nav::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+      .sidebar-toggle{
+        margin-left:auto;width:30px;height:30px;flex-shrink:0;display:inline-flex;
+        align-items:center;justify-content:center;border-radius:7px;cursor:pointer;
+        background:var(--bg4);border:1px solid var(--b2);color:var(--td);
+        font-size:14px;line-height:1;transition:all .18s;
+      }
+      .sidebar-toggle:hover{color:var(--c);border-color:var(--c);background:rgba(0,212,255,.1)}
+      nav{display:flex;flex-direction:column;gap:2px;flex:1;min-height:0;
+        overflow-y:auto;overflow-x:hidden;padding:8px 8px 14px;scroll-behavior:smooth}
+      nav::-webkit-scrollbar{width:6px}
+      nav::-webkit-scrollbar-thumb{background:var(--b2);border-radius:6px}
       nav::-webkit-scrollbar-track{background:transparent}
+      .nav-group{
+        font-family:var(--mono);font-size:8.5px;line-height:1.4;letter-spacing:1.4px;
+        text-transform:uppercase;color:var(--td);padding:13px 10px 5px;white-space:nowrap;
+        overflow:hidden;border-top:1px solid rgba(30,45,66,.55);margin-top:4px;flex-shrink:0;
+      }
+      .nav-group:first-of-type{border-top:0;margin-top:0;padding-top:6px}
       .tab{
-        padding:0 8px;height:100%;display:flex;align-items:center;gap:4px;
-        font-family:var(--mono);font-size:9px;letter-spacing:0.5px;
-        color:var(--td);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;
-        transition:all .2s;user-select:none;border-radius:3px 3px 0 0;flex-shrink:0;
+        padding:8px 10px;height:auto;display:flex;align-items:center;gap:10px;
+        font-family:var(--mono);font-size:10.5px;letter-spacing:.35px;
+        color:var(--td);cursor:pointer;border-left:2px solid transparent;border-radius:0 7px 7px 0;
+        white-space:nowrap;transition:background .16s,color .16s,border-color .16s;
+        user-select:none;flex-shrink:0;
       }
-      .tab:hover{color:var(--t);background:rgba(0,212,255,.05)}
-      .tab.on{color:var(--c);border-bottom-color:var(--c);background:rgba(0,212,255,.08)}
-      .tab .icon{font-size:11px}
-      .hstats{display:flex;gap:0;margin-left:auto;border-left:1px solid var(--b2)}
+      .tab:hover{color:var(--t);background:rgba(0,212,255,.06)}
+      .tab.on{color:var(--c);border-left-color:var(--c);
+        background:linear-gradient(90deg,rgba(0,212,255,.16),rgba(0,212,255,.02) 75%)}
+      .tab .icon{font-size:14px;width:18px;text-align:center;flex-shrink:0}
+      .tab .lbl{overflow:hidden;text-overflow:ellipsis}
+      .hstats{display:flex;flex-shrink:0;border-top:1px solid var(--b2);background:rgba(0,0,0,.2)}
       .hstat{
-        padding:0 16px;height:100%;display:flex;flex-direction:column;
-        justify-content:center;border-right:1px solid var(--b2);font-family:var(--mono);font-size:10px;
+        flex:1;padding:8px 4px;display:flex;flex-direction:column;align-items:center;
+        justify-content:center;border-right:1px solid var(--b);font-family:var(--mono);font-size:10px;
       }
-      .hstat .v{font-size:15px;font-weight:700;color:var(--c);line-height:1}
-      .hstat .k{color:var(--td);margin-top:2px;font-size:9px}
+      .hstat:last-child{border-right:0}
+      .hstat .v{font-size:13px;font-weight:700;color:var(--c);line-height:1}
+      .hstat .k{color:var(--td);margin-top:2px;font-size:8px;letter-spacing:.6px}
+      .nav-trigger{
+        display:none;align-items:center;justify-content:center;width:34px;height:30px;
+        margin-right:12px;border-radius:7px;cursor:pointer;background:var(--bg4);
+        border:1px solid var(--b2);color:var(--c);font-size:15px;line-height:1;flex-shrink:0;
+      }
+      .sidebar-backdrop{display:none;position:fixed;inset:0;z-index:110;
+        background:rgba(2,6,12,.62);backdrop-filter:blur(2px)}
+      /* Daraltılmış mod: yalnızca ikonlar */
+      body.sidebar-collapsed .logo-text{display:none}
+      body.sidebar-collapsed .sidebar-head{justify-content:center;padding:14px 8px}
+      body.sidebar-collapsed .sidebar-toggle{margin-left:0}
+      body.sidebar-collapsed .nav-group{display:none}
+      body.sidebar-collapsed .section-jump{display:none}
+      body.sidebar-collapsed .tab{justify-content:center;padding:10px 0;gap:0;border-radius:7px;margin:0 2px}
+      body.sidebar-collapsed .tab .lbl{display:none}
+      body.sidebar-collapsed .hstats{display:none}
       .dot{width:8px;height:8px;border-radius:50%;background:var(--g);display:inline-block;animation:blink 1.5s infinite}
       @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,157,.4)}50%{opacity:.3;box-shadow:0 0 0 6px transparent}}
       
-      main{flex:1;overflow:hidden;display:flex;position:relative}
-      .page{display:none;flex:1;overflow-y:auto;padding:20px;animation:fadeIn .3s}
+      main{grid-column:2;grid-row:2;min-width:0;min-height:0;overflow:hidden;display:flex;position:relative}
+      .page{display:none;flex:1;min-width:0;overflow-y:auto;padding:20px;animation:fadeIn .3s}
       .page.on{display:block}
       @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
       
@@ -390,9 +432,9 @@
         font-family:var(--mono);font-size:9px;padding:3px 8px;border-radius:4px;cursor:pointer;
         margin-left:auto}
       .console-clear-btn:hover{color:var(--r);border-color:var(--r)}
-      .section-jump{width:auto!important;max-width:132px;height:28px;align-self:center;flex:0 0 auto;
-        margin:0 6px;padding:0 6px;background:var(--bg3);color:var(--t);border:1px solid var(--b2);
-        border-radius:6px;font-family:var(--mono);font-size:10px;cursor:pointer}
+      .section-jump{width:100%!important;max-width:none;height:34px;flex:0 0 auto;
+        margin:0 0 4px;padding:0 10px;background:var(--bg3);color:var(--t);border:1px solid var(--b2);
+        border-radius:7px;font-family:var(--mono);font-size:10px;cursor:pointer}
       .section-jump:focus{outline:1px solid var(--c)}
       .out table.htable{white-space:normal;margin:4px 0}
       .out table.htable th,.out table.htable td{padding:6px 8px}
@@ -401,6 +443,29 @@
       .tool-stat .k{font-family:var(--mono);font-size:9px;color:var(--td);letter-spacing:1px;text-transform:uppercase;margin-top:5px}
       .risk-high{color:var(--r);font-weight:700}.risk-medium{color:var(--w);font-weight:700}
       .risk-low{color:var(--g);font-weight:700}.risk-info{color:var(--c)}
+      /* Mobil / dar ekran: sidebar off-canvas drawer olur */
+      @media(max-width:960px){
+        body,body.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+        header.sidebar{
+          position:fixed;top:0;left:0;bottom:0;width:282px;height:100vh;
+          transform:translateX(-102%);transition:transform .22s ease;
+          box-shadow:12px 0 40px rgba(0,0,0,.55);
+        }
+        body.sidebar-open header.sidebar{transform:translateX(0)}
+        body.sidebar-open .sidebar-backdrop{display:block}
+        body.sidebar-open{overflow:hidden}
+        .net-info-bar{grid-column:1;grid-row:1;gap:12px;overflow-x:auto;padding:8px 12px}
+        main{grid-column:1;grid-row:2}
+        .nav-trigger{display:inline-flex}
+        /* Mobilde daraltma yerine tam drawer her zaman etiketli */
+        body.sidebar-collapsed .logo-text{display:inline}
+        body.sidebar-collapsed .sidebar-head{justify-content:flex-start;padding:14px 12px}
+        body.sidebar-collapsed .nav-group{display:block}
+        body.sidebar-collapsed .section-jump{display:block}
+        body.sidebar-collapsed .tab{justify-content:flex-start;padding:8px 10px;gap:10px;border-radius:0 7px 7px 0}
+        body.sidebar-collapsed .tab .lbl{display:inline}
+        body.sidebar-collapsed .hstats{display:flex}
+      }
       </style>
       </head>
       <body>
@@ -421,6 +486,7 @@
 
       <!-- Network Info Bar -->
       <div class="net-info-bar" id="net-info-bar">
+        <button class="nav-trigger" id="nav-trigger" type="button" title="Menüyü aç" aria-label="Menüyü aç">☰</button>
         <div class="net-info-item">
           <span class="net-info-label">NETWORK IP:</span>
           <span class="net-info-value" id="header-network-ip">--</span>
@@ -442,8 +508,12 @@
         </div>
       </div>
 
-      <header>
-        <div class="logo">NET<span style="color:var(--g)">ANALYZER</span> PRO</div>
+      <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+      <header class="sidebar" id="sidebar">
+        <div class="sidebar-head">
+          <div class="logo"><span class="logo-text">NET<span style="color:var(--g)">ANALYZER</span> PRO</span></div>
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" title="Menüyü daralt/genişlet" aria-label="Menüyü daralt/genişlet">☰</button>
+        </div>
         <nav>
           <select id="section-jump" class="section-jump" title="Bölüme atla" aria-label="Bölüme atla">
             <option value="">☰ Bölümler…</option>
@@ -480,6 +550,7 @@
           <div class="tab" data-tab="impact"><span class="icon">🎯</span> Impact Verify</div>
           <div class="tab" data-tab="terminal"><span class="icon">⌨</span> Terminal</div>
           <div class="tab" data-tab="tools"><span class="icon">🔧</span> Tools</div>
+          <div class="tab" data-tab="kurulum"><span class="icon">📦</span> Kurulum</div>
           <div class="tab" data-tab="logs"><span class="icon">📋</span> Logs</div>
           <div class="tab" data-tab="report"><span class="icon">📄</span> Rapor</div>
           <div class="tab" data-tab="baseline"><span class="icon">📊</span> Baseline</div>
@@ -3601,6 +3672,30 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- KURULUM -->
+        <div class="page" id="p-kurulum">
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt">
+              <span class="ico">📦</span> Kurulum — İşletim Sistemine Uygun Araçlar
+              <a class="console-clear-btn" href="/guide" target="_blank" rel="noopener" style="text-decoration:none;margin-left:auto">📖 Kullanım Kılavuzu</a>
+              <button class="console-clear-btn" onclick="window.loadInstallerCatalog()">🔄 Yenile</button>
+            </div>
+            <div class="pb">
+              <pre id="installer-os" class="out" style="min-height:76px;margin:0">İşletim sistemi ve paket yöneticileri kontrol ediliyor...</pre>
+              <div class="infobox" style="margin-top:8px">"Kur" tıklandığında araç gerçekten kurulmayı dener ve kurulum sonrası binary taramasıyla doğrulanır. Otomatik kurulum mümkün değilse (yönetici yetkisi, WSL, sudo veya paket yoksa) bu işletim sistemine uygun <b>doğru komut</b> gösterilir; sahte başarı üretilmez.</div>
+            </div>
+          </div>
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt"><span class="ico">🖥</span> Kurulum Günlüğü</div>
+            <div class="pb">
+              <pre id="installer-output" class="out" style="min-height:120px;max-height:280px;overflow:auto;margin:0">Bir araç için "Kur"a basın...</pre>
+            </div>
+          </div>
+          <div id="installer-list">
+            <div class="p"><div class="pb" style="font-family:var(--mono);font-size:11px;color:var(--td)">Katalog yükleniyor...</div></div>
+          </div>
+        </div>
+
         <!-- LOGS -->
         <div class="page" id="p-logs">
           <div class="g2">
@@ -4187,6 +4282,8 @@ function exSteps(){
         <script src="/js/report.js?v=6"></script>
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
+<script src="/js/installer.js?v=1"></script>
+<script src="/js/sidebar.js?v=1"></script>
 <script src="/js/discovery.js?v=1"></script>
 <script src="/js/file_analysis.js?v=1"></script>
 <script src="/js/pcap.js?v=1"></script>

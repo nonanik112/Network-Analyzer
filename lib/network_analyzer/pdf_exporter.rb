@@ -5,6 +5,7 @@ require 'timeout'
 require 'tmpdir'
 require 'securerandom'
 require 'fileutils'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   # Rapor HTML'ini yerel headless tarayıcı (Edge/Chrome/Chromium) veya
@@ -16,18 +17,15 @@ module NetworkAnalyzer
     TIMEOUT = 90
     MIN_PDF_BYTES = 512
 
-    CHROMIUM_NAMES = %w[msedge.exe chrome.exe chromium.exe chromium google-chrome google-chrome-stable].freeze
+    CHROMIUM_NAMES = %w[msedge chrome chromium google-chrome google-chrome-stable brave vivaldi].freeze
 
+    # macOS uygulama paketleri ve Linux snap dahil ek adaylar.
     CHROMIUM_PATHS = [
-      'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-      'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-      'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-      '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium', '/usr/bin/chromium-browser',
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
       '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium'
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+      '/snap/bin/chromium', '/var/lib/flatpak/exports/bin/org.chromium.Chromium'
     ].freeze
 
     WKHTMLTOPDF_NAMES = %w[wkhtmltopdf wkhtmltopdf.exe].freeze
@@ -105,23 +103,11 @@ module NetworkAnalyzer
       end
 
       def find_chromium
-        CHROMIUM_NAMES.each do |name|
-          ENV['PATH'].to_s.split(File::PATH_SEPARATOR).each do |dir|
-            candidate = File.join(dir, name)
-            return candidate if File.file?(candidate)
-          end
-        end
-        CHROMIUM_PATHS.find { |p| File.file?(p) }
+        NetworkAnalyzer::ExecutableFinder.find(*CHROMIUM_NAMES, extra: CHROMIUM_PATHS)
       end
 
       def find_wkhtmltopdf
-        WKHTMLTOPDF_NAMES.each do |name|
-          ENV['PATH'].to_s.split(File::PATH_SEPARATOR).each do |dir|
-            candidate = File.join(dir, name)
-            return candidate if File.file?(candidate)
-          end
-        end
-        WKHTMLTOPDF_PATHS.find { |p| File.file?(p) }
+        NetworkAnalyzer::ExecutableFinder.find(*WKHTMLTOPDF_NAMES, extra: WKHTMLTOPDF_PATHS)
       end
 
       private

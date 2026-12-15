@@ -1,4 +1,5 @@
 # lib/network_analyzer/utils/portable.rb
+require_relative '../executable_finder'
 
 module NetworkAnalyzer
   module Portable
@@ -36,13 +37,7 @@ module NetworkAnalyzer
     end
     
     def self.libpcap_available?
-      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
-        system('where tcpdump > NUL 2>&1') ||
-          system('where tshark > NUL 2>&1')
-      else
-        system('which tcpdump > /dev/null 2>&1') ||
-          system('which tshark > /dev/null 2>&1')
-      end
+      ExecutableFinder.available?('tcpdump') || ExecutableFinder.available?('tshark')
     end
   end
 end

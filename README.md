@@ -2,6 +2,8 @@
 
 Ruby tabanlı ağ analizi ve güvenlik değerlendirme aracı. Hem CLI hem web dashboard sunar.
 
+> **Türkçe Kullanım Kılavuzu:** Tüm 43 sekme, Kurulum sekmesi (Windows/Linux/macOS), ileri seviye modüller ve Nessus-like bölümü için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir.
+
 ## Giriş Noktaları
 
 - **CLI:** `bin/netanalyzer` (Thor tabanlı)

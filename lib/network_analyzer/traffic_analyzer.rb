@@ -3,6 +3,7 @@ require 'open3'
 require 'ipaddr'
 require 'resolv'
 require 'set'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   class TrafficAnalyzer
@@ -305,16 +306,14 @@ module NetworkAnalyzer
     end
 
     def check_requirements!
-      # Check for tcpdump
-      if RUBY_PLATFORM =~ /mingw|mswin|windows/i
-        @has_tcpdump = system('where tcpdump > NUL 2>&1')
-        @has_tshark  = system('where tshark > NUL 2>&1')
-        install_hint  = 'Install Npcap/WinPcap (https://npcap.com)'
-      else
-        @has_tcpdump = system('which tcpdump > /dev/null 2>&1')
-        @has_tshark  = system('which tshark > /dev/null 2>&1')
-        install_hint  = 'Install with: sudo apt install tcpdump'
-      end
+      # Ortak bulucu: PATH, ortam değişkeni ve bilinen kurulum dizinleri.
+      @has_tcpdump = ExecutableFinder.available?('tcpdump')
+      @has_tshark  = ExecutableFinder.available?('tshark')
+      install_hint = if RUBY_PLATFORM =~ /mingw|mswin|windows/i
+                       'Install Wireshark (tshark) and Npcap (https://npcap.com)'
+                     else
+                       'Install with: sudo apt install tcpdump'
+                     end
 
       unless @has_tcpdump || @has_tshark
         if @dashboard

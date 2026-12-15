@@ -6,6 +6,7 @@
 require 'open3'
 require 'json'
 require 'timeout'
+require_relative 'executable_finder'
 # REXML bundle'da bulunmayabileceği için nmap XML'i hafif regex ile ayrıştırırız.
 
 module NetworkAnalyzer
@@ -19,103 +20,21 @@ module NetworkAnalyzer
     }.freeze
 
     class << self
-      # İşletim sistemine göre gerçek binary arar. Sıra:
-      #   1) PATH (`where` / `command -v`)
-      #   2) Ortam değişkeni: NMAP_PATH, NETANALYZER_NMAP_PATH
-      #   3) Bilinen kurulum dizinleri (Windows: Program Files, Chocolatey,
-      #      Scoop, App Paths kaydı; Unix: /usr/local/bin, Homebrew, snap)
-      # Yalnızca gerçekten var olan dosya döner; bulunamazsa nil.
+      # İşletim sisteminden bağımsız ortak bulucu. PATH, <TOOL>_PATH /
+      # NETANALYZER_<TOOL>_PATH, Windows App Paths kaydı ve bilinen
+      # kurulum dizinlerini tarar. Yalnızca gerçek dosya döner.
       def which(name)
-        path_candidates(name).each do |candidate|
-          resolved = resolve_executable(candidate)
-          return resolved if resolved
-        end
-        nil
-      rescue
-        nil
+        NetworkAnalyzer::ExecutableFinder.find(name)
       end
 
-      def path_candidates(name)
-        base = name.to_s.sub(/\.(exe|sh|bat|cmd)\z/i, '')
-        env_key = base.upcase.gsub(/[^A-Z0-9]/, '_')
-        list = [
-          ENV["#{env_key}_PATH"],
-          ENV["NETANALYZER_#{env_key}_PATH"]
-        ]
-        if Gem.win_platform?
-          list.concat(`where "#{name}" 2>NUL`.to_s.lines.map(&:strip).reject(&:empty?))
-          list.concat(win_registry_candidates(base))
-          list.concat(win_known_dirs(base, name))
-        else
-          list << `command -v "#{name}" 2>/dev/null`.to_s.strip
-          list << `which "#{name}" 2>/dev/null`.to_s.strip
-          list.concat(unix_known_dirs(base, name))
-        end
-        list.map { |p| p.to_s.strip }.reject(&:empty?).uniq
+      # Birden çok olası ad (örn. testssl.sh / testssl).
+      def which_any(*names)
+        NetworkAnalyzer::ExecutableFinder.find(*names)
       end
 
-      def resolve_executable(path)
-        expanded = File.expand_path(path.to_s.strip)
-        if Gem.win_platform?
-          return expanded if File.file?(expanded)
-          %w[.exe .bat .cmd .com].each do |ext|
-            candidate = expanded + ext
-            return candidate if File.file?(candidate)
-          end
-        elsif File.file?(expanded) && File.executable?(expanded)
-          return expanded
-        end
-        nil
-      rescue
-        nil
-      end
-
-      # Windows kurulumları PATH'i güncellemese bile yolu App Paths kaydına yazar.
-      def win_registry_candidates(base)
-        exe = "#{base}.exe"
-        keys = [
-          %Q{"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"},
-          %Q{"HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"},
-          %Q{"HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\#{exe}"}
-        ]
-        keys.flat_map do |key|
-          `reg query #{key} /ve 2>NUL`.to_s.lines.filter_map do |line|
-            parts = line.split(/\s{2,}/)
-            next unless parts.size >= 3 && parts[1].to_s.match?(/REG_(SZ|EXPAND_SZ)/i)
-            value = parts[2].to_s.strip.gsub('%ProgramFiles%', ENV['ProgramFiles'].to_s)
-                                  .gsub('%ProgramFiles(x86)%', ENV['ProgramFiles(x86)'].to_s)
-            value.empty? ? nil : value
-          end
-        end
-      rescue
-        []
-      end
-
-      def win_known_dirs(base, name)
-        roots = [
-          ENV['ProgramFiles(x86)'], ENV['ProgramFiles'], ENV['ProgramW6432'],
-          (File.join(ENV['LOCALAPPDATA'], 'Programs') if ENV['LOCALAPPDATA']),
-          (File.join(ENV['USERPROFILE'], 'scoop', 'shims') if ENV['USERPROFILE']),
-          'C:\ProgramData\chocolatey\bin',
-          'C:\ProgramData\scoop\shims'
-        ].compact.reject(&:empty?)
-        roots.flat_map do |root|
-          [
-            File.join(root, name), File.join(root, "#{base}.exe"),
-            File.join(root, base, name), File.join(root, base, "#{base}.exe"),
-            File.join(root, base, 'bin', "#{base}.exe")
-          ]
-        end
-      end
-
-      def unix_known_dirs(base, name)
-        %w[/usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin
-           /opt/homebrew/bin /opt/local/bin /snap/bin /opt/nmap/bin].flat_map do |dir|
-          [File.join(dir, name), File.join(dir, base)]
-        end
-      end
 
       def status
+        NetworkAnalyzer::ExecutableFinder.clear_cache!
         TOOLS.keys.to_h do |name|
           path = which(name)
           [name, { available: !path.nil?, path: path, version: path ? version_of(name, path) : nil }]
@@ -218,7 +137,7 @@ module NetworkAnalyzer
       end
 
       def testssl(host, port: 443, timeout: 180, cancelled: nil)
-        path = which('testssl.sh') || which('testssl')
+        path = which_any('testssl.sh', 'testssl')
         return unavailable('testssl.sh', host) unless path
         cmd = "\"#{path}\" --json-pretty --ports #{port.to_i} #{Shellwords.escape(host)}"
         stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)

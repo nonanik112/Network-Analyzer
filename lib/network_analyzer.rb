@@ -23,6 +23,7 @@ require_relative 'network_analyzer/utils/oui_lookup'
 require_relative 'network_analyzer/utils/field_kit'
 require_relative 'network_analyzer/utils/portable'
 require_relative 'network_analyzer/utils/legal_framework'
+require_relative 'network_analyzer/executable_finder'
 
 require_relative 'network_analyzer/core'
 require_relative 'network_analyzer/interface'

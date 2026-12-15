@@ -5,6 +5,7 @@ require 'time'
 require 'json'
 require 'open3'
 require 'timeout'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   # Yerel dosya analizi: hash, boyut, tür, entropi, stringler, PE/ELF
@@ -374,13 +375,7 @@ module NetworkAnalyzer
 
       # ── YARA ───────────────────────────────────────────────────
       def yara_binary
-        YARA_NAMES.each do |name|
-          ENV['PATH'].to_s.split(File::PATH_SEPARATOR).each do |dir|
-            candidate = File.join(dir, name)
-            return candidate if File.file?(candidate) && File.executable?(candidate)
-          end
-        end
-        YARA_COMMON.find { |p| File.file?(p) && File.executable?(p) }
+        NetworkAnalyzer::ExecutableFinder.find(*YARA_NAMES, extra: YARA_COMMON)
       end
 
       def default_rules_path

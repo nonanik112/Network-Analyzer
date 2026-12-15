@@ -72,6 +72,7 @@ begin; require_relative 'authz_scope';           rescue LoadError; end
 begin; require_relative 'cve_engine';            rescue LoadError; end
 begin; require_relative 'deep_probes';           rescue LoadError; end
 begin; require_relative 'tool_integration';      rescue LoadError; end
+begin; require_relative 'tool_installer';        rescue LoadError; end
 begin; require_relative 'resilience_tester';     rescue LoadError; end
 # Etki Doğrulama: açık onay + gerçek PoC (yıkıcı olmayan, fail-closed)
 begin; require_relative 'impact_authorization';  rescue LoadError; end
@@ -469,7 +470,7 @@ module NetworkAnalyzer
       threat_ips: [], threat_results: {}, uptime_start: Time.now.to_s,
       vulnerabilities: [], payloads: [], auxiliary_results: {},
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
-      vuln_results: {}, deep_results: {}, tool_results: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
+      vuln_results: {}, deep_results: {}, tool_results: {}, tool_install_tasks: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, asset_tasks: {},
       compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {}
     }
@@ -1684,37 +1685,11 @@ module NetworkAnalyzer
     
     # Gerçek paket yakalama: tshark (Npcap), tcpdump veya Windows pktmon.
     # Sahte paket üretimi tamamen kaldırıldı; araç yoksa açık hata döner.
+    # PATH, ortam değişkeni, App Paths ve bilinen kurulum dizinlerini
+    # tarayan ortak bulucuyu kullanır. Bulunamazsa nil döner.
     def self.find_tool(name, extra_paths = [])
       return name if name.to_s.match?(/[\\\/]/) && File.file?(name.to_s)
-      candidates = []
-
-      if NetworkAnalyzer::Portable.windows?
-        begin
-          out, _err, status = Open3.capture3('where.exe', name.to_s)
-          candidates.concat(out.to_s.lines.map(&:strip)) if status.success?
-        rescue
-        end
-        [ENV['ProgramFiles'], ENV['ProgramFiles(x86)'], ENV['LOCALAPPDATA'], ENV['SystemRoot']].compact.each do |base|
-          candidates << File.join(base, 'Wireshark', "#{name}.exe")
-          candidates << File.join(base, 'Npcap', "#{name}.exe")
-          candidates << File.join(base, 'System32', "#{name}.exe") if base == ENV['SystemRoot']
-        end
-      else
-        extra_paths.each { |p| candidates << p }
-        %w[/usr/bin /usr/local/bin /opt/homebrew/bin /sbin /usr/sbin].each do |dir|
-          candidates << File.join(dir, name.to_s)
-        end
-        begin
-          out, status = Open3.capture2('sh', '-c', "command -v #{name.to_s}")
-          candidates << out.to_s.strip if status.success?
-        rescue
-        end
-      end
-
-      extra_paths.each { |p| candidates << p }
-      candidates.map { |p| p.to_s.tr('\\', '/') }.uniq.find do |p|
-        File.file?(p) && (NetworkAnalyzer::Portable.windows? || File.executable?(p))
-      end
+      NetworkAnalyzer::ExecutableFinder.find(name.to_s, extra: extra_paths)
     end
 
     def self.capture_capabilities
@@ -3548,6 +3523,13 @@ module NetworkAnalyzer
       erb :index
     end
 
+    # Kullanım kılavuzu (yerel dosya; harici içerik yüklenmez)
+    get '/guide' do
+      content_type 'text/plain; charset=utf-8'
+      path = File.join(NetworkAnalyzer.respond_to?(:root) ? NetworkAnalyzer.root : Dir.pwd, 'KULLANIM_KILAVUZU.md')
+      File.file?(path) ? File.read(path) : 'KULLANIM_KILAVUZU.md bulunamadı.'
+    end
+
     get '/api/state' do
       content_type :json
       STATE_MUTEX.synchronize { STATE.to_json }
@@ -5104,7 +5086,7 @@ module NetworkAnalyzer
         begin
           raw = NetworkAnalyzer::ComplianceAudit.run(target: '127.0.0.1', profile: profile, task_id: task_id)
           mapped = NetworkAnalyzer::SiemEngine.cis_result(raw)
-          task.merge!(raw)
+          raw.each { |k, v| task[k.to_s] = v }
           task['mapped'] = mapped
           task['status'] = (raw['status'] || raw[:status] || 'completed').to_s
           task['end_at'] = Time.now.utc.iso8601
@@ -6517,6 +6499,86 @@ module NetworkAnalyzer
         STATE[:tools_status] = status.merge('checked_at' => Time.now.iso8601)
       end
       status.to_json
+    end
+
+    # Kurulum kataloğu: her araç için gerçek kurulum durumu + mevcut işletim
+    # sistemine uygun komut/plan. Kurulu olmayan araçlar için "Kur" bunu kullanır.
+    get '/api/tools/catalog' do
+      content_type :json
+      NetworkAnalyzer::ToolInstaller.catalog_status.to_json
+    rescue => e
+      { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    # Gerçek kurulum başlatır. Komut çalıştırılamıyorsa (yönetici/WSL/sudo
+    # gerekli) sahte başarı döndürmez; doğru komutu manual statüsüyle verir.
+    post '/api/tools/install' do
+      content_type :json
+      body = JSON.parse(request.body.read) rescue {}
+      tool = body['tool'].to_s.strip.downcase
+      unless NetworkAnalyzer::ToolInstaller.known_tool?(tool)
+        return { status: 'error', reason: 'unknown_tool', tool: tool }.to_json
+      end
+
+      installed, path = NetworkAnalyzer::ToolInstaller.installed_with_path(tool)
+      if installed
+        return { status: 'already_installed', tool: tool, installed: true, executable: path,
+                 message: "Araç zaten kurulu: #{path}" }.to_json
+      end
+
+      task_id = SecureRandom.hex(8)
+      STATE_MUTEX.synchronize do
+        STATE[:tool_install_tasks][task_id] = {
+          'task_id' => task_id, 'tool' => tool, 'status' => 'running',
+          'output' => '', 'installed' => nil, 'command' => nil,
+          'started_at' => Time.now.iso8601
+        }
+      end
+
+      Thread.new do
+        begin
+          result = NetworkAnalyzer::ToolInstaller.install(tool) do |line|
+            STATE_MUTEX.synchronize do
+              task = STATE[:tool_install_tasks][task_id]
+              next unless task
+              task['output'] = (task['output'].to_s + line.to_s)
+              task['output'] = task['output'][-80_000, 80_000] if task['output'].length > 80_000
+              task['output'] = task['output'] if task
+            end
+          end
+          final = {
+            'task_id' => task_id, 'tool' => tool,
+            'status' => result[:status].to_s, 'installed' => result[:installed] == true,
+            'executable' => result[:executable], 'command' => result[:command],
+            'alternatives' => result[:alternatives] || [], 'messages' => result[:messages] || [],
+            'message' => result[:message], 'exit_ok' => result[:exit_ok],
+            'finished_at' => Time.now.iso8601
+          }
+          STATE_MUTEX.synchronize do
+            task = STATE[:tool_install_tasks][task_id]
+            if task
+              task.merge!(final)
+              final['output'] = task['output']
+            end
+          end
+          NetworkAnalyzer::DashboardServer.broadcast('tool_install_complete', final) rescue nil
+        rescue => e
+          err = { 'task_id' => task_id, 'tool' => tool, 'status' => 'error', 'installed' => false,
+                  'message' => NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }
+          STATE_MUTEX.synchronize do
+            STATE[:tool_install_tasks][task_id]&.merge!(err)
+          end
+        end
+      end
+
+      { task_id: task_id, status: 'started', tool: tool }.to_json
+    end
+
+    get '/api/tools/install/:task_id' do
+      content_type :json
+      id = params[:task_id].to_s
+      task = STATE_MUTEX.synchronize { STATE[:tool_install_tasks][id] }
+      task ? task.to_json : { status: 'error', reason: 'task_not_found' }.to_json
     end
 
     # Gerçek araç çalıştırma — binary yoksa error, asla örnek çıktı
