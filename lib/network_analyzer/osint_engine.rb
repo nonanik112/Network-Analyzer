@@ -95,10 +95,11 @@ module NetworkAnalyzer
           self_only: true,
           targeting_policy: 'Kendi IP/domain/e-posta/tarayıcı. Üçüncü kişi hedefleme yok.',
           assets_file: ASSETS_FILE,
-          assets_configured: !assets[:ips].empty? || !assets[:domains].empty?,
+          assets_configured: !assets[:ips].empty? || !assets[:domains].empty? || !assets[:emails].empty?,
           allowlisted_ips: assets[:ips],
           allowlisted_domains: assets[:domains],
-          hibp_key_present: !ENV['NETANALYZER_HIBP_API_KEY'].to_s.strip.empty?,
+          allowlisted_email_count: assets[:emails].length,
+          hibp_key_present: !hibp_api_key.nil?,
           abuseipdb_key_present: !ENV['ABUSEIPDB_API_KEY'].to_s.strip.empty?,
           stun_servers: STUN_SERVERS,
           ip_endpoints: IP_ENDPOINTS.keys,
@@ -376,14 +377,23 @@ module NetworkAnalyzer
         gate = authorize_ip(ip)
         return gate unless gate[:ok]
 
-        sanitize(
-          status: 'completed', simulated: false, self_only: true,
+        rdns = reverse_dns(ip)
+        abuse = abuseipdb_lookup(ip)
+        internetdb = shodan_internetdb(ip)
+        observed = [rdns, abuse, internetdb].any? { |r| %w[completed no_record].include?(r[:status].to_s) }
+
+        out = sanitize(
+          status: observed ? 'completed' : 'unavailable',
+          simulated: false, self_only: true,
           ip: ip,
-          reverse_dns: reverse_dns(ip),
-          abuseipdb: abuseipdb_lookup(ip),
-          internetdb: shodan_internetdb(ip),
-          note: 'İtibar kaydı yokluğu "temiz" demek değildir; her kaynak kendi durumunu taşır.'
+          reverse_dns: rdns,
+          abuseipdb: abuse,
+          internetdb: internetdb,
+          note: observed ? 'İtibar kaydı yokluğu "temiz" demek değildir; her kaynak kendi durumunu taşır.' :
+            'Hiçbir itibar kaynağı yanıt vermedi; sonuç uydurulmaz.'
         )
+        out[:reason] = 'all_sources_unavailable' unless observed
+        out
       rescue => e
         error(e)
       end
@@ -422,6 +432,25 @@ module NetworkAnalyzer
         a     = doh_records(domain, 'A')
         dnskey = doh_records(domain, 'DNSKEY')
 
+        sources = { txt: txt, dmarc: dmarc, mta: mta, tlsr: tlsr, bimi: bimi, mx: mx, a: a, dnskey: dnskey }
+        available = sources.values.any? { |r| r[:source] }
+        unless available
+          return sanitize(
+            status: 'unavailable', reason: 'doh_unavailable', simulated: false, self_only: true,
+            domain: domain,
+            dnssec: { dnskey_records: 0, validated_ad: false, note: 'AD sonucu alınamadı.' },
+            spf: { records: [], count: 0, all_qualifier: nil },
+            dmarc: { raw: nil, tags: {} },
+            dkim: { selectors_found: [], records: {}, queried: false,
+                    selector_guess_note: 'DoH kaynaklarına erişilemedi; selector denemesi sonuç üretmedi.' },
+            mx: [], mta_sts: nil, tls_rpt: nil, bimi: nil,
+            records_available: { domain_a: [], spf: false, dmarc: false },
+            observations: [],
+            compliance_decision: 'not_evaluated',
+            note: 'DNS-over-HTTPS kaynaklarına erişilemedi; kayıt yokluğu hakkında olgu üretilmez.'
+          )
+        end
+
         spf_records = txt[:values].select { |v| v.downcase.start_with?('v=spf1') }
         dmarc_raw = dmarc[:values].find { |v| v.downcase.start_with?('v=dmarc1') }
         dmarc_tags = parse_tag_list(dmarc_raw)
@@ -431,24 +460,31 @@ module NetworkAnalyzer
         bimi_record = bimi[:values].find { |v| v.downcase.start_with?('v=bimi1') }
 
         dkim_found = {}
+        dkim_queried = false
         DKIM_SELECTORS.each do |sel|
           rec = doh_records("#{sel}._domainkey.#{domain}", 'TXT')
+          dkim_queried ||= !rec[:source].nil?
           hit = rec[:values].find { |v| v.include?('v=DKIM1') || v.include?('p=') }
           dkim_found[sel] = hit if hit
         end
 
         observations = []
-        observations << { id: 'spf_missing', fact: 'SPF TXT kaydı bulunamadı.', attention: true } if spf_records.empty?
+        observations << { id: 'spf_missing', fact: 'SPF TXT kaydı bulunamadı.', attention: true } if txt[:source] && spf_records.empty?
         observations << { id: 'spf_multiple', fact: "#{spf_records.length} SPF kaydı var (RFC 7208 permerror).", attention: true } if spf_records.length > 1
         observations << { id: 'spf_all_qualifier', fact: "SPF all niteliği #{spf_all}; -all sert politika, ~all yumuşak.", attention: spf_all.to_s.start_with?('~', '?') } if spf_all
-        observations << { id: 'dmarc_missing', fact: 'DMARC kaydı bulunamadı.', attention: true } if dmarc_raw.nil?
+        observations << { id: 'dmarc_missing', fact: 'DMARC kaydı bulunamadı.', attention: true } if dmarc[:source] && dmarc_raw.nil?
         if dmarc_tags['p']
           observations << { id: 'dmarc_policy', fact: "DMARC p=#{dmarc_tags['p']}.", attention: %w[none].include?(dmarc_tags['p'].to_s.downcase) }
           observations << { id: 'dmarc_partial', fact: "DMARC pct=#{dmarc_tags['pct']} (kısmi uygulama).", attention: dmarc_tags['pct'].to_s != '100' } if dmarc_tags['pct']
         end
-        observations << { id: 'mta_sts_missing', fact: 'MTA-STS TXT kaydı bulunamadı.', attention: false } if mta_record.nil?
-        observations << { id: 'tls_rpt_missing', fact: 'TLS-RPT kaydı bulunamadı.', attention: false } if tlsr_record.nil?
-        observations << { id: 'dnskey_missing', fact: 'DNSKEY kaydı görünmedi; DNSSEC imzalı olmayabilir (AD biti ile birlikte değerlendirin).', attention: false } if dnskey[:values].empty?
+        observations << { id: 'mta_sts_missing', fact: 'MTA-STS TXT kaydı bulunamadı.', attention: false } if mta[:source] && mta_record.nil?
+        observations << { id: 'tls_rpt_missing', fact: 'TLS-RPT kaydı bulunamadı.', attention: false } if tlsr[:source] && tlsr_record.nil?
+        observations << { id: 'dnskey_missing', fact: 'DNSKEY kaydı görünmedi; DNSSEC imzalı olmayabilir (AD biti ile birlikte değerlendirin).', attention: false } if dnskey[:source] && dnskey[:values].empty?
+        if sources.values.any? { |r| r[:source].nil? }
+          observations << { id: 'some_dns_sources_unavailable',
+                            fact: 'Bazı DoH sorguları yanıt vermedi; ilgili kayıtlar için yokluk olgusu üretilmedi.',
+                            attention: false }
+        end
 
         sanitize(
           status: 'completed', simulated: false, self_only: true,
@@ -456,7 +492,7 @@ module NetworkAnalyzer
           dnssec: { dnskey_records: dnskey[:values].length, validated_ad: a[:ad], note: 'AD=false tek başına imzasız olduğunu kanıtlamaz.' },
           spf: { records: spf_records, count: spf_records.length, all_qualifier: spf_all },
           dmarc: { raw: dmarc_raw, tags: dmarc_tags },
-          dkim: { selectors_found: dkim_found.keys, records: dkim_found,
+          dkim: { selectors_found: dkim_found.keys, records: dkim_found, queried: dkim_queried,
                   selector_guess_note: 'Yalnızca yaygın selector adları denendi; liste tam değildir. Bulunmaması DKIM yok demek değildir.' },
           mx: mx[:values],
           mta_sts: mta_record,
@@ -629,22 +665,33 @@ module NetworkAnalyzer
         end
 
         result = { status: 'completed', simulated: false, self_only: true, ip: ip, domain: domain, email: email }
+        observed = false
+        mark = lambda do |r|
+          observed ||= %w[completed no_record].include?(r[:status].to_s)
+          r
+        end
 
         if ip
-          result[:rdap] = rdap_lookup('ip', ip)
-          result[:reverse_dns] = reverse_dns(ip)
-          result[:internetdb] = shodan_internetdb(ip)
-          result[:abuseipdb] = abuseipdb_lookup(ip)
+          result[:rdap] = mark.call(rdap_lookup('ip', ip))
+          result[:reverse_dns] = mark.call(reverse_dns(ip))
+          result[:internetdb] = mark.call(shodan_internetdb(ip))
+          result[:abuseipdb] = mark.call(abuseipdb_lookup(ip))
         end
 
         if domain
-          result[:rdap_domain] ||= rdap_lookup('domain', domain)
-          result[:certificate_transparency] = crt_sh(domain)
+          result[:rdap_domain] = mark.call(rdap_lookup('domain', domain))
+          result[:certificate_transparency] = mark.call(crt_sh(domain))
         end
 
-        result[:breach_check] = hibp_lookup(email, true) unless email.empty?
+        result[:breach_check] = mark.call(hibp_lookup(email, true)) unless email.empty?
 
-        result[:note] = 'InternetDB kaydı yokluğu "güvenli" demek değildir; yalnızca o kaynakta kayıt olmadığını gösterir.'
+        if observed
+          result[:note] = 'InternetDB kaydı yokluğu "güvenli" demek değildir; yalnızca o kaynakta kayıt olmadığını gösterir.'
+        else
+          result[:status] = 'unavailable'
+          result[:reason] = 'all_sources_unavailable'
+          result[:note] = 'Hiçbir kaynak yanıt vermedi; sonuç uydurulmaz.'
+        end
         sanitize(result)
       rescue => e
         error(e)
@@ -810,6 +857,9 @@ module NetworkAnalyzer
 
         redirects = 0
         loop do
+          return { ok: false, error: 'invalid_scheme' } unless %w[http https].include?(uri.scheme.to_s)
+          return { ok: false, error: 'private_address_blocked' } if literal_private_host?(uri.host)
+
           req = Net::HTTP::Get.new(uri.request_uri)
           req['User-Agent'] = 'NetAnalyzer-OSINT/1.0 (self-audit)'
           req['Accept'] = accept || 'application/json, text/plain, */*'
@@ -849,6 +899,9 @@ module NetworkAnalyzer
         origin_host = uri.host.to_s.downcase
         redirects = 0
         loop do
+          return { ok: false, error: 'invalid_scheme' } unless %w[http https].include?(uri.scheme.to_s)
+          return { ok: false, error: 'private_address_blocked' } if literal_private_host?(uri.host)
+
           req = Net::HTTP::Head.new(uri.request_uri)
           req['User-Agent'] = 'NetAnalyzer-OSINT/1.0 (self-audit)'
           req['Accept'] = 'text/html,application/xhtml+xml,*/*'
@@ -1136,6 +1189,14 @@ module NetworkAnalyzer
         )
       end
 
+      def hibp_api_key
+        %w[NETANALYZER_HIBP_API_KEY HIBP_API_KEY].each do |name|
+          value = ENV[name].to_s.strip
+          return value unless value.empty?
+        end
+        nil
+      end
+
       def hibp_lookup(email, consent)
         return { status: 'error', reason: 'consent_required',
                  note: 'Yalnızca kendi e-postanız için ve consent:true ile çalışır.' } unless consent
@@ -1143,9 +1204,9 @@ module NetworkAnalyzer
         addr = text(email, 254).strip
         return { status: 'error', reason: 'email_required' } if addr.empty?
 
-        key = ENV['NETANALYZER_HIBP_API_KEY'].to_s.strip
+        key = hibp_api_key.to_s
         return { status: 'unavailable', reason: 'api_key_missing', source: 'hibp',
-                 note: 'NETANALYZER_HIBP_API_KEY tanımlı değil.' } if key.empty?
+                 note: 'NETANALYZER_HIBP_API_KEY (veya HIBP_API_KEY) tanımlı değil.' } if key.empty?
 
         uri = URI.parse("https://haveibeenpwned.com/api/v3/breachedaccount/#{URI.encode_www_form_component(addr)}?truncateResponse=false")
         req = Net::HTTP::Get.new(uri.request_uri)
@@ -1339,10 +1400,19 @@ module NetworkAnalyzer
       def normalize_ip(value)
         s = value.to_s.strip
         return nil if s.empty?
+        return nil if s.include?('/') || s.include?('%')
         s = s.sub(/\A\[/, '').sub(/\]\z/, '')
         IPAddr.new(s).to_s
       rescue
         nil
+      end
+
+      def literal_private_host?(host)
+        return false if host.to_s.empty?
+        addr = IPAddr.new(host.to_s)
+        !public_ip?(addr.to_s)
+      rescue
+        false
       end
 
       def public_ip?(ip)

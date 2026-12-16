@@ -147,10 +147,11 @@ curl http://127.0.0.1:4567/api/osinthunter/recent?limit=20
 - Her çalıştırma `AuthzScope.audit_action` üzerinden `log/authorized_actions.jsonl` dosyasına yazılır.
 - `username` için `config/osint_sites.json` kullanılır; soft-404, bot koruması ve ana sayfaya yönlendirme durumları `unknown`/`not_found` olarak ayrıştırılır.
 - `domain` DNS, RDAP, Cert Spotter + crt.sh + HackerTarget CT, TLS sertifikası, SPF/DMARC/DKIM ve HTTP güvenlik başlıklarını toplar.
-- `ip` RDAP, PTR, RIPE Stat + ipinfo ASN/prefix ve ip-api coğrafi verisini kullanır; özel/ayrılmış adresler varsayılan olarak reddedilir (`options.allow_private=true` ile açılır).
+- `ip` RDAP, PTR, RIPE Stat + ipinfo ASN/prefix ve ip-api coğrafi verisini kullanır; özel/ayrılmış adresler (10/8, 172.16/12, 192.168/16, 127/8, 100.64/10, 169.254/16, 192.0.2/24, 198.51.100/24, 203.0.113/24, 198.18/15, 224/4, 240/4, `::1`, `fc00::/7`, `fe80::/10`, `2001:db8::/32` vb.) varsayılan olarak `private_or_reserved_target` ile reddedilir (`options.allow_private=true` ile açılır); CIDR gösterimi (`8.8.8.8/24`) `invalid_ip` ile reddedilir.
 - `email` MX/A, SPF/DMARC/DKIM, Gravatar ve Kickbox disposable kontrolü yapar; anahtar varsa HIBP ve EmailRep eklenir.
 - `websearch`/`person` Serper veya Brave anahtarı yoksa DuckDuckGo HTML kullanır; sağlayıcı engellerse `unavailable` döner, sahte sonuç üretmez.
-- `/api/report/generate` çıktısına son 20 OsintHunter sonucu `osint_hunter` alanıyla eklenir.
+- `/api/report/generate` çıktısına son 50 OsintHunter sonucu `osinthunter` bölümüyle eklenir. Başarısız/engellenen (`status:error/unavailable/denied/refused/skipped/empty/not_found`) OSINT yanıtları kanıt havuzuna yazılmaz; rapor yalnızca gerçek sonuçları gösterir.
+- OSINT uçları kaynak yanıt vermezse `completed` yerine `unavailable` döner (`self_ip`, `dns_resolver`, `dns_posture`, `ip_reputation`, `exposure`); uydurma sonuç üretilmez. `assets_configured` e-posta allowlist'ini de kapsar ve HIBP anahtarı `NETANALYZER_HIBP_API_KEY` veya `HIBP_API_KEY` üzerinden okunur.
 
 ### Yeni güvenlik araçları (Sniffnet, NetSoc, Remote Admin, XSS, Stego, Hash, Wireless)
 
@@ -302,7 +303,7 @@ ruby app.rb --port=4567
 - Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`); sahte CLI ile gerçek süreç yaşam döngüsü (canlı çıktı, iptal, SARIF → bulgu, rapor havuzu) `ruby test/shannon_e2e_test.rb` (Rake: `test_shannon_e2e`) ile doğrulanır.
 
 ### Birim Testleri ve CI
-- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır.
+- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır; OSINT/OsintHunter kapıları ve kanıt filtresi için `test/osint_test.rb` (Rake: `test_osint`) dosyasını da kapsar.
 - `.github/workflows/ci.yml`: Ubuntu / Windows / macOS matrisinde birim testleri + değişen Ruby dosyalarının `ruby -c` sözdizimi kontrolü.
 
 ### Lisans ve Etik Not

@@ -53,15 +53,20 @@ module NetworkAnalyzer
           sources[pair[0]] = pair[1] if pair.is_a?(Array) && pair.length == 2
         end
 
-        mail = sources[:mail_authentication] || { dkim: [] }
+        mail = sources[:mail_authentication] || { status: 'skipped' }
 
         observations = []
         observations << "A: #{Array(dns['A']).join(', ')}" if Array(dns['A']).any?
         observations << "MX: #{Array(dns['MX']).join(', ')}" if Array(dns['MX']).any?
         observations << "NS: #{Array(dns['NS']).join(', ')}" if Array(dns['NS']).any?
-        observations << (mail[:spf] ? "SPF: #{mail[:spf]}" : 'SPF kaydı yok')
-        observations << (mail[:dmarc] ? "DMARC: #{mail[:dmarc]}" : 'DMARC kaydı yok')
-        observations << "DKIM: #{mail[:dkim].map { |d| d[:selector] }.join(', ')}" if Array(mail[:dkim]).any?
+        if mail[:status].to_s == 'ok'
+          observations << (mail[:spf] ? "SPF: #{mail[:spf]}" : 'SPF kaydı yok')
+          observations << (mail[:dmarc] ? "DMARC: #{mail[:dmarc]}" : 'DMARC kaydı yok')
+          observations << "DKIM: #{Array(mail[:dkim]).map { |d| d[:selector] }.join(', ')}" if Array(mail[:dkim]).any?
+        else
+          observations << "E-posta kimlik doğrulama durumu: #{mail[:status] || 'unavailable'}" \
+                          "#{mail[:reason] ? " (#{mail[:reason]})" : ''}"
+        end
         observations << 'HTTPS sertifikası alınamadı' if sources[:tls].is_a?(Hash) && sources[:tls][:ok] == false
 
         {

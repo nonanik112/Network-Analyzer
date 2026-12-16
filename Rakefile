@@ -57,6 +57,11 @@ task :test_shannon_e2e do
   ruby "test/shannon_e2e_test.rb"
 end
 
+desc "Run OSINT / OsintHunter offline unit tests"
+task :test_osint do
+  ruby "test/osint_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

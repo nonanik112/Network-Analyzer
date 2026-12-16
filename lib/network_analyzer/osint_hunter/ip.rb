@@ -15,12 +15,14 @@ module NetworkAnalyzer
 
       def run(ip, opts = {})
         value = ip.to_s.strip
+        return { status: 'error', error: 'invalid_ip' } if value.empty? || value.include?('/') || value.include?('%')
         addr = begin
           IPAddr.new(value)
         rescue StandardError
           nil
         end
         return { status: 'error', error: 'invalid_ip' } unless addr
+        value = addr.to_s
 
         allow_private = OsintHunter.truthy?(opts['allow_private'])
         if OsintHunter.private_ip?(value) && !allow_private

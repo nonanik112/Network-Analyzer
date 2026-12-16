@@ -30,6 +30,15 @@ module NetworkAnalyzer
                              .reject { |s| s['enabled'] == false }
                              .first(limit)
 
+        if selected.empty?
+          return { status: 'unavailable', error: 'no_sites_configured',
+                   detail: 'config/osint_sites.json içinde kullanılabilir username sitesi yok',
+                   username: value, checked: 0,
+                   summary: { found: 0, not_found: 0, unknown: 0 },
+                   profiles: [], observations: ['Kontrol edilecek site yapılandırılmamış'],
+                   simulated: false }
+        end
+
         results = OsintHunter.concurrent_map(selected, concurrency: 12, timeout: 30) do |site|
           probe(site, value)
         end

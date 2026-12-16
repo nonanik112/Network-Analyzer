@@ -108,6 +108,16 @@ module NetworkAnalyzer
         RESULTS_MUTEX.synchronize { RESULTS.values.last(limit) }
       end
 
+      # Rapor için yalnızca gerçek sonuçları döndürür; engellenen/başarısız
+      # çalıştırmalar denetim günlüğünde kalır, rapora kanıt olarak girmez.
+      REPORT_SKIP_STATUSES = %w[error unavailable denied refused skipped empty not_found timeout].freeze
+
+      def reportable(limit = 50)
+        recent(200).reject do |r|
+          r.is_a?(Hash) && REPORT_SKIP_STATUSES.include?(r[:status].to_s)
+        end.last(limit)
+      end
+
       # ------------------------------------------------------------- consent
       def consent?(payload)
         truthy?(payload['consent']) && truthy?(payload['authorized'])
@@ -234,7 +244,10 @@ module NetworkAnalyzer
       def http_post(url, body:, headers: {}, timeout: 8)
         t0 = Time.now
         uri = URI(url.to_s)
-        return { ok: false, error: 'unsupported_scheme', url: uri.to_s } unless %w[http https].include?(uri.scheme)
+        return { ok: false, error: 'unsupported_scheme', url: uri.to_s } unless %w[http https].include?(uri.scheme.to_s)
+        if literal_ip?(uri.host) && private_ip?(uri.host)
+          return { ok: false, error: 'private_address_blocked', url: uri.to_s }
+        end
 
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = uri.scheme == 'https'
@@ -399,8 +412,10 @@ module NetworkAnalyzer
 
       # -------------------------------------------------------------- public
       PRIVATE_RANGES = %w[
-        10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8
-        169.254.0.0/16 0.0.0.0/8 100.64.0.0/10 ::1/128 fc00::/7 fe80::/10
+        0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16
+        172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16 198.18.0.0/15
+        198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4
+        ::/128 ::1/128 fc00::/7 fe80::/10 ff00::/8 2001:db8::/32
       ].map { |c| IPAddr.new(c) }.freeze
 
       def private_ip?(ip)

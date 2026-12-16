@@ -314,11 +314,13 @@ module NetworkAnalyzer
       body = body.join if body.respond_to?(:join)
       parsed = JSON.parse(body) rescue nil
       next unless parsed.is_a?(Hash)
-      next if parsed['error'] && !parsed['status']
+      status = parsed['status'].to_s
+      next if parsed['error'] && status.empty?
       # Başarısız/engellenmiş çalıştırmalar kanıt sayılmaz; bölümü "dolu"
-      # göstermez. Yalnızca gerçek sonuç kaydedilir.
-      next if parsed['error'] && %w[error denied refused unavailable].include?(parsed['status'].to_s)
-      next if %w[unavailable skipped empty].include?(parsed['status'].to_s)
+      # göstermez. Yalnızca gerçek sonuç kaydedilir (OSINT uçları hata
+      # durumunu `error` yerine `reason` alanında döndürebilir).
+      next if %w[error denied refused unavailable skipped empty not_found timeout].include?(status)
+      next if parsed['error'] && !%w[completed ok available].include?(status)
 
       record_evidence(
         section, parsed,
@@ -411,7 +413,7 @@ module NetworkAnalyzer
         data[:osint]         = (defined?(NetworkAnalyzer::OsintEngine) ? (NetworkAnalyzer::OsintEngine.status rescue nil) : nil)
         data[:malware]       = (defined?(NetworkAnalyzer::MalwareIocScanner) ? (NetworkAnalyzer::MalwareIocScanner.status rescue nil) : nil)
         data[:siem]          = (defined?(NetworkAnalyzer::SiemEngine) ? (NetworkAnalyzer::SiemEngine.status rescue nil) : nil)
-        data[:osinthunter]   = (defined?(NetworkAnalyzer::OsintHunter) ? (NetworkAnalyzer::OsintHunter.recent(50) rescue []) : [])
+        data[:osinthunter]   = (defined?(NetworkAnalyzer::OsintHunter) ? (NetworkAnalyzer::OsintHunter.reportable(50) rescue []) : [])
         data[:impact_notice] = (defined?(NetworkAnalyzer::ImpactAuthorization) ? (NetworkAnalyzer::ImpactAuthorization.notice rescue nil) : nil)
         data[:pentest]       = {
           root: (defined?(NetworkAnalyzer::Portable) && NetworkAnalyzer::Portable.respond_to?(:root?) ? (NetworkAnalyzer::Portable.root? rescue false) : false),

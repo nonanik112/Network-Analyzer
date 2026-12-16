@@ -2854,7 +2854,7 @@ function exSteps(){
                   <div class="infobox">
                     <b>Kapsam:</b> yalnızca <b>kendi genel IP'n</b>, <b>kendi domain'in</b>, <b>sana gelen e-posta</b> ve <b>bu tarayıcı</b>.
                     Üçüncü bir kişinin IP'sini/konumunu çıkaran uç yoktur; telefon/sosyal medya/sohbet katılımcısı hedef alınamaz.
-                    Kendi IP/domain allowlist'i: <code>config/osint_assets.json</code> (<code>{"ips":[],"domains":[]}</code>).
+                    Kendi IP/domain/e-posta allowlist'i: <code>config/osint_assets.json</code> (<code>{"ips":[],"domains":[],"emails":[]}</code>).
                     Kaynak yoksa <code>unavailable</code>, hedef kendi varlığın değilse <code>refused_not_self_asset</code> döner. <code>simulated:false</code>.
                   </div>
                   <div class="row">
@@ -3160,7 +3160,7 @@ function exSteps(){
                     <div class="oh-card"><b>IP</b><span>RDAP, PTR, RIPE Stat + ipinfo ASN/prefix, ip-api coğrafi/ISP. Özel IP'ler varsayılan olarak reddedilir.</span></div>
                     <div class="oh-card"><b>E-posta</b><span>MX/A, SPF/DMARC/DKIM, Gravatar, Kickbox disposable. Anahtar varsa HIBP ve EmailRep.</span></div>
                     <div class="oh-card"><b>Web / kişi</b><span>Serper veya Brave anahtarı yoksa DuckDuckGo HTML. Sağlayıcı engellerse <code>unavailable</code>.</span></div>
-                    <div class="oh-card"><b>Rapor</b><span>Son 20 sonuç <code>/api/report/generate</code> çıktısına <code>osint_hunter</code> alanıyla eklenir.</span></div>
+                    <div class="oh-card"><b>Rapor</b><span>Son 50 sonuç <code>/api/report/generate</code> çıktısındaki <code>osinthunter</code> bölümüne eklenir.</span></div>
                   </div>
                 </div>
               </div>
