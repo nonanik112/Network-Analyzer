@@ -31,3 +31,28 @@ desc "Run tests"
 task :test do
   system("rspec spec/")
 end
+
+desc "Run tool installer and executable finder tests"
+task :test_tools do
+  ruby "test/tool_installer_test.rb"
+end
+
+desc "Run credential vault encryption tests"
+task :test_vault do
+  ruby "test/vault_crypto_test.rb"
+end
+
+desc "Run .nessus import tests"
+task :test_nessus_import do
+  ruby "test/nessus_import_test.rb"
+end
+
+desc "Run Shannon AI integration gate tests"
+task :test_shannon do
+  ruby "test/shannon_runner_test.rb"
+end
+
+desc "Run all offline unit tests (CI entry point)"
+task :test_units do
+  ruby "test/run_unit_tests.rb"
+end

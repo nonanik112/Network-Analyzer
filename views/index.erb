@@ -555,6 +555,7 @@
           <div class="tab" data-tab="report"><span class="icon">📄</span> Rapor</div>
           <div class="tab" data-tab="baseline"><span class="icon">📊</span> Baseline</div>
           <div class="tab" data-tab="pentest"><span class="icon">☢</span> Pentest</div>
+          <div class="tab" data-tab="shannon"><span class="icon">🧠</span> Shannon AI</div>
           <div class="tab" data-tab="remoteadmin"><span class="icon">🛠</span> Remote Admin</div>
           <div class="tab" data-tab="xss"><span class="icon">🧪</span> XSS</div>
           <div class="tab" data-tab="stego"><span class="icon">🖼</span> Stego</div>
@@ -1161,6 +1162,67 @@
                 <div class="field"><label>Progress</label><div class="prog-w"><div class="prog-f" id="nessus-progress" style="width:0%"></div></div></div>
                 <div class="field"><label>Sonuç</label><pre id="nessus-results" class="out" style="min-height:260px;max-height:420px;overflow:auto">Henüz tarama yok...</pre></div>
                 <div class="field"><label>Adım Kayıtları</label><pre id="nessus-steps" class="out" style="min-height:120px;max-height:200px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">📥</span> .nessus Dosyası İçe Aktar</div>
+            <div class="pb">
+              <div class="infobox">Tenable Nessus tarama dosyanızı (.nessus XML) yerel olarak ayrıştırır; bulgular Findings havuzuna ve rapora eklenir. Harici Nessus API'si çağrılmaz, canlı doğrulama iddia edilmez. Maksimum 8 MB; DOCTYPE/ENTITY içeren dosyalar reddedilir.</div>
+              <div class="field"><label>Dosya (.nessus / .xml)</label><input type="file" id="nessus-import-file" accept=".nessus,.xml,text/xml,application/xml"></div>
+              <div class="field"><label>veya XML içeriğini yapıştır</label><textarea id="nessus-import-text" rows="6" placeholder="&lt;NessusClientData_v2&gt;..."></textarea></div>
+              <div class="row">
+                <button class="btn bc" onclick="window.importNessusFile()" id="nessus-import-btn">📥 İçe Aktar</button>
+                <button class="btn bd" onclick="window.loadNessusImports()">🔄 Listeyi Yenile</button>
+              </div>
+              <div class="field"><label>Sonuç</label><pre id="nessus-import-result" class="out" style="min-height:80px;max-height:220px;overflow:auto;margin-top:8px">Henüz içe aktarma yok.</pre></div>
+              <div class="field"><label>İçe Aktarılan Dosyalar</label><pre id="nessus-import-list" class="out" style="min-height:60px;max-height:160px;overflow:auto">--</pre></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SHANNON AI PENTESTER (harici Node.js/Docker CLI) -->
+        <div class="page" id="p-shannon">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🧠</span> Shannon AI Pentester — Harici Ajan (AGPL-3.0)</div>
+              <div class="pb">
+                <div class="infobox">Shannon (KeygraphHQ/shannon), Node.js 22+ ve Docker ile çalışan harici bir AI pentester CLI'sıdır. Ruby projeye ayrı süreç olarak entegre edilmiştir; istismar denemeleri yaptığı için yalnızca <b>yetkili</b> hedeflerde, açık onayla çalıştırılabilir. AI sağlayıcı anahtarı yalnızca sunucu ortamından okunur (örn. <code>ANTHROPIC_API_KEY</code>).</div>
+                <div class="field"><label>Motor Durumu / Gereksinimler</label><pre id="shannon-status" class="out" style="min-height:150px">Kontrol ediliyor...</pre></div>
+                <button class="btn bd" onclick="window.loadShannonStatus(true)">🔄 Yeniden Kontrol Et</button>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">▶</span> Tarama Başlat</div>
+              <div class="pb">
+                <div class="field"><label>Hedef URL (kapsamda "exploit" yetkili olmalı)</label><input type="text" id="shannon-url" placeholder="http://127.0.0.1:3000 veya https://staging.example.com"></div>
+                <div class="field"><label>Kaynak Kod Deposu (yerel dizin)</label><input type="text" id="shannon-repo" placeholder="C:\projects\my-app"></div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Workspace (opsiyonel)</label><input type="text" id="shannon-workspace" placeholder="netanalyzer-..."></div>
+                  <div class="field" style="flex:1"><label>Timeout (sn)</label><input type="number" id="shannon-timeout" value="7200" min="60" max="14400"></div>
+                </div>
+                <div class="field"><label><input type="checkbox" id="shannon-authorized"> Hedef üzerinde test yetkim olduğunu onaylıyorum</label></div>
+                <div class="field"><label><input type="checkbox" id="shannon-consent"> Shannon'un hedefe gerçek istismar denemeleri yapacağını ve staging/yerel ortam olduğunu anlıyorum</label></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.startShannon()" id="shannon-start-btn">▶ Shannon'u Başlat</button>
+                  <button class="btn br" onclick="window.stopShannon()" id="shannon-stop-btn" disabled>■ Stop</button>
+                </div>
+                <div style="font-size:10px;color:var(--td);margin-top:8px;line-height:1.5">Kullanım: önce Shannon CLI'yi kurup AI sağlayıcı anahtarını ayarlayın (<code>npx @keygraph/shannon@latest setup</code>). Model sağlayıcı ayarları Shannon yapılandırmasından okunur.</div>
+              </div>
+            </div>
+          </div>
+          <div class="g2" style="margin-top:14px">
+            <div class="p">
+              <div class="pt"><span class="ico">📜</span> Canlı Çıktı</div>
+              <div class="pb">
+                <pre id="shannon-output" class="out" style="min-height:260px;max-height:420px;overflow:auto">Henüz çalışma yok...</pre>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">📊</span> Sonuç / Bulgular / Artefaktlar</div>
+              <div class="pb">
+                <div class="field"><label>Durum</label><pre id="shannon-result" class="out" style="min-height:180px;max-height:300px;overflow:auto">--</pre></div>
+                <div class="field"><label>Rapor (Markdown)</label><pre id="shannon-report" class="out" style="min-height:120px;max-height:240px;overflow:auto">--</pre></div>
               </div>
             </div>
           </div>
@@ -3678,7 +3740,6 @@ function exSteps(){
             <div class="pt">
               <span class="ico">📦</span> Kurulum — İşletim Sistemine Uygun Araçlar
               <a class="console-clear-btn" href="/guide" target="_blank" rel="noopener" style="text-decoration:none;margin-left:auto">📖 Kullanım Kılavuzu</a>
-              <button class="console-clear-btn" onclick="window.loadInstallerCatalog()">🔄 Yenile</button>
             </div>
             <div class="pb">
               <pre id="installer-os" class="out" style="min-height:76px;margin:0">İşletim sistemi ve paket yöneticileri kontrol ediliyor...</pre>
@@ -3689,6 +3750,22 @@ function exSteps(){
             <div class="pt"><span class="ico">🖥</span> Kurulum Günlüğü</div>
             <div class="pb">
               <pre id="installer-output" class="out" style="min-height:120px;max-height:280px;overflow:auto;margin:0">Bir araç için "Kur"a basın...</pre>
+            </div>
+          </div>
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt">
+              <span class="ico">🔎</span> Araç Kataloğu
+              <span id="installer-summary" style="margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--td)"></span>
+            </div>
+            <div class="pb">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <input id="installer-search" type="search" placeholder="Araç, paket yöneticisi veya komut ara..." autocomplete="off" style="flex:1 1 260px;min-width:200px;background:var(--bg);border:1px solid var(--b);border-radius:6px;padding:7px 10px;color:var(--t);font-family:var(--mono);font-size:11px">
+                <button id="installer-refresh" class="btn bc" style="font-size:10px;padding:6px 12px">🔄 Yenile</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:8px">
+                <label style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;color:var(--td);cursor:pointer"><input type="checkbox" id="installer-only-missing" style="accent-color:var(--c)"> Sadece eksikler</label>
+                <label style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;color:var(--td);cursor:pointer"><input type="checkbox" id="installer-only-installed" style="accent-color:var(--c)"> Sadece kurulu</label>
+              </div>
             </div>
           </div>
           <div id="installer-list">
@@ -4283,6 +4360,8 @@ function exSteps(){
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
 <script src="/js/installer.js?v=1"></script>
+<script src="/js/shannon.js?v=1"></script>
+<script src="/js/nessus_import.js?v=1"></script>
 <script src="/js/sidebar.js?v=1"></script>
 <script src="/js/discovery.js?v=1"></script>
 <script src="/js/file_analysis.js?v=1"></script>

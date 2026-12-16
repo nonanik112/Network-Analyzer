@@ -45,7 +45,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 
 ---
 
-## 3. Sekmeler (43 Sekme)
+## 3. Sekmeler (44 Sekme)
 
 ### 3.1 İzleme
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -72,11 +72,11 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | Sekme | Ne yapar | Not / Gereksinim |
 |---|---|---|
 | **Vuln** | Servis/version tabanlı zafiyet taraması, çevrimdışı CVE eşleştirme, derin protokol doğrulaması, harici araçlar (`nuclei`, `testssl.sh`, vb.) | Nmap/CVE feed/araç yoksa fail-closed |
-| **Nessus-like** | Nessus'un işlevlerini yerel gerçek motorlarla taklit eden orkestratör | **Harici Nessus API/binary kullanılmaz.** Ayrıntı: Bölüm 6 |
+| **Nessus-like** | Nessus'un işlevlerini yerel gerçek motorlarla taklit eden orkestratör + **.nessus XML içe aktarma** | **Harici Nessus API/binary kullanılmaz.** Ayrıntı: Bölüm 6 ve 7 |
 | **Security** | Güvenlik skoru, tehdit istihbaratı, honeypot, bulut, ML anomali, DHCP, MITRE ATT&CK, risk/uyum | Girdi/feed yoksa `unavailable`/`not_evaluated` |
 | **Findings** | Tüm motorlardan gelen gerçek bulguları tekilleştirip listeler | Yeni tarama başlatmaz |
 | **Compliance** | Yerel salt-okunur OS uyumluluk/yama denetimi | Yalnızca bu makine; uzak hedef reddedilir |
-| **Yetki/Kimlik** | Yetkili hedef kapsamı + yerel kimlik bilgisi kasası yönetimi | Şifre/anahtar API'ye dönmez |
+| **Yetki/Kimlik** | Yetkili hedef kapsamı + yerel kimlik bilgisi kasası yönetimi | Kasa **AES-256-GCM** ile şifrelenir; anahtar ayrı dosyada (Windows DPAPI, Unix 0600); şifre/anahtar API'ye dönmez |
 | **Assets** | Gerçek gözlemlerden varlık envanteri | Kaynak etiketiyle; sahte host yok |
 | **Malware / IOC** | Dosya SHA256, süreç, bağlantı IP'lerini gerçek IOC feed'iyle eşleştirir | Feed yoksa fail-closed |
 | **DR / Resilience** | Sağlık, yedek bütünlüğü (SHA256), RTO/failover ölçümü | Yıkıcı değildir; kesinti yoksa RTO `null` |
@@ -95,6 +95,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **Stress** | HTTP yük testi | Onay + kapsam + flood yetkisi |
 | **Terminal** | Gerçek PowerShell/WSL komutları ve komut geçmişi | Komut geçmişi rapora girer |
 | **Pentest** | Pentest aracı durumu, kurulumu ve akışı | Araç yolları `ExecutableFinder` ile çözülür |
+| **Shannon AI** | Keygraph Shannon AI pentester'ı harici CLI (Node 22+/Docker) olarak çalıştırır, canlı çıktı/SARIF bulguları/rapor | AGPL-3.0; `consent`+`authorized` + kapsamda `exploit` yetkisi; AI anahtarı yalnız sunucu ortamından |
 
 ### 3.5 OSINT
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -121,6 +122,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 **Araçlar / Rapor → Kurulum** sekmesi, `lib/network_analyzer/tool_installer.rb` içindeki **36 araçlık katalogu** işletim sistemine göre gösterir.
 
 ### Nasıl çalışır?
+0. Katalog üstünde **arama kutusu** (araç adı, paket yöneticisi veya komut içinde arar), **Sadece eksikler / Sadece kurulu** filtreleri ve **🔄 Yenile** düğmesi vardır. Her komutun yanındaki **📋 Kopyala** düğmesi komutu panoya kopyalar; araç satırında `KURULU`, `WINGET/CHOCO/WSL/APT`, `YÖNETİCİ` ve `TEK TIK` rozetleri görünür.
 1. Sayfa açıldığında `GET /api/tools/catalog` çağrılır; her araç için:
    - `installed` + `executable` (gerçek binary yolu) veya
    - `command` (bu işletim sistemi için doğru kurulum komutu), `manager`, `runnable`, `requires_admin`, `alternatives`, `messages`, `note`
@@ -188,7 +190,9 @@ Aşağıdaki bölümler kod tabanında **mevcuttur ve gerçek motorlara bağlıd
 | Yetki Kapsamı & Kimlik Kasası | Yetki/Kimlik sekmesi · `/api/authz/*` | ✅ Gerçek | Fail-closed; değişiklikler audit log'a; kasa değerleri API'ye dönmez |
 | Assets / Findings | Assets, Findings sekmeleri | ✅ Gerçek | Gerçek gözlemlerden birleştirme; sahte host/bulgu yok |
 | Compliance / Patch Audit | Compliance sekmesi · `/api/compliance/*` | ✅ Gerçek (yerel) | Yalnızca bu makinede salt-okunur OS komutları; uzak hedef reddedilir |
-| Credentialed Patch Audit | Yetki/Kimlik / Compliance altı | ⚠️ Koşullu | Gerçek SSH (`net-ssh`) + `config/credential_vault.json` profili + kapsam gerekir; profil yoksa `credentialed:true, profiles:[]` ve çalışmaz. Patch feed yoksa yalnızca envanter |
+| Credentialed Patch Audit | Yetki/Kimlik / Compliance altı | ⚠️ Koşullu | Gerçek SSH (`net-ssh`) + şifreli `config/credential_vault.json` profili (AES-256-GCM, anahtar `config/.credential_vault.key`) + kapsam gerekir; profil yoksa `credentialed:true, profiles:[]` ve çalışmaz. Patch feed yoksa yalnızca envanter |
+| Nessus .nessus İçe Aktarma | Nessus-like sekmesi alt panel · `/api/nessus/import` | ✅ Gerçek (yerel) | REXML ile yerel ayrıştırma; DOCTYPE/ENTITY reddedilir; bulgular `verified:false` + `nessus_import` kaynağıyla Findings ve `nessus` rapor bölümüne girer |
+| Shannon AI Pentester | Shannon AI sekmesi · `/api/shannon/*` | ⚠️ Harici bağımlı | Node 22+ + npx + Docker daemon + AI ortam değişkeni gerekir; eksikse `runnable:false` ve `missing` listesi; kapsam `exploit` + onay kapıları zorunlu |
 | Baseline / Diff | Baseline sekmesi · `/api/baseline/*` | ✅ Gerçek | Yerel JSON kayıt/fark; yeni tarama yapmaz |
 | Malware / IOC | Malware sekmesi · `/api/malware/*` | ✅ Gerçek | `config/malware_iocs.json` feed'i gerekir; yoksa fail-closed |
 | Impact Verify | Impact Verify sekmesi · `/api/impact/*` | ✅ Gerçek | 4 onay + operatör + kapsam; 60 dk token; onaysız `missing_acknowledgments` |
@@ -213,6 +217,13 @@ Aşağıdaki bölümler kod tabanında **mevcuttur ve gerçek motorlara bağlıd
 - Tamamlanan gerçek taramalar kanıtlarıyla `nessus` rapor bölümüne girer; iptal/hatalı taramalar kaydedilmez.
 - Bu makinede `nessus_start`, `nessus_complete`, `nessus_evidence` ve `report_nessus_section` testleri geçmiştir.
 
+### .nessus Dosyası İçe Aktarma
+
+- **Nessus-like** sekmesinin altındaki **📥 .nessus Dosyası İçe Aktar** panelinden `.nessus`/`.xml` dosyası seçilir veya XML yapıştırılır; `POST /api/nessus/import` çağrılır.
+- Ayrıştırma tamamen yereldir (REXML); harici Nessus API'si çağrılmaz. Maksimum 8 MB, 20.000 bulgu sınırı; `DOCTYPE`/`ENTITY` içeren XML reddedilir (`doctype_not_allowed`).
+- Bulgular `verified:false` ve `source:"nessus_import"` olarak işaretlenir; "canlı doğrulama yapılmadı" notu taşır. Findings havuzuna ve `nessus` rapor bölümüne yazılır; 53 rapor bölümü değişmez.
+- İçe aktarma özeti: `GET /api/nessus/imports`, tek kayıt: `GET /api/nessus/import/:import_id`.
+
 ---
 
 ## 8. API ile Hızlı Örnekler
@@ -235,9 +246,44 @@ curl http://127.0.0.1:4567/api/report/sections
 curl http://127.0.0.1:4567/api/report/pdf-status
 curl -X POST http://127.0.0.1:4567/api/report/generate \
   -H 'Content-Type: application/json' -d '{}'
+
+# .nessus dosyası içe aktarma (JSON gövde)
+curl -X POST http://127.0.0.1:4567/api/nessus/import \
+  -H 'Content-Type: application/json' \
+  -d "{\"name\":\"ornek.nessus\",\"xml\":$(ruby -rjson -e 'puts JSON.generate(File.read(ARGV[0]))' ornek.nessus)}"
+curl http://127.0.0.1:4567/api/nessus/imports
+
+# Shannon AI durumu / başlatma / iptal
+curl http://127.0.0.1:4567/api/shannon/status
+curl -X POST http://127.0.0.1:4567/api/shannon/start \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"http://127.0.0.1:3000","repo":"C:/projects/app","authorized":true,"consent":true}'
+curl http://127.0.0.1:4567/api/shannon/status/<task_id>
+curl -X POST http://127.0.0.1:4567/api/shannon/cancel/<task_id>
+
+# Kimlik kasası durumu (şifreleme/izin bilgisi; şifre döndürmez)
+curl http://127.0.0.1:4567/api/credentialed/status
 ```
 
+### Shannon AI Pentester Entegrasyonu
+
+- Teknoloji: [KeygraphHQ/shannon](https://github.com/KeygraphHQ/shannon) AGPL-3.0 lisanslı harici bir Node.js uygulamasıdır. Ruby portu değildir; NetAnalyzer onu `npx --yes @keygraph/shannon@latest start ... --follow` ile ayrı süreç olarak başlatır (`lib/network_analyzer/shannon_runner.rb`).
+- Gereksinimler: `node >= 22`, `npx`, çalışan Docker daemon ve sunucu ortamında AI sağlayıcı anahtarı (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, vb.). Bunlar eksikse durum `runnable:false` döner ve `missing` listesi gösterilir; sahte sonuç üretilmez.
+- Güvenlik kapıları: `authorized:true` + `consent:true`, geçerli http/https URL, gerçek yerel kaynak kod dizini ve `AuthzScope` üzerinden "exploit" eylemi için yetkili hedef. Onay yoksa süreç başlamadan `consent_required` döner.
+- Çıktı: canlı stdout/stderr akışı WebSocket + `GET /api/shannon/status/:task_id` ile izlenir; iş bitince `data/shannon/<task_id>/` altındaki artefaktlar (PDF/MD/JSON/SARIF) listelenir, SARIF bulguları `verified` durumu korunarak Findings havuzuna ve rapora (`shannon` kaynağı) eklenir. Süreç sıfır dışı çıkış/iptal/zaman aşımında bulgular kaydedilmez.
+- AI sağlayıcı anahtarları hiçbir zaman API/UI üzerinden alınmaz veya döndürülmez; yalnızca sunucu süreç ortamından okunur.
+- Shannon gerçek istismar denemeleri yapar. Yalnızca sahibi olduğunuz veya yazılı test yetkiniz bulunan, üretim dışı (yerel/staging) hedeflerde kullanın.
+
+### Kimlik Kasası Şifreleme
+
+- `config/credential_vault.json` AES-256-GCM ile şifrelenir; her yazımda rastgele 12 baytlık IV kullanılır ve dosya atomik olarak yazılır.
+- Anahtar `config/.credential_vault.key` dosyasında tutulur (`.gitignore` ile depo dışı). Windows'ta Windows DPAPI (CurrentUser) ile sarılır; mümkün değilse kısıtlı ACL'li dosyada tutulur. Unix'te dosya izni `0600`'dır.
+- Eski düz metin kasa dosyaları okunabilir ve bir sonraki kayıtta otomatik olarak şifreli biçime taşınır (`plaintext_legacy` durumu API'de görünür).
+- API hiçbir zaman şifre veya anahtar içeriği döndürmez; `/api/credentialed/status` yalnızca şifreleme durumu ve dosya izin kontrolünü raporlar.
+- Anahtar dosyasını kaybederseniz şifreli kasa açılamaz; kasa ve anahtar dosyasını birlikte yedekleyin veya profilleri yeniden girin.
+
 ---
+## 9. Sorun Giderme
 
 ## 9. Sorun Giderme
 
@@ -251,11 +297,27 @@ curl -X POST http://127.0.0.1:4567/api/report/generate \
 | Hedef `target_out_of_scope` | `Yetki/Kimlik` sekmesinden yetkili hedef/eylem ekleyin veya onay kutularını işaretleyin |
 | OsintHunter `consent_required` | `consent:true` ve `authorized:true` gönderin |
 | Sidebar tercihi bozuldu | Tarayıcı konsolunda `localStorage.removeItem('netanalyzer_sidebar_collapsed')` veya menüyü yeniden açıp kapatın |
+| Shannon `runnable:false` | Durum panelindeki `missing` listesine bakın: `node >= 22`, `npx`, çalışan `docker` daemon ve sunucu ortamında AI anahtarı (`ANTHROPIC_API_KEY` vb.) gerekir |
+| Shannon `target_out_of_scope` | `Yetki/Kimlik` sekmesinde hedefi ekleyin ve `allowed_actions` içine `exploit` yazın; ayrıca iki onay kutusunu işaretleyin |
+| `consent_required` (Shannon) | İstek gövdesinde `authorized:true` ve `consent:true` gönderin |
+| `.nessus` içe aktarma reddedildi | `doctype_not_allowed` (DOCTYPE/ENTITY yasak), `document_too_large` (8 MB), `not_nessus_xml` (kök `NessusClientData_v2` değil) veya `xml_parse_error` mesajına bakın |
+| Kasa `vault_key_missing` / `vault_decrypt_failed` | `config/.credential_vault.key` silinmiş veya değişmiş; anahtar dosyasını yedekten geri yükleyin ya da profilleri yeniden kaydedin |
 
 ---
 
 ## 10. Doğrulama Kapsamı ve Sınırlamalar
 
-- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 43 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
+- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 44 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
+- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
 - **Linux/macOS:** Kurulum planları (`winget/choco/WSL/apt-get/dnf/pacman/zypper/apk/brew`), doğru komut/argv/alternatif/yetki bayrakları simüle OS testleriyle doğrulandı; binary keşfi `ExecutableFinder` ile işletim sistemi bağımsız yazıldı. Bu makinede Linux/macOS çalışma zamanı bulunmadığı için buralarda canlı kurulum testi yapılmamıştır.
+- **Shannon:** Bu makinede Node 24 ve npx var; Docker daemon ve AI sağlayıcı anahtarı bulunmadığı için gerçek Shannon çalıştırması yapılmadı; durum `runnable:false` ve eksik listesi doğru döndü. Onay/kapsam kapıları, argv üretimi ve SARIF ayrıştırması birim testleriyle doğrulandı.
 - **Bilinen ortam sınırları:** Bu makinede WSL Ubuntu diski bozuk (`D:\UbuntuDosyalari\ext4.vhdx` yok), yönetici yetkisi yok, `tshark/tcpdump/testssl.sh/wkhtmltopdf` kurulu değil; ilgili bölümler doğru uyarı/komutla `manual`/`unavailable` döndürür. YARA yeniden kurulum testi için kurulu bırakılmıştır (katalogda `nmap` + `yara` = 2/36 kurulu).
+
+---
+
+## 11. Lisans ve Yasal Kullanım Notu
+
+- NetAnalyzer PRO, üçüncü taraf yazılımların lisans korumalarını **kırmaz, devre dışı bırakmaz veya tersine mühendislikle lisans anahtarı üretmez**. Böyle bir özellik bilinçli olarak eklenmemiştir.
+- Kullandığınız yazılımların lisans koşullarına uymak sizin sorumluluğunuzdadır. Lisans ihtiyacınız varsa yasal seçenekler: üreticiyle kurumsal/toplu lisans görüşmesi yapmak, açık kaynak alternatifleri değerlendirmek, lisans uyum envanteri (SBOM/lisans taraması) çıkarmak veya yetkili bir güvenlik değerlendirmesi için üreticiden izin almak.
+- Shannon AGPL-3.0 lisanslı harici bir bileşendir ve ayrı bir süreç olarak çağrılır; kullanımında Shannon'un lisans koşulları geçerlidir.
+- Tüm saldırı/test modülleri yalnızca yazılı yetkiniz bulunan hedeflerde ve `Yetki/Kimlik` kapsamı + açık onay kapılarıyla kullanılmalıdır.

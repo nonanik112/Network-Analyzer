@@ -21,7 +21,9 @@ module NetworkAnalyzer
       'testssl.sh' => 'Gerçek testssl.sh binary çıktısı',
       'impact_verification' => 'Yetkili gerçek PoC kanıtı',
       'local_compliance_audit' => 'Yerel salt-okunur OS politika denetimi',
-      'credentialed_patch_audit' => 'Gerçek credentialed paket/KB denetimi (SSH)'
+      'credentialed_patch_audit' => 'Gerçek credentialed paket/KB denetimi (SSH)',
+      'nessus_import' => 'Nessus .nessus dosyası içe aktarma (canlı doğrulanmadı)',
+      'shannon' => 'Shannon AI pentester harici ajan (SARIF)'
     }.freeze
 
     def self.sources
@@ -406,6 +408,8 @@ module NetworkAnalyzer
       (state[:vuln_results] || {}).each_value { |r| from_scan_result(index, r, source: 'vuln_scanner') }
       Array(state[:vulnerabilities]).each { |r| from_scan_result(index, r, source: 'vuln_scanner') }
       (state[:nessus_tasks] || {}).each_value { |r| from_scan_result(index, r, source: 'nessus_local_scan') }
+      (state[:nessus_imports] || {}).each_value { |r| from_scan_result(index, r, source: 'nessus_import') }
+      (state[:shannon_tasks] || {}).each_value { |r| from_scan_result(index, r, source: 'shannon') }
       (state[:auxiliary_results] || {}).each_value do |r|
         next unless r.is_a?(Hash) && Array(r[:findings]).any?
         from_scan_result(index, r, source: 'auxiliary_vuln')

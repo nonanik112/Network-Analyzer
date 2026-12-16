@@ -57,7 +57,7 @@
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
     'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus'],
     'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'assets', 'malware', 'dr', 'impact'],
-    'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest'],
+    'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon'],
     'OSINT': ['osint', 'osinthunter', 'netsoc'],
     'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless']
   };

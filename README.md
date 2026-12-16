@@ -2,7 +2,7 @@
 
 Ruby tabanlı ağ analizi ve güvenlik değerlendirme aracı. Hem CLI hem web dashboard sunar.
 
-> **Türkçe Kullanım Kılavuzu:** Tüm 43 sekme, Kurulum sekmesi (Windows/Linux/macOS), ileri seviye modüller ve Nessus-like bölümü için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir.
+> **Türkçe Kullanım Kılavuzu:** Tüm 44 sekme, Kurulum sekmesi (Windows/Linux/macOS), şifreli kimlik kasası, `.nessus` içe aktarma, Shannon AI entegrasyonu, ileri seviye modüller ve rapor/PDF akışı için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir.
 
 ## Giriş Noktaları
 
@@ -278,6 +278,37 @@ ruby app.rb --port=4567
 - Yönetici/root yetkisi yalnızca paket yakalama (Npcap/pktmon) ve bazı salt-okunur OS sorguları için gerekir
 - Nmap, Hydra, Nikto vb. pentest araçları (opsiyonel; yoksa ilgili modül fail-closed döner). Windows'ta `winget install -e --id Insecure.Nmap`.
 - Araç yolu işletim sistemine göre otomatik çözülür (`ToolIntegration.which`): önce PATH (`where` / `command -v`), sonra `NMAP_PATH` veya `NETANALYZER_NMAP_PATH` ortam değişkeni, sonra Windows `App Paths` kaydı ve bilinen kurulum dizinleri (`C:\Program Files (x86)\Nmap`, Chocolatey, Scoop), Unix'te `/usr/local/bin`, `/usr/bin`, Homebrew, snap. Kurulum PATH'e eklenmese de Nmap bulunur; yine bulunamazsa panel kurulum komutunu gösterir ve sahte sonuç üretmez. `/api/tools/status` her aracın gerçek yolunu ve sürümünü döndürür.
+
+## Yeni Özellikler
+
+### Şifreli Kimlik Kasası (`vault_crypto.rb`)
+- `config/credential_vault.json` AES-256-GCM ile şifrelenir (rastgele IV, AAD, atomik yazma).
+- Anahtar `config/.credential_vault.key` dosyasındadır ve `.gitignore` ile depo dışıdır; Windows'ta DPAPI (CurrentUser) ile sarılır, Unix'te `0600` izinlidir.
+- Eski düz metin kasa okunabilir ve ilk kayıtta otomatik şifreli biçime taşınır. API/UI şifre veya anahtar döndürmez; `/api/credentialed/status` şifreleme ve izin durumunu raporlar.
+- Test: `ruby test/vault_crypto_test.rb` (Rake: `test_vault`).
+
+### `.nessus` Dosyası İçe Aktarma (`nessus_import.rb`)
+- Nessus-like sekmesindeki panelden `.nessus`/`.xml` dosyası veya XML metni içe aktarılır (`POST /api/nessus/import`, `GET /api/nessus/imports`, `GET /api/nessus/import/:id`).
+- Yerel REXML ayrıştırma; harici Nessus API'si çağrılmaz. DOCTYPE/ENTITY reddedilir, 8 MB / 20.000 bulgu sınırı uygulanır.
+- Bulgular `verified:false` ve `source:"nessus_import"` olarak Findings havuzuna ve mevcut `nessus` rapor bölümüne eklenir (rapor bölümü sayısı 53 olarak korunur).
+- Test: `ruby test/nessus_import_test.rb` (Rake: `test_nessus_import`).
+
+### Shannon AI Pentester Entegrasyonu (`shannon_runner.rb`)
+- [KeygraphHQ/shannon](https://github.com/KeygraphHQ/shannon) (AGPL-3.0) harici CLI olarak `npx --yes @keygraph/shannon@latest start ... --follow` ile çalıştırılır; Ruby portu değildir.
+- Yeni **Shannon AI** sekmesi ve `/api/shannon/status`, `/api/shannon/start`, `/api/shannon/status/:id`, `/api/shannon/results/:id`, `/api/shannon/cancel/:id`, `/api/shannon/report/:id` rotaları vardır.
+- Gereksinimler: Node >= 22, npx, çalışan Docker daemon ve sunucu ortamında AI sağlayıcı anahtarı (`ANTHROPIC_API_KEY` vb.). Eksikse `runnable:false` + `missing` listesi döner; sahte sonuç üretilmez.
+- Güvenlik kapıları: `authorized:true` + `consent:true`, geçerli http/https URL, gerçek yerel kaynak kod dizini, `AuthzScope` üzerinden `exploit` eylemi için yetkili hedef. AI anahtarları API/UI'dan alınmaz.
+- Canlı çıktı WebSocket/`status` ile izlenir; tamamlanan çalışmaların SARIF bulguları Findings havuzuna ve rapora aktarılır, artefaktlar (PDF/MD/JSON/SARIF) listelenir.
+- Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`).
+
+### Birim Testleri ve CI
+- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır.
+- `.github/workflows/ci.yml`: Ubuntu / Windows / macOS matrisinde birim testleri + değişen Ruby dosyalarının `ruby -c` sözdizimi kontrolü.
+
+### Lisans ve Etik Not
+- NetAnalyzer PRO üçüncü taraf yazılımların lisans korumasını kırma, lisans anahtarı üretme veya lisans doğrulamasını devre dışı bırakma özelliği **içermez** ve bu tür talepler desteklenmez.
+- Yasal alternatifler: üreticiyle kurumsal/toplu lisans görüşmesi, açık kaynak alternatifler, lisans uyum/SBOM envanteri veya üreticiden izinli güvenlik değerlendirmesi.
+- Shannon AGPL-3.0 lisanslı harici bir bileşendir; tüm test modülleri yalnızca yazılı yetkiniz olan hedeflerde, kapsam ve açık onay kapılarıyla kullanılmalıdır.
 
 ## Lisans
 

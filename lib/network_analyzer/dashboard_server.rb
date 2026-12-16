@@ -81,6 +81,10 @@ begin; require_relative 'impact_verification';   rescue LoadError; end
 begin; require_relative 'malware_ioc_scanner';   rescue LoadError; end
 # Nessus-benzeri YEREL orkestratör (Nessus API/binary YOK)
 begin; require_relative 'nessus_like';           rescue LoadError; end
+# .nessus XML dosya içe aktarma (yerel, salt-okunur ayrıştırma)
+begin; require_relative 'nessus_import';         rescue LoadError; end
+# Shannon AI pentester (harici Node.js/Docker CLI sarmalayıcısı; AGPL-3.0)
+begin; require_relative 'shannon_runner';        rescue LoadError; end
 # Assets / Asset Inventory — yalnızca gerçek gözlemleri birleştirir
 begin; require_relative 'asset_inventory';       rescue LoadError; end
 # Findings / Vulnerabilities — gerçek motor bulgularını birleştirir
@@ -471,7 +475,7 @@ module NetworkAnalyzer
       vulnerabilities: [], payloads: [], auxiliary_results: {},
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
       vuln_results: {}, deep_results: {}, tool_results: {}, tool_install_tasks: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
-      impact_results: {}, malware_tasks: {}, nessus_tasks: {}, asset_tasks: {},
+      impact_results: {}, malware_tasks: {}, nessus_tasks: {}, nessus_imports: {}, shannon_tasks: {}, asset_tasks: {},
       compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {}
     }
     STATE_MUTEX = Mutex.new
@@ -7687,6 +7691,159 @@ module NetworkAnalyzer
       id = params[:task_id]
       ok = NetworkAnalyzer::DashboardServer.cancel_nessus_scan(id)
       { task_id: id, status: ok ? 'cancelled' : 'not_running' }.to_json
+    end
+
+    # .nessus XML dosyasından içe aktarma (yerel ayrıştırma; Nessus API'si yok)
+    post '/api/nessus/import' do
+      content_type :json
+      raw = request.body.read.to_s
+      body = begin
+        JSON.parse(raw)
+      rescue
+        nil
+      end
+      xml = if body.is_a?(Hash)
+              body['xml'].to_s
+            elsif request.media_type.to_s.include?('xml') || raw.lstrip.start_with?('<')
+              raw
+            else
+              ''
+            end
+      source_name = body.is_a?(Hash) ? body['name'].to_s : params[:name].to_s
+      if xml.strip.empty?
+        return { ok: false, reason: 'xml_required', detail: 'JSON {"xml":"..."} veya application/xml gövdesi gönderin.' }.to_json
+      end
+      if xml.bytesize > NetworkAnalyzer::NessusImport::MAX_BYTES
+        return { ok: false, reason: 'document_too_large', limit: NetworkAnalyzer::NessusImport::MAX_BYTES }.to_json
+      end
+
+      parsed = NetworkAnalyzer::NessusImport.parse(xml, source_name: source_name)
+      unless parsed[:ok]
+        return parsed.to_json
+      end
+
+      import_id = SecureRandom.hex(8)
+      evidence = NetworkAnalyzer::NessusImport.evidence_data(parsed)
+      task = parsed.merge(
+        import_id: import_id,
+        target: evidence[:target],
+        status: 'imported',
+        imported_at: Time.now.iso8601,
+        xml_sha256: parsed[:sha256]
+      )
+      STATE_MUTEX.synchronize do
+        STATE[:nessus_imports] ||= {}
+        STATE[:nessus_imports][import_id] = task
+        if defined?(NetworkAnalyzer::EvidenceStore)
+          NetworkAnalyzer::EvidenceStore.record(
+            STATE, section: 'nessus',
+            target: evidence[:target], status: 'imported',
+            source: 'nessus_file_import', data: evidence,
+            note: "Nessus dosyası içe aktarıldı (#{parsed[:findings].length} bulgu); canlı doğrulama yapılmadı."
+          )
+        end
+      end
+
+      NetworkAnalyzer::AuthzScope.audit_action(
+        action: 'nessus_import', target: evidence[:target], task_id: import_id,
+        result: { hosts: parsed[:hosts].length, findings: parsed[:findings].length,
+                  sha256: parsed[:sha256], encrypted: false }
+      ) rescue nil
+
+      {
+        ok: true, import_id: import_id, status: 'imported',
+        format: parsed[:format], report_name: parsed[:report_name],
+        counts: parsed[:counts], hosts: parsed[:hosts],
+        findings_preview: parsed[:findings].first(50),
+        open_ports: parsed[:open_ports].first(200),
+        truncated: parsed[:truncated],
+        sha256: parsed[:sha256], simulated: false
+      }.to_json
+    end
+
+    get '/api/nessus/imports' do
+      content_type :json
+      list = STATE_MUTEX.synchronize do
+        (STATE[:nessus_imports] || {}).values.map do |t|
+          {
+            import_id: t[:import_id], report_name: t[:report_name],
+            source_name: t[:source_name], imported_at: t[:imported_at],
+            status: t[:status], counts: t[:counts], sha256: t[:sha256]
+          }
+        end
+      end
+      { ok: true, imports: list.reverse, simulated: false }.to_json
+    end
+
+    get '/api/nessus/import/:import_id' do
+      content_type :json
+      task = STATE_MUTEX.synchronize do
+        (STATE[:nessus_imports] || {})[params[:import_id]]
+      end
+      task ? task.to_json : { ok: false, reason: 'import_not_found' }.to_json
+    end
+
+    # ==========================================
+    # SHANNON AI PENTESTER (harici CLI sarmalayıcısı)
+    # ==========================================
+
+    def self.start_shannon_scan(body)
+      NetworkAnalyzer::ShannonRunner.start(
+        body, state: STATE, mutex: STATE_MUTEX,
+        broadcast: ->(event, data) { NetworkAnalyzer::DashboardServer.broadcast(event, data) },
+        audit: lambda do |payload|
+          begin
+            NetworkAnalyzer::AuthzScope.audit_action(**payload)
+          rescue
+            nil
+          end
+        end
+      )
+    end
+
+    get '/api/shannon/status' do
+      content_type :json
+      NetworkAnalyzer::ShannonRunner.status(force: params[:refresh].to_s == '1').to_json
+    end
+
+    post '/api/shannon/start' do
+      content_type :json
+      result = NetworkAnalyzer::DashboardServer.start_shannon_scan(json_body)
+      result.to_json
+    end
+
+    get '/api/shannon/status/:task_id' do
+      content_type :json
+      task = STATE_MUTEX.synchronize { (STATE[:shannon_tasks] || {})[params[:task_id]] }
+      task ? task.to_json : { error: 'task_not_found' }.to_json
+    end
+
+    get '/api/shannon/results/:task_id' do
+      content_type :json
+      task = STATE_MUTEX.synchronize { (STATE[:shannon_tasks] || {})[params[:task_id]] }
+      task ? task.to_json : { error: 'task_not_found' }.to_json
+    end
+
+    post '/api/shannon/cancel/:task_id' do
+      content_type :json
+      NetworkAnalyzer::ShannonRunner.cancel(
+        params[:task_id], state: STATE, mutex: STATE_MUTEX,
+        broadcast: ->(event, data) { NetworkAnalyzer::DashboardServer.broadcast(event, data) }
+      ).to_json
+    end
+
+    get '/api/shannon/report/:task_id' do
+      content_type :json
+      task = STATE_MUTEX.synchronize { (STATE[:shannon_tasks] || {})[params[:task_id]] }
+      return { ok: false, reason: 'task_not_found' }.to_json unless task
+      artifacts = Array(task[:artifacts])
+      md = artifacts.find { |a| a[:type] == 'markdown' && File.basename(a[:path]).include?('Report') } ||
+           artifacts.find { |a| a[:type] == 'markdown' }
+      markdown = if md && File.file?(md[:path]) && File.size(md[:path]) <= 500_000
+                   File.read(md[:path], encoding: 'UTF-8')
+                 end
+      { ok: true, task_id: task[:task_id], status: task[:status],
+        artifacts: artifacts, markdown: markdown }.to_json
     end
 
     # ==========================================

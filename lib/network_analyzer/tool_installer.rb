@@ -631,7 +631,8 @@ module NetworkAnalyzer
                      requires_admin: true, alternatives: alternatives, messages: messages }
           end
           display = package_command(manager, pkg, 'sudo ')
-          if sudo_nopass?
+          nopass = os.key?(:sudo_nopass) ? os[:sudo_nopass] : sudo_nopass?
+          if nopass
             run_cmd = package_command(manager, pkg, 'sudo -n ')
             return { manager: manager, command: display, argv: ['sh', '-lc', run_cmd], runnable: true,
                      requires_admin: true, alternatives: alternatives, messages: messages }

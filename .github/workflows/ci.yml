@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Run unit tests
+        run: ruby test/run_unit_tests.rb
+      - name: Syntax check changed Ruby files
+        run: |
+          ruby -c lib/network_analyzer/vault_crypto.rb
+          ruby -c lib/network_analyzer/nessus_import.rb
+          ruby -c lib/network_analyzer/shannon_runner.rb
+          ruby -c lib/network_analyzer/tool_installer.rb
+          ruby -c lib/network_analyzer/executable_finder.rb
+          ruby -c lib/network_analyzer/dashboard_server.rb

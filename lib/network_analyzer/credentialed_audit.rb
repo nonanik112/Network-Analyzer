@@ -8,6 +8,7 @@ require 'timeout'
 require 'socket'
 require 'fileutils'
 require 'rubygems/version'
+require_relative 'vault_crypto'
 
 begin
   require 'net/ssh'
@@ -32,8 +33,10 @@ module NetworkAnalyzer
       end
 
       def vault
-        return { loaded: false, reason: 'credential_vault_missing', path: VAULT_FILE } unless File.file?(VAULT_FILE)
-        data = JSON.parse(File.read(VAULT_FILE))
+        state = NetworkAnalyzer::VaultCrypto.read(VAULT_FILE)
+        return { loaded: false, reason: state[:reason], path: VAULT_FILE } unless state[:ok]
+
+        data = state[:data]
         return { loaded: false, reason: 'invalid_vault_format', path: VAULT_FILE } unless data.is_a?(Hash) && data['profiles'].is_a?(Hash)
 
         profiles = data['profiles'].each_with_object({}) do |(name, raw), map|
@@ -48,11 +51,24 @@ module NetworkAnalyzer
             host_key_verify: raw['host_key_verify'] != false
           }
         end
-        { loaded: true, path: VAULT_FILE, profiles: profiles }
-      rescue JSON::ParserError => e
-        { loaded: false, reason: "invalid_vault_json: #{e.message[0, 120]}", path: VAULT_FILE }
+        {
+          loaded: true, path: VAULT_FILE, profiles: profiles,
+          encrypted: state[:encrypted] == true,
+          key_provider: state[:key_provider]
+        }
       rescue => e
         { loaded: false, reason: "vault_error: #{e.message[0, 120]}", path: VAULT_FILE }
+      end
+
+      # Kasa içeriğini yalnızca yerel işlemler için okur. Şifre/anahtar
+      # değerleri API'ye veya log'a dönmez.
+      def vault_data
+        state = NetworkAnalyzer::VaultCrypto.read(VAULT_FILE)
+        state[:ok] ? state[:data] : {}
+      end
+
+      def persist_vault(data)
+        NetworkAnalyzer::VaultCrypto.write(VAULT_FILE, data)
       end
 
       def patch_feed
@@ -76,6 +92,9 @@ module NetworkAnalyzer
       def status
         vault_state = vault
         feed_state = patch_feed
+        vault_file_exists = File.file?(VAULT_FILE)
+        vault_perms = vault_file_exists ? NetworkAnalyzer::VaultCrypto.permissions(VAULT_FILE) : nil
+        key_perms = NetworkAnalyzer::VaultCrypto.key_permissions
         {
           local_audit: false,
           credentialed: true,
@@ -84,7 +103,14 @@ module NetworkAnalyzer
           winrm: { available: false, reason: 'winrm_transport_not_installed' },
           vault: {
             loaded: vault_state[:loaded], reason: vault_state[:reason],
-            profiles: vault_state[:loaded] ? vault_state[:profiles].keys.sort : []
+            profiles: vault_state[:loaded] ? vault_state[:profiles].keys.sort : [],
+            encrypted: vault_state[:encrypted] == true,
+            key_provider: vault_state[:key_provider],
+            key_file_present: File.file?(NetworkAnalyzer::VaultCrypto.key_file_path),
+            vault_permissions: vault_perms,
+            key_permissions: key_perms,
+            plaintext_legacy: vault_state[:loaded] == true && vault_state[:encrypted] == false,
+            algorithm: 'aes-256-gcm'
           },
           patch_feed: {
             loaded: feed_state[:loaded], reason: feed_state[:reason],
@@ -95,6 +121,7 @@ module NetworkAnalyzer
           simulated: false,
           notes: [
             'Kimlik bilgileri yalnızca yerel kasa dosyasından okunur; API/WS çıktısında asla görünmez.',
+            'Kasa AES-256-GCM ile şifrelenir; anahtar ayrı dosyada tutulur (Windows DPAPI, Unix 0600) ve ilk kayıtta düz metin kasalar şifreli biçime taşınır.',
             'Patch feed yoksa yalnızca gerçek envanter gösterilir; eksik yama iddiası üretilmez.',
             'Windows hedefler OpenSSH + PowerShell üzerinden okunur; WinRM ayrıca kurulabilir.'
           ]
@@ -142,7 +169,15 @@ module NetworkAnalyzer
         return { ok: false, reason: 'invalid_timeout' } unless timeout.between?(1, 300)
         verify = ![false, 'false', '0', 0].include?(attrs['host_key_verify'])
 
-        data = File.file?(VAULT_FILE) ? (JSON.parse(File.read(VAULT_FILE)) rescue {}) : {}
+        state = NetworkAnalyzer::VaultCrypto.read(VAULT_FILE)
+        if state[:ok]
+          data = state[:data]
+        elsif File.file?(VAULT_FILE)
+          # Şifre çözülemiyorsa mevcut kasayı ezme; fail-closed.
+          return { ok: false, reason: state[:reason] || 'vault_unreadable' }
+        else
+          data = {}
+        end
         data = {} unless data.is_a?(Hash)
         data['profiles'] = {} unless data['profiles'].is_a?(Hash)
         data['_note'] ||= 'Yerel kimlik bilgisi kasası. Depoya alınmaz; API şifre/anahtar içeriğini asla döndürmez.'
@@ -152,35 +187,32 @@ module NetworkAnalyzer
           'port' => port, 'timeout' => timeout, 'host_key_verify' => verify
         }
 
-        FileUtils.mkdir_p(File.dirname(VAULT_FILE))
-        tmp = "#{VAULT_FILE}.tmp.#{Process.pid}"
-        File.open(tmp, 'w') { |f| f.write(JSON.pretty_generate(data) + "\n") }
-        FileUtils.mv(tmp, VAULT_FILE, force: true)
-        { ok: true, profile: profiles.find { |p| p[:name] == n } }
+        written = persist_vault(data)
+        return { ok: false, reason: written[:reason] || 'vault_write_failed' } unless written[:ok]
+        { ok: true, encrypted: written[:encrypted] == true,
+          key_provider: written[:key_provider],
+          profile: profiles.find { |p| p[:name] == n } }
       rescue => e
         { ok: false, reason: 'error', error: e.message[0, 160] }
-      ensure
-        FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
       end
 
       def delete_profile(name)
         n = name.to_s.strip
-        data = File.file?(VAULT_FILE) ? (JSON.parse(File.read(VAULT_FILE)) rescue {}) : {}
+        state = NetworkAnalyzer::VaultCrypto.read(VAULT_FILE)
+        return { ok: false, reason: state[:reason] || 'vault_unreadable' } unless state[:ok]
+
+        data = state[:data]
         data = {} unless data.is_a?(Hash)
         profiles_raw = data['profiles'].is_a?(Hash) ? data['profiles'] : {}
         return { ok: false, reason: 'profile_not_found' } unless profiles_raw.key?(n)
 
         profiles_raw.delete(n)
         data['profiles'] = profiles_raw
-        FileUtils.mkdir_p(File.dirname(VAULT_FILE))
-        tmp = "#{VAULT_FILE}.tmp.#{Process.pid}"
-        File.open(tmp, 'w') { |f| f.write(JSON.pretty_generate(data) + "\n") }
-        FileUtils.mv(tmp, VAULT_FILE, force: true)
+        written = persist_vault(data)
+        return { ok: false, reason: written[:reason] || 'vault_write_failed' } unless written[:ok]
         { ok: true, deleted: n, remaining: profiles_raw.keys.sort }
       rescue => e
         { ok: false, reason: 'error', error: e.message[0, 160] }
-      ensure
-        FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
       end
 
       # profile: kasa içindeki profil adı. progress: -> (pct, detail) { ... }

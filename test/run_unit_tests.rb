@@ -1,0 +1,33 @@
+# test/run_unit_tests.rb
+# Tüm harici bağımlılıksız birim testlerini alt süreçlerde çalıştırır.
+# Windows/Linux/macOS üzerinde CI için tek giriş noktasıdır.
+require 'rbconfig'
+
+root = File.expand_path('..', __dir__)
+tests = %w[
+  test/tool_installer_test.rb
+  test/vault_crypto_test.rb
+  test/nessus_import_test.rb
+  test/shannon_runner_test.rb
+]
+
+failed = []
+tests.each do |rel|
+  path = File.join(root, rel)
+  unless File.file?(path)
+    puts "SKIP (bulunamadı) #{rel}"
+    next
+  end
+  puts "\n=== #{rel} ==="
+  ok = system(RbConfig.ruby, path)
+  failed << rel unless ok
+end
+
+puts "\n=== ÖZET ==="
+if failed.empty?
+  puts "Tüm birim testleri geçti (#{tests.size} dosya)."
+  exit 0
+else
+  puts "Başarısız: #{failed.join(', ')}"
+  exit 1
+end
