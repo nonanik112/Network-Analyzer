@@ -52,6 +52,11 @@ task :test_shannon do
   ruby "test/shannon_runner_test.rb"
 end
 
+desc "Run frontend/report contract tests"
+task :test_frontend do
+  ruby "test/frontend_contract_test.rb"
+end
+
 desc "Run all offline unit tests (CI entry point)"
 task :test_units do
   ruby "test/run_unit_tests.rb"

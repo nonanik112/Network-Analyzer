@@ -283,6 +283,7 @@ curl http://127.0.0.1:4567/api/credentialed/status
 - Anahtar dosyasını kaybederseniz şifreli kasa açılamaz; kasa ve anahtar dosyasını birlikte yedekleyin veya profilleri yeniden girin.
 
 ---
+
 ## 9. Sorun Giderme
 
 ## 9. Sorun Giderme
