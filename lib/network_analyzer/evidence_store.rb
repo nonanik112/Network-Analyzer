@@ -39,6 +39,25 @@ module NetworkAnalyzer
         entry
       end
 
+      # Yanıt rapor kanıtı olarak kaydedilebilir mi? Hata/ret/erişilemezlik
+      # durumları rapor bölümünü "dolu" göstermez; denetim günlüğünde kalır.
+      REJECT_STATUSES = %w[
+        error denied refused forbidden unauthorized not_authorized unavailable
+        skipped empty not_found timeout failed cancelled scoring_error
+        unexpected_response unknown blocked rejected invalid
+      ].freeze
+      SUCCESS_STATUSES = %w[completed ok available no_record observed analyzed imported].freeze
+
+      def recordable_result?(data)
+        return false unless data.is_a?(Hash)
+        status = (data[:status] || data['status']).to_s.strip.downcase
+        return false if REJECT_STATUSES.include?(status)
+        return false if data[:ok] == false || data['ok'] == false
+        has_error = data[:error] || data['error']
+        return false if has_error && !SUCCESS_STATUSES.include?(status)
+        true
+      end
+
       def for_section(state, section)
         state = state.is_a?(Hash) ? state : {}
         Array((state[:evidence] || {})[section.to_s])

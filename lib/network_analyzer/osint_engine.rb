@@ -1341,15 +1341,23 @@ module NetworkAnalyzer
 
       def authorize_email(email, input)
         consent = input['consent'] == true || input[:consent] == true
-        unless consent
+        authorized = input['authorized'] == true || input[:authorized] == true
+        unless consent && authorized
           return {
             ok: false, status: 'error', reason: 'consent_required', simulated: false, self_only: true,
-            note: 'HIBP kontrolü yalnızca kendi e-postanız ve consent:true ile çalışır.'
+            note: 'HIBP kontrolü yalnızca kendi e-postanız için consent:true ve authorized:true ile çalışır.'
           }
         end
 
         assets = load_assets
-        if assets[:emails].any? && !assets[:emails].include?(email.to_s.downcase)
+        unless assets[:emails].any?
+          return {
+            ok: false, status: 'error', reason: 'refused_not_self_asset', simulated: false, self_only: true,
+            target: email,
+            note: 'E-posta allowlist boş. config/osint_assets.json emails listesine kendi e-postanızı ekleyin.'
+          }
+        end
+        unless assets[:emails].include?(email.to_s.downcase)
           return {
             ok: false, status: 'error', reason: 'refused_not_self_asset', simulated: false, self_only: true,
             target: email,
@@ -1357,7 +1365,7 @@ module NetworkAnalyzer
           }
         end
 
-        { ok: true, basis: assets[:emails].any? ? 'allowlisted_email' : 'consent_only' }
+        { ok: true, basis: 'allowlisted_email' }
       end
 
       def resolve_domain_ips(domain)

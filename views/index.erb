@@ -2703,7 +2703,7 @@ function exSteps(){
               if(!ip && !domain && !email){ o.textContent = 'Kendi IP, domain veya e-posta adresini gir.'; return; }
               if(email && !consent){ o.textContent = 'E-posta kontrolü için "Bu e-posta bana ait" kutusunu işaretle.'; return; }
               o.textContent = 'RDAP / InternetDB / CT log kaynakları sorgulanıyor...';
-              try { const d = await osintPost('/api/osint/exposure', {ip:ip, domain:domain, email:email, consent:consent}); osintShow('osint-exp-result', d); osintLog('exposure', d); }
+              try { const d = await osintPost('/api/osint/exposure', {ip:ip, domain:domain, email:email, consent:consent, authorized:consent}); osintShow('osint-exp-result', d); osintLog('exposure', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
             }
             async function osintDnsInventory(){
@@ -2736,7 +2736,7 @@ function exSteps(){
               const consentEl = document.getElementById('osint-posture-consent');
               if(!target){ o.textContent = 'Hedef URL veya host:port gir.'; return; }
               o.textContent = 'Web duruşu denetleniyor (HTTP/TLS/başlık/cookie/CORS/metod)...';
-              try { const d = await osintPost('/api/osint/web-posture', {target:target, consent: !!(consentEl && consentEl.checked)}); osintShow('osint-posture-result', d); osintLog('web_posture', d); }
+              try { const d = await osintPost('/api/osint/web-posture', {target:target, consent: !!(consentEl && consentEl.checked), authorized: !!(consentEl && consentEl.checked)}); osintShow('osint-posture-result', d); osintLog('web_posture', d); }
               catch(e) { o.textContent = 'API erişilemedi: ' + e.message; }
             }
             async function osintDnsHygiene(){
@@ -2997,7 +2997,7 @@ function exSteps(){
               <div class="p" style="margin-top:14px">
                 <div class="pt"><span class="ico">🔎</span> IP / Domain Maruziyet (RDAP + InternetDB + CT log)</div>
                 <div class="pb">
-                  <div class="infobox">Kendi IP/domain'in için RDAP kaydı, Shodan InternetDB gözlemi ve sertifika şeffaflık logları sorgulanır. "Kayıt yok" sonucu <b>güvenli demek değildir</b>. HIBP yalnızca kendi e-postan ve <code>consent</code> ile, API anahtarı varsa çalışır.</div>
+                  <div class="infobox">Kendi IP/domain'in için RDAP kaydı, Shodan InternetDB gözlemi ve sertifika şeffaflık logları sorgulanır. "Kayıt yok" sonucu <b>güvenli demek değildir</b>. HIBP yalnızca <code>config/osint_assets.json</code> içindeki kendi e-postan, <code>consent</code> + <code>authorized</code> ve API anahtarı varsa çalışır.</div>
                   <div class="row">
                     <input type="text" id="osint-exp-ip" placeholder="Kendi genel IP'n" style="flex:1">
                     <input type="text" id="osint-exp-domain" placeholder="Kendi domain'in" style="flex:1">

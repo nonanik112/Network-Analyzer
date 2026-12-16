@@ -33,7 +33,7 @@ Bunlar **gözlem**dir; "zafiyet kesin" veya "uyumlu" hükmü değildir.
 
 - Hedef boşsa yalnızca `mdns` + `ssdp` (bağlantı yerel multicast) çalışır.
 - Hedef verilmişse `AuthzScope.authorized?(target, 'scan')` kontrol edilir; kapsam
-  dışıysa `consent:true` gerekir, aksi halde `consent_required` ile reddedilir.
+  dışıysa `consent:true` + `authorized:true` gerekir, aksi halde `consent_required` ile reddedilir.
 - SNMP/SMB hedefi olmadan çalışmaz (`target_required`).
 - UPnP açıklama XML'i yalnızca aynı host veya özel/loopback/link-local adresten
   çekilir (SSRF ve dış hedefe çıkış engeli).

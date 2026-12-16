@@ -40,9 +40,24 @@ Dir.mktmpdir do |dir|
 
   require_relative '../lib/network_analyzer/osint_engine'
   require_relative '../lib/network_analyzer/osint_hunter'
+  require_relative '../lib/network_analyzer/evidence_store'
 
   OE = NetworkAnalyzer::OsintEngine
   OH = NetworkAnalyzer::OsintHunter
+  ES = NetworkAnalyzer::EvidenceStore
+
+  # ── Kanıt filtresi: yalnızca gerçek sonuçlar rapora girer ─────────────
+  assert('es_recordable_completed', ES.recordable_result?('status' => 'completed', 'ok' => true))
+  assert('es_recordable_no_record', ES.recordable_result?('status' => 'no_record'))
+  assert('es_recordable_statusless', ES.recordable_result?('findings' => []))
+  assert('es_reject_reason_without_status',
+         !ES.recordable_result?('ok' => false, 'status' => 'error', 'reason' => 'refused_not_self_asset'))
+  %w[error refused denied unavailable skipped not_found timeout failed cancelled scoring_error unknown blocked].each do |st|
+    assert("es_reject_#{st}", !ES.recordable_result?('status' => st))
+  end
+  assert('es_reject_ok_false', !ES.recordable_result?('status' => 'completed', 'ok' => false))
+  assert('es_reject_error_without_success', !ES.recordable_result?('error' => 'boom'))
+  assert('es_reject_non_hash', !ES.recordable_result?(['x']) && !ES.recordable_result?(nil))
 
   # ── OsintEngine: durum ve saf yardımcılar ─────────────────────────────
   st = OE.status
@@ -108,10 +123,19 @@ Dir.mktmpdir do |dir|
 
   r = OE.send(:authorize_email, 'me@example.com', {})
   assert('oe_auth_email_consent_required', r[:ok] == false && r[:reason] == 'consent_required', r.inspect)
-  r = OE.send(:authorize_email, 'other@example.com', { 'consent' => true })
-  assert('oe_auth_email_refused_third_party', r[:ok] == false && r[:reason] == 'refused_not_self_asset', r.inspect)
   r = OE.send(:authorize_email, 'me@example.com', { 'consent' => true })
+  assert('oe_auth_email_authorized_required', r[:ok] == false && r[:reason] == 'consent_required', r.inspect)
+  r = OE.send(:authorize_email, 'other@example.com', { 'consent' => true, 'authorized' => true })
+  assert('oe_auth_email_refused_third_party', r[:ok] == false && r[:reason] == 'refused_not_self_asset', r.inspect)
+  r = OE.send(:authorize_email, 'me@example.com', { 'consent' => true, 'authorized' => true })
   assert('oe_auth_email_allowlisted', r[:ok] == true && r[:basis] == 'allowlisted_email', r.inspect)
+  File.write(assets_file, JSON.generate('ips' => [], 'domains' => [], 'emails' => []))
+  r = OE.send(:authorize_email, 'me@example.com', { 'consent' => true, 'authorized' => true })
+  assert('oe_auth_email_empty_allowlist_refused',
+         r[:ok] == false && r[:reason] == 'refused_not_self_asset', r.inspect)
+  File.write(assets_file, JSON.generate(
+    'ips' => ['1.1.1.1'], 'domains' => ['example.com'], 'emails' => ['me@example.com']
+  ))
 
   # ── Exposure / maruziyet kapıları ────────────────────────────────────
   with_stub(OE, :own_public_ip, proc { '9.9.9.9' }) do
@@ -127,11 +151,14 @@ Dir.mktmpdir do |dir|
   r = OE.exposure('email' => 'me@example.com')
   assert('oe_exposure_email_consent_required',
          r[:status] == 'error' && r[:reason] == 'consent_required', r.inspect)
-  r = OE.exposure('email' => 'other@example.com', 'consent' => true)
+  r = OE.exposure('email' => 'me@example.com', 'consent' => true)
+  assert('oe_exposure_email_authorized_required',
+         r[:status] == 'error' && r[:reason] == 'consent_required', r.inspect)
+  r = OE.exposure('email' => 'other@example.com', 'consent' => true, 'authorized' => true)
   assert('oe_exposure_email_refused_third_party',
          r[:status] == 'error' && r[:reason] == 'refused_not_self_asset', r.inspect)
   with_stub(OE, :hibp_lookup, proc { |*_| { status: 'completed', source: 'hibp', count: 0, breaches: [] } }) do
-    r = OE.exposure('email' => 'me@example.com', 'consent' => true)
+    r = OE.exposure('email' => 'me@example.com', 'consent' => true, 'authorized' => true)
     assert('oe_exposure_email_completed',
            r[:status] == 'completed' && r[:breach_check][:status] == 'completed' && r[:simulated] == false,
            r.inspect)

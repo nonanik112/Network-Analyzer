@@ -313,14 +313,11 @@ module NetworkAnalyzer
       body = response.body
       body = body.join if body.respond_to?(:join)
       parsed = JSON.parse(body) rescue nil
-      next unless parsed.is_a?(Hash)
-      status = parsed['status'].to_s
-      next if parsed['error'] && status.empty?
       # Başarısız/engellenmiş çalıştırmalar kanıt sayılmaz; bölümü "dolu"
       # göstermez. Yalnızca gerçek sonuç kaydedilir (OSINT uçları hata
       # durumunu `error` yerine `reason` alanında döndürebilir).
-      next if %w[error denied refused unavailable skipped empty not_found timeout].include?(status)
-      next if parsed['error'] && !%w[completed ok available].include?(status)
+      next unless defined?(NetworkAnalyzer::EvidenceStore) &&
+                  NetworkAnalyzer::EvidenceStore.recordable_result?(parsed)
 
       record_evidence(
         section, parsed,
@@ -5310,9 +5307,9 @@ module NetworkAnalyzer
           end
           self_target = NetworkAnalyzer::AuthzScope.local_machine_target?(host) ||
                         NetworkAnalyzer::AuthzScope.local_network_target?(host)
-          if !self_target && body['consent'] != true
+          if !self_target && !explicit_consent?(body)
             return { status: 'error', error: 'consent_required', reason: 'consent_required', target: host,
-                     detail: 'Yetkili üçüncü taraf hedef için consent=true gerekir.', simulated: false }.to_json
+                     detail: 'Yetkili üçüncü taraf hedef için consent=true ve authorized=true gerekir.', simulated: false }.to_json
           end
           gate = info.is_a?(Hash) ? info : {}
           NetworkAnalyzer::AuthzScope.audit_action(

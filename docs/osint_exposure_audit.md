@@ -24,7 +24,7 @@ Amaç: **kendi** IP/domain/e-posta/tarayıcı maruziyetini gerçek verilerle öl
 | POST | `/api/osint/mail-headers` | `{"raw":"..."}` | Yerel başlık analizi; ağ isteği yok. |
 | GET | `/api/osint/client-view` | — | Bu isteğin sunucuda görünen alanları (IP, UA, dil, referer). |
 | POST | `/api/osint/ip-reputation` | `{"ip":"..."}` | PTR + Shodan InternetDB + opsiyonel AbuseIPDB. |
-| POST | `/api/osint/exposure` | `{"ip":"...","domain":"...","email":"...","consent":true}` | RDAP, Shodan InternetDB, PTR, AbuseIPDB, crt.sh (başarısızsa Cert Spotter), opsiyonel HIBP. E-posta tek başına da sorgulanabilir. |
+| POST | `/api/osint/exposure` | `{"ip":"...","domain":"...","email":"...","consent":true,"authorized":true}` | RDAP, Shodan InternetDB, PTR, AbuseIPDB, crt.sh (başarısızsa Cert Spotter), opsiyonel HIBP. E-posta yalnızca allowlist'teki kendi adresinizse ve iki onayla sorgulanır. |
 | GET | `/api/osint/playbook` | — | WhatsApp/e-posta/canlı sohbet olay rehberi; `advisory:true`. |
 | POST | `/api/osint/audit` | `{"checks":["self_ip","dns_resolver","playbook"]}` | Toplu çalıştırma; her kontrol kendi durumunu taşır. |
 
@@ -41,7 +41,7 @@ Amaç: **kendi** IP/domain/e-posta/tarayıcı maruziyetini gerçek verilerle öl
 | `internetdb.shodan.io` | Açık port/CVE gözlemi | 404 = kayıt yok (güvenli değil). |
 | `api.abuseipdb.com` | IP itibarı | `ABUSEIPDB_API_KEY` varsa; skor bildirim tabanlıdır. |
 | `crt.sh`, `api.certspotter.com` | Sertifika şeffaflık logları | crt.sh yanıt vermezse Cert Spotter denenir; ikisi de yoksa `unavailable`. Alt alan adı keşfi iddiası değil. |
-| `haveibeenpwned.com` | Sızıntı kontrolü | `NETANALYZER_HIBP_API_KEY` + `consent:true` gerekir; allowlist’te e-posta varsa yalnızca o kabul edilir. |
+| `haveibeenpwned.com` | Sızıntı kontrolü | `NETANALYZER_HIBP_API_KEY` + `consent:true` + `authorized:true` gerekir; e-posta `config/osint_assets.json` allowlist'inde olmalıdır. |
 | Tarayıcı API’leri (WebRTC, `screen`, WebGL) | ICE adayları + parmak izi | Yalnızca istemci tarafında; sonuç diske yazılmaz, üçüncü hedefe gönderilmez. |
 
 ## Fail-closed
@@ -54,7 +54,7 @@ Amaç: **kendi** IP/domain/e-posta/tarayıcı maruziyetini gerçek verilerle öl
 - TLS doğrulaması başarısız → `reason:"tls_verification_failed"`; sertifika bilgisi güvenilir sayılmaz.
 - HTTP başlığı yok → `observations`; “zafiyet var” hükmü verilmez.
 - E-posta analizi → `verdict.status:"not_claimed"`; kimlik/atıf yapılmaz.
-- E-posta allowlist doluysa listede olmayan adres → `refused_not_self_asset`; boşsa yalnızca `consent:true` ile HIBP.
+- E-posta allowlist'te yoksa veya allowlist boşsa → `refused_not_self_asset`; HIBP yalnızca allowlist'teki adres + `consent:true` + `authorized:true` ile çalışır.
 
 Her yanıt `simulated:false` ve `self_only:true` taşır.
 
@@ -72,5 +72,5 @@ Söylemez: gönderenin cihaz IP’si. Webmail istemcileri istemci IP’sini gene
 
 - `client_view` verisi yalnızca yanıt içinde döner, diske yazılmaz.
 - Mail başlığı yalnızca bellekte işlenir.
-- HIBP sorgusu yalnızca açık `consent:true` ile çalışır.
+- HIBP sorgusu yalnızca allowlist'teki kendi e-posta adresiniz için `consent:true` + `authorized:true` ile çalışır.
 - Allowlist dosyası `config/osint_assets.json`; depoya girmez (`config/osint_assets.example.json` örnektir).

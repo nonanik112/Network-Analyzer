@@ -25,7 +25,7 @@ Amaç: Gerçek HTTP/TLS yanıtlarından bir web hedefinin **gözlenebilir yapıl
 
 - `127.0.0.1`, `::1`, `localhost` ve bu makinenin IP'leri: yerel hedef, onay gerekmez.
 - Yerel özel ağdaki IP'ler: okunur tarama için otomatik izinli.
-- Diğer hedefler: `config/authorized_scope.json` içinde tanımlı olmalı **ve** `consent: true` gönderilmelidir.
+- Diğer hedefler: `config/authorized_scope.json` içinde tanımlı olmalı **ve** `consent:true` + `authorized:true` gönderilmelidir.
 - Kapsam dışı hedef `target_out_of_scope` ile fail-closed reddedilir.
 
 Her çalıştırma `log/authorized_actions.jsonl` denetim kaydına yazılır.
