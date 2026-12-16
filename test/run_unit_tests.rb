@@ -9,6 +9,7 @@ tests = %w[
   test/vault_crypto_test.rb
   test/nessus_import_test.rb
   test/shannon_runner_test.rb
+  test/shannon_e2e_test.rb
   test/frontend_contract_test.rb
 ]
 

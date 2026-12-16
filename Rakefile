@@ -52,6 +52,11 @@ task :test_shannon do
   ruby "test/shannon_runner_test.rb"
 end
 
+desc "Run Shannon end-to-end lifecycle test with fake CLI"
+task :test_shannon_e2e do
+  ruby "test/shannon_e2e_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

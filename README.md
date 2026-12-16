@@ -299,7 +299,7 @@ ruby app.rb --port=4567
 - Gereksinimler: Node >= 22, npx, çalışan Docker daemon ve sunucu ortamında AI sağlayıcı anahtarı (`ANTHROPIC_API_KEY` vb.). Eksikse `runnable:false` + `missing` listesi döner; sahte sonuç üretilmez.
 - Güvenlik kapıları: `authorized:true` + `consent:true`, geçerli http/https URL, gerçek yerel kaynak kod dizini, `AuthzScope` üzerinden `exploit` eylemi için yetkili hedef. AI anahtarları API/UI'dan alınmaz.
 - Canlı çıktı WebSocket/`status` ile izlenir; tamamlanan çalışmaların SARIF bulguları Findings havuzuna ve rapora aktarılır, artefaktlar (PDF/MD/JSON/SARIF) listelenir.
-- Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`).
+- Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`); sahte CLI ile gerçek süreç yaşam döngüsü (canlı çıktı, iptal, SARIF → bulgu, rapor havuzu) `ruby test/shannon_e2e_test.rb` (Rake: `test_shannon_e2e`) ile doğrulanır.
 
 ### Birim Testleri ve CI
 - `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır.
