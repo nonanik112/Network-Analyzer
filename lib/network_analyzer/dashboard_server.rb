@@ -334,9 +334,11 @@ module NetworkAnalyzer
       end
 
       # Bir bölüm sonucunu rapor havuzuna kaydeder. Çağıran STATE_MUTEX
-      # tutmamalıdır; kilit burada alınır.
+      # tutmamalıdır; kilit burada alınır. Başarısız/engellenmiş yanıtlar
+      # doğrudan çağrılarda da kanıt olarak kabul edilmez.
       def record_evidence(section, data, target: nil, status: nil, source: nil, note: nil)
         return nil unless defined?(NetworkAnalyzer::EvidenceStore)
+        return nil unless NetworkAnalyzer::EvidenceStore.recordable_result?(data)
         STATE_MUTEX.synchronize do
           NetworkAnalyzer::EvidenceStore.record(
             STATE, section: section, target: target, status: status,
