@@ -41,6 +41,7 @@ Dir.mktmpdir do |dir|
   require_relative '../lib/network_analyzer/osint_engine'
   require_relative '../lib/network_analyzer/osint_hunter'
   require_relative '../lib/network_analyzer/evidence_store'
+  require_relative '../lib/network_analyzer/report_builder'
 
   OE = NetworkAnalyzer::OsintEngine
   OH = NetworkAnalyzer::OsintHunter
@@ -339,6 +340,25 @@ Dir.mktmpdir do |dir|
   assert('oh_reportable_excludes_blocked',
          rep.any? { |x| x[:id] == 'osint-test-id' } &&
            rep.none? { |x| x[:id] == 'osint-test-err' }, rep.map { |x| x[:id] }.inspect)
+
+  # ── Rapor bölümleri: string/symbol anahtar uyumu ─────────────────────
+  rb = NetworkAnalyzer::ReportBuilder.new({
+    osinthunter: [{ module: 'domain', input: 'example.com', status: 'ok', elapsed_ms: 12.5,
+                     observations: ['A: 93.184.216.34', 'MX: mail.example.com'] }],
+    evidence: { osint: [{ source: 'osint/exposure', target: '1.1.1.1', status: 'completed',
+                          recorded_at: '2026-01-01T00:00:00Z',
+                          data: { status: 'completed', ip: '1.1.1.1', note: 'gerçek yanıt' } }] }
+  })
+  sec_osint = rb.send(:s_osint)
+  sec_hunter = rb.send(:s_osinthunter)
+  assert('report_s_osint_renders_evidence',
+         sec_osint.include?('osint/exposure') && sec_osint.include?('1.1.1.1') &&
+           sec_osint.include?('completed'), sec_osint[0, 300])
+  assert('report_s_osinthunter_renders_result',
+         sec_hunter.include?('domain') && sec_hunter.include?('example.com') &&
+           sec_hunter.include?('ok') && sec_hunter.include?('A: 93.184.216.34'), sec_hunter[0, 300])
+  assert('report_s_osint_empty_is_explicit',
+         NetworkAnalyzer::ReportBuilder.new({}).send(:s_osint).include?('OSINT sorgu kaydı yok'))
 end
 
 puts "FAILS=#{$fails}"

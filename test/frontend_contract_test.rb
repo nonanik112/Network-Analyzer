@@ -48,6 +48,10 @@ assert('shannon_js_hooks', shannon_js.include?('window.startShannon') &&
 assert('nessus_js_hooks', nessus_js.include?('window.importNessusFile') &&
        nessus_js.include?('window.loadNessusImports'))
 assert('installer_js_hooks', installer_js.include?('installer-copy') && installer_js.include?('copyText'))
+assert('osint_ui_exposure_authorized', index.include?("consent:consent, authorized:consent"))
+assert('osint_ui_posture_authorized', index.include?("authorized: !!(consentEl && consentEl.checked)"))
+dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
+assert('osint_client_view_not_evidence', !dashboard_src.include?("request.path == '/api/osint/client-view'"))
 
 # ── Rapor bölümleri 53 ───────────────────────────────────────────────
 sections = NetworkAnalyzer::ReportBuilder::SECTIONS
@@ -64,6 +68,8 @@ assert('guide_license_note', guide.include?('lisans korumalarını **kırmaz'))
 assert('readme_new_features', readme.include?('Şifreli Kimlik Kasası') &&
        readme.include?('Dosyası İçe Aktarma') &&
        readme.include?('Shannon AI Pentester Entegrasyonu'))
+assert('readme_osint_email_allowlist', readme.include?('allowlist’teki kendi e-postanız'))
+assert('run_unit_tests_osint', read_utf8('test/run_unit_tests.rb').include?('osint_test.rb'))
 assert('readme_license_note', readme.include?('lisans korumasını kırma'))
 assert('ci_matrix', ci.include?('ubuntu-latest') && ci.include?('windows-latest') &&
        ci.include?('macos-latest') && ci.include?('test/run_unit_tests.rb'))

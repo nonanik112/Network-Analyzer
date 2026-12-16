@@ -305,10 +305,9 @@ module NetworkAnalyzer
       end
       next unless section
       next if EVIDENCE_SKIP.include?(request.path)
-      # POST işlemleri her zaman kanıt üretir. GET tarafında yalnızca
-      # gerçek bir gözlem olan client-view kaydedilir; durum/okuma uçları
-      # bölümü "dolu" göstermez.
-      next unless request.post? || request.path == '/api/osint/client-view'
+      # POST işlemleri her zaman kanıt üretir. GET uçları (client-view dahil)
+      # yalnızca anlık yanıt döner; kalıcı kanıt/rapor kaydı oluşturmaz.
+      next unless request.post?
 
       body = response.body
       body = body.join if body.respond_to?(:join)
