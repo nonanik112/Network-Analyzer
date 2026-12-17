@@ -562,6 +562,10 @@
           <div class="tab" data-tab="hashcrack"><span class="icon">🔓</span> Hash Cracking</div>
           <div class="tab" data-tab="wireless"><span class="icon">📡</span> Wireless</div>
           <div class="tab" data-tab="discoveryplus"><span class="icon">🧩</span> Keşif+</div>
+          <div class="tab" data-tab="mfa"><span class="icon">🔐</span> 2FA / MFA</div>
+          <div class="tab" data-tab="destroy"><span class="icon">☠</span> DestroyList TI</div>
+          <div class="tab" data-tab="proxy"><span class="icon">🔀</span> Ters Proxy</div>
+          <div class="tab" data-tab="rehber"><span class="icon">📖</span> Bölüm Kılavuzu</div>
         </nav>
         <div class="hstats">
           <div class="hstat"><div class="v"><span class="dot"></span></div><div class="k">LIVE</div></div>
@@ -4351,6 +4355,190 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- 2FA / MFA DEFANSIF DENETİM -->
+        <div class="page" id="p-mfa">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🔐</span> 2FA / MFA Durum ve Oynatma Kitabı</div>
+              <div class="pb">
+                <div class="infobox" style="margin-bottom:10px">
+                  Bu araç yalnızca <b>kendi hesabınızın</b> TOTP/otpauth yapılandırmasını defansif olarak
+                  denetler: secret gücü/entropisi, algoritma, hane sayısı, periyot ve isteğe bağlı tek
+                  seferlik kod doğrulaması. Üçüncü kişi hesaplarına saldırı, brute-force veya kimlik
+                  bilgisi toplama <b>yoktur</b>. Secret ve kod yanıta, log'a veya rapora yazılmaz.
+                </div>
+                <div class="field"><label>Motor Durumu (RFC 4226/6238 öz-testi)</label><pre id="mfa-status" class="out" style="min-height:150px">Kontrol ediliyor...</pre></div>
+                <button class="btn bd" onclick="window.loadMfaStatus(true)">↻ Yeniden Kontrol Et</button>
+                <div class="field" style="margin-top:12px"><label>Defansif Öneriler / Oynatma Kitabı</label><div id="mfa-playbook" class="out" style="min-height:120px">Yükleniyor...</div></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🧪</span> Kendi TOTP Yapılandırmanızı Denetleyin</div>
+              <div class="pb">
+                <div class="field"><label>otpauth:// URI (opsiyonel — QR'dan kopyalayın)</label><textarea id="mfa-uri" rows="2" placeholder="otpauth://totp/Issuer:account?secret=...&issuer=..." autocomplete="off"></textarea></div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Secret (Base32 — yalnızca kendi hesabınız)</label><input type="password" id="mfa-secret" autocomplete="off" placeholder="JBSWY3DPEHPK3PXP..."></div>
+                  <div class="field" style="flex:1"><label>Tek seferlik kod (opsiyonel doğrulama)</label><input type="text" id="mfa-code" autocomplete="off" placeholder="123456"></div>
+                </div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Algoritma</label><select id="mfa-algorithm"><option value="SHA1">SHA1</option><option value="SHA256">SHA256</option><option value="SHA512">SHA512</option></select></div>
+                  <div class="field"><label>Hane</label><select id="mfa-digits"><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></div>
+                  <div class="field"><label>Periyot (sn)</label><input type="number" id="mfa-period" value="30" min="15" max="120"></div>
+                </div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Issuer (etiket)</label><input type="text" id="mfa-issuer" placeholder="örn. Kendi şirketim"></div>
+                  <div class="field" style="flex:1"><label>Hesap (etiket)</label><input type="text" id="mfa-account" placeholder="kendi-hesabim@ornek.test"></div>
+                </div>
+                <div class="field"><label><input type="checkbox" id="mfa-consent"> Bu secret'ın kendi hesabıma ait olduğunu ve yalnızca defansif hijyen denetimi yapılacağını anlıyorum</label></div>
+                <div class="field"><label><input type="checkbox" id="mfa-authorized"> Denetimi çalıştırma yetkim olduğunu onaylıyorum</label></div>
+                <button class="btn bc" onclick="window.runMfaAudit()" id="mfa-audit-btn">🔐 Güvenlik Denetimi Çalıştır</button>
+                <div class="field"><label>Sonuç (secret/kod redakte edilir; yalnızca türetilmiş ölçümler)</label><pre id="mfa-result" class="out" style="min-height:220px;max-height:380px;overflow:auto;margin-top:8px">Henüz denetim yok...</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DESTROYLIST THREAT INTELLIGENCE -->
+        <div class="page" id="p-destroy">
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt"><span class="ico">☠</span> DestroyList Threat Intelligence (api.destroy.tools)</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Anahtarsız resmi DestroyList/PhishDestroy API'si (<code>https://api.destroy.tools</code>).
+                Tüm sorgular <b>consent + authorized</b> onayı ister ve <code>log/authorized_actions.jsonl</code>'a
+                yazılır. Yanıtlar <b>güvenilmeyen veridir</b>; domain/URL'ler otomatik ziyaret edilmez.
+                Listede olmamak güvenli garanti değildir; hata/limit/ret yanıtları temiz hüküm sayılmaz.
+              </div>
+              <div class="field"><label><input type="checkbox" id="destroy-consent"> Dış üçüncü taraf API sorgusuna onay veriyorum</label></div>
+              <div class="field"><label><input type="checkbox" id="destroy-authorized"> Bu sorgular için yetkim olduğunu onaylıyorum</label></div>
+              <div class="row" style="margin-bottom:8px">
+                <button class="btn bc" onclick="window.loadDestroyStatus(true)">↻ Yapılandırma</button>
+                <button class="btn bo" onclick="window.destroyHealth()">🩺 Health</button>
+                <button class="btn bo" onclick="window.destroyStats()">📊 Stats</button>
+                <button class="btn bo" onclick="window.destroyFeeds()">📚 Feeds</button>
+              </div>
+              <pre id="destroy-status" class="out" style="min-height:80px;margin:0">Yapılandırma yükleniyor...</pre>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="p" style="margin-bottom:14px">
+              <div class="pt"><span class="ico">🔎</span> Domain Kontrolü / Zeka</div>
+              <div class="pb">
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Domain veya URL</label><input type="text" id="destroy-domain" placeholder="example.com" autocomplete="off"></div>
+                  <div class="field"><label>Check format</label><select id="destroy-format"><option value="">json</option><option value="brief">brief</option></select></div>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.destroyCheck()">✓ Check</button>
+                  <button class="btn bo" onclick="window.destroyInvestigate()">🔬 Investigate</button>
+                  <button class="btn bo" onclick="window.destroyIntel()">🧠 Intel</button>
+                  <button class="btn bo" onclick="window.destroySimilar()">🧬 Similar</button>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <div class="field" style="flex:1"><label>Arama (en az 3 karakter)</label><input type="text" id="destroy-search-q" placeholder="brand / anahtar kelime" autocomplete="off"></div>
+                  <div class="field"><label>Limit</label><input type="number" id="destroy-limit" value="50" min="1" max="200"></div>
+                </div>
+                <div class="row">
+                  <button class="btn bo" onclick="window.destroySearch()">🔍 Search</button>
+                  <button class="btn bo" onclick="window.destroyIntelSearch()">🧠 Intel Search</button>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <div class="field" style="flex:1"><label>Bulk domainler (satır başına bir adet, max 500)</label><textarea id="destroy-bulk" rows="3" placeholder="example.com&#10;example.net"></textarea></div>
+                </div>
+                <button class="btn bc" onclick="window.destroyBulk()">📦 Bulk Check</button>
+                <div class="row" style="margin-top:8px">
+                  <div class="field" style="flex:1"><label>Campaign brand</label><input type="text" id="destroy-brand" placeholder="marka" autocomplete="off"></div>
+                  <div class="field" style="flex:1"><label>Campaign kit</label><input type="text" id="destroy-kit" placeholder="kit" autocomplete="off"></div>
+                </div>
+                <button class="btn bo" onclick="window.destroyCampaign()">🎯 Campaign</button>
+              </div>
+            </div>
+            <div class="p" style="margin-bottom:14px">
+              <div class="pt"><span class="ico">📥</span> Feed / Delta</div>
+              <div class="pb">
+                <div class="field"><label>Liste</label><select id="destroy-feed-list"><option value="primary">primary</option><option value="community">community</option><option value="primary_active">primary_active</option><option value="community_active">community_active</option><option value="primary_content">primary_content</option><option value="community_content">community_content</option></select></div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Feed formatı</label><select id="destroy-feed-format"><option value="json">json</option><option value="txt">txt</option><option value="csv">csv</option><option value="hosts">hosts</option><option value="adblock">adblock</option><option value="rpz">rpz</option><option value="dnsmasq">dnsmasq</option><option value="unbound">unbound</option><option value="stix">stix</option></select></div>
+                  <div class="field" style="flex:1"><label>Max bayt</label><input type="number" id="destroy-max-bytes" value="262144" min="64000" max="1048576"></div>
+                </div>
+                <button class="btn bc" onclick="window.destroyFeed()">📥 Feed İndir</button>
+                <div class="field" style="margin-top:8px"><label>Delta imleci (since — ISO-8601 veya next_since)</label><input type="text" id="destroy-since" placeholder="2026-01-01T00:00:00Z" autocomplete="off"></div>
+                <div class="field"><label>Delta limit</label><input type="number" id="destroy-delta-limit" value="50000" min="1" max="100000"></div>
+                <button class="btn bo" onclick="window.destroyDelta()">🔄 Delta</button>
+                <div class="infobox" style="margin-top:10px">Feed/delta yanıtları boyut sınırıyla okunur; 410 <code>full_feed</code> dönerse tam feed indirilmelidir. 429 yanıtında <code>Retry-After</code> gösterilir.</div>
+              </div>
+            </div>
+          </div>
+          <div class="p">
+            <div class="pt"><span class="ico">📄</span> Sonuç (güvenilmeyen veri — sanitize edilmiş JSON)</div>
+            <div class="pb">
+              <pre id="destroy-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz sorgu yok...</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- TERS PROXY -->
+        <div class="page" id="p-proxy">
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">🔀</span> Ters Proxy Araçları ve Durum</div>
+              <div class="pb">
+                <div class="infobox" style="margin-bottom:10px">
+                  Kurulu nginx/caddy/haproxy/mitmproxy/socat/traefik araçları gerçekten aranır; yoksa uydurma
+                  yol/sürüm gösterilmez. Yerleşik ters proxy <b>yalnızca 127.0.0.1</b> üzerinde dinler, tek sabit
+                  upstream'e yönlendirir; açık/forward proxy değildir. Upstream hedefi onay + <code>AuthzScope 'scan'</code>
+                  kapsamından geçer; cloud metadata / link-local adresler her zaman reddedilir.
+                </div>
+                <div class="field"><label>Araç ve Politika Durumu</label><pre id="proxy-status" class="out" style="min-height:200px;max-height:360px;overflow:auto">Kontrol ediliyor...</pre></div>
+                <button class="btn bd" onclick="window.loadProxyStatus(true)">↻ Yeniden Kontrol Et</button>
+                <div class="field"><label>Çalışma Zamanı</label><pre id="proxy-runtime" class="out" style="min-height:100px;margin-top:8px">--</pre></div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">⚙</span> Plan / Başlat / Durdur</div>
+              <div class="pb">
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Upstream host (kapsamda)</label><input type="text" id="proxy-host" placeholder="92.45.62.51 veya sunucu.local" autocomplete="off"></div>
+                  <div class="field"><label>Şema</label><select id="proxy-scheme"><option value="http">http</option><option value="https">https</option></select></div>
+                </div>
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Upstream port</label><input type="number" id="proxy-port" value="8080" min="1" max="65535"></div>
+                  <div class="field" style="flex:1"><label>Dinleme portu (127.0.0.1)</label><input type="number" id="proxy-listen-port" value="8088" min="1024" max="65535"></div>
+                  <div class="field" style="flex:1"><label>Plan motoru</label><select id="proxy-engine"><option value="builtin">builtin</option><option value="nginx">nginx</option><option value="caddy">caddy</option><option value="haproxy">haproxy</option><option value="socat">socat</option></select></div>
+                </div>
+                <div class="field"><label><input type="checkbox" id="proxy-consent"> Yerel ters proxy yapılandırması/çalıştırması için onay veriyorum</label></div>
+                <div class="field"><label><input type="checkbox" id="proxy-authorized"> Upstream hedefi için yetkim olduğunu onaylıyorum</label></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.proxyPlan()">📋 Plan Üret</button>
+                  <button class="btn bc" onclick="window.proxyStart()">▶ Başlat</button>
+                  <button class="btn br" onclick="window.proxyStop()">⏹ Durdur</button>
+                </div>
+                <div class="field"><label>Sonuç</label><pre id="proxy-result" class="out" style="min-height:260px;max-height:460px;overflow:auto;margin-top:8px">Henüz işlem yok...</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BÖLÜM KILAVUZU -->
+        <div class="page" id="p-rehber">
+          <div class="p">
+            <div class="pt"><span class="ico">📖</span> Bölüm Kılavuzu — Tüm Sekmeler Nasıl Kullanılır?</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Her sekmenin amacı, adım adım kullanımı, gereksinimleri ve güvenlik sınırları tek yerde.
+                İçerik yerel statik kaynaktan gelir; ağa çıkmaz.
+              </div>
+              <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+                <input id="guide-search" type="search" placeholder="Sekme, konu veya anahtar kelime ara..." autocomplete="off" style="flex:1 1 240px;min-width:180px;background:var(--bg);border:1px solid var(--b);border-radius:6px;padding:7px 10px;color:var(--t);font-family:var(--mono);font-size:11px">
+                <select id="guide-group" style="min-width:160px"><option value="">Tüm gruplar</option></select>
+                <button class="btn bo" onclick="window.loadSectionGuide(true)">↻ Yenile</button>
+              </div>
+              <div id="guide-summary" class="dim" style="font-size:11px;margin-bottom:8px">Yükleniyor...</div>
+              <div id="guide-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px"></div>
+            </div>
+          </div>
+        </div>
+
       </main>
        <script src="/js/worldmap.js"></script>
 <script src="/js/osintmap.js"></script>
@@ -4367,5 +4555,9 @@ function exSteps(){
 <script src="/js/file_analysis.js?v=1"></script>
 <script src="/js/pcap.js?v=1"></script>
 <script src="/js/discovery_plus.js?v=1"></script>
+<script src="/js/mfa.js?v=1"></script>
+<script src="/js/destroy_list.js?v=1"></script>
+<script src="/js/proxy.js?v=1"></script>
+<script src="/js/section_guide.js?v=1"></script>
       </body>
       </html>

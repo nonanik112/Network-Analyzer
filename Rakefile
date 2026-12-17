@@ -72,6 +72,21 @@ task :test_file_analyzer do
   ruby "test/file_analyzer_test.rb"
 end
 
+desc "Run DestroyList Threat Intelligence client tests (loopback stub)"
+task :test_destroy_list do
+  ruby "test/destroy_list_test.rb"
+end
+
+desc "Run 2FA/MFA defensive audit tests"
+task :test_mfa_audit do
+  ruby "test/mfa_audit_test.rb"
+end
+
+desc "Run reverse proxy policy and local lifecycle tests"
+task :test_reverse_proxy do
+  ruby "test/reverse_proxy_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

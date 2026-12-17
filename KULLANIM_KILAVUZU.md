@@ -45,7 +45,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 
 ---
 
-## 3. Sekmeler (44 Sekme)
+## 3. Sekmeler (48 Sekme)
 
 ### 3.1 İzleme
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -77,6 +77,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **Findings** | Tüm motorlardan gelen gerçek bulguları tekilleştirip listeler | Yeni tarama başlatmaz |
 | **Compliance** | Yerel salt-okunur OS uyumluluk/yama denetimi | Yalnızca bu makine; uzak hedef reddedilir |
 | **Yetki/Kimlik** | Yetkili hedef kapsamı + yerel kimlik bilgisi kasası yönetimi | Kasa **AES-256-GCM** ile şifrelenir; anahtar ayrı dosyada (Windows DPAPI, Unix 0600); şifre/anahtar API'ye dönmez |
+| **2FA / MFA** | Kendi hesabınızın TOTP/otpauth yapılandırmasını defansif denetler (secret gücü/entropisi, algoritma, hane, periyot, ±1 pencere kod doğrulama) | Yalnızca kendi hesabınız; `consent`+`authorized`; secret/kod yanıt/log/rapora yazılmaz; üçüncü kişi saldırısı/brute-force yok |
 | **Assets** | Gerçek gözlemlerden varlık envanteri | Kaynak etiketiyle; sahte host yok |
 | **Malware / IOC** | Dosya SHA256, süreç, bağlantı IP'lerini gerçek IOC feed'iyle eşleştirir | Feed yoksa fail-closed |
 | **DR / Resilience** | Sağlık, yedek bütünlüğü (SHA256), RTO/failover ölçümü | Yıkıcı değildir; kesinti yoksa RTO `null` |
@@ -103,6 +104,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **OSINT** | Yalnızca kendi varlıklarınız: genel IP, DNS resolver, WebRTC, e-posta başlığı, DNS/SPF/DMARC/DKIM hijyeni, TLS, HTTP başlıkları, web duruşu, IP itibarı, tarayıcı parmak izi, maruziyet | Üçüncü kişi IP/konum sorgusu yok; kendi varlık allowlist'i; kaynak yoksa `unavailable`; başarısız/engellenen istekler rapora girmez |
 | **OsintHunter** | `username`, `domain`, `ip`, `email`, `websearch`, `person` modları; 7 kaynak | `consent` + `authorized` zorunlu; loglanır |
 | **NetSoc OSINT** | Sosyal platformlarda kullanıcı adı taraması | Aynı onay kapısı; bot engeli `unknown` |
+| **DestroyList TI** | `https://api.destroy.tools` anahtarsız/ücretsiz Threat Intelligence: check/bulk/search/investigate/intel/intel-search/similar/campaign/feed/delta/health/stats/feeds | `consent`+`authorized`; yanıtlar `untrusted:true` + `safe_guarantee:false`; URL/domain otomatik ziyaret edilmez; hata/429/410/503 temiz hüküm sayılmaz |
 
 ### 3.6 Araçlar / Rapor
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -114,6 +116,63 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **Stego** | Yerel dosyada gizli veri/gömülü imza/entropi analizi | Bellekte, ağa çıkmaz |
 | **Hash Cracking** | MD5/SHA aileleri için yerel sözlük denemesi | Harici servis yok; bcrypt/argon2 desteklenmez |
 | **Wireless** | `netsh wlan` / `airport` / `nmcli` ile salt-okunur ağ taraması | Deauth/handshake yok |
+| **Ters Proxy** | Kurulu nginx/caddy/haproxy/mitmproxy/socat/traefik keşfi, güvenli plan üretimi ve yerleşik sabit-hedefli yerel ters proxy başlatma/durdurma | Yalnızca `127.0.0.1` bind; tek sabit upstream; `AuthzScope 'scan'` + `consent`+`authorized`; CONNECT/mutlak URL reddi; metadata/link-local engeli; audit log |
+| **Bölüm Kılavuzu** | 48 sekmenin amacı, adımları, gereksinimleri ve güvenlik sınırları; arama/grup filtresi ve "Sekmeye git" atlama | Yerel statik içerik (`GET /api/guide/sections`); ağa çıkmaz |
+
+### 3.7 Tüm Bölümler Nasıl Kullanılır?
+
+Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`data-tab="rehber"`, `GET /api/guide/sections`) panelinde aranabilir kartlar halinde sunulur. Aşağıdaki tablo 48 sekmenin tamamı için hızlı başvuru rehberidir; ayrıntılı adımlar ve güvenlik sınırları `lib/network_analyzer/section_guide.rb` içindeki tek kaynaktan gelir.
+
+| # | Sekme (anahtar) | Grup | Amaç / nasıl kullanılır | Güvenlik sınırı |
+|---|---|---|---|---|
+| 1 | **Monitor** (`monitor`) | İzleme | Canlı ağ özeti: kendi IP/gateway/arayüz/subnet bilgisi, anlık trafik grafiği, güvenlik skoru ve keşfedilen cihazlar. Adımlar: Sayfa açıldığında ağ bilgisi otomatik yüklenir. Güncellemek için "Discover Network" düğmesine basın. Cihaz satırındaki işlemlerle ayrıntıya geçin. | Yalnızca bu makinenin bağlı olduğu ağdan gerçek gözlem; sahte cihaz/skor üretilmez. |
+| 2 | **Wireshark** (`wireshark`) | İzleme | Arayüzlerden gerçek paket yakalama ve çevrimdışı PCAP/PCAPNG dosyası analizi. Adımlar: Canlı yakalama için arayüz seçip "Start" düğmesine basın. Çevrimdışı analiz için alt panelde .pcap/.pcapng yolu girip "Analiz Et"e basın. Paket listesinden seçerek inceleyin. | PCAP dosyası salt okunur ayrıştırılır; ağa paket gönderilmez. Geçersiz dosya hata döner ve rapora girmez. |
+| 3 | **Sniffnet** (`sniffnet`) | İzleme | Yerel bağlantı, dinleyen port, uzak host ve protokol dağılımının salt okunur özeti. Adımlar: Sekmeyi açıp "Yenile" ile gerçek soket tablosunu okuyun. Protokol ve uzak host dağılımını inceleyin. | Harici istek veya paket enjeksiyonu yapmaz. |
+| 4 | **Logs** (`logs`) | İzleme | Oturum olaylarını, hata ve denetim kayıtlarını zaman sırasıyla görüntüler. Adımlar: Sayfayı açarak son olayları okuyun. Hata/uyarı satırlarını inceleyip ilgili sekmeye dönün. | Kayıtlar gerçek çalıştırmalardan gelir; kimlik bilgisi/secret loglanmaz. |
+| 5 | **Network** (`network`) | Keşif | Aktif arayüzün IP, gateway, subnet, topoloji ve yerel ağ bilgilerini gösterir. Adımlar: "Yenile" ile arayüzleri tekrar tarayın. Aktif arayüzü seçip ağ bilgisini doğrulayın. | Salt okunur yerel ağ bilgisi; yetkisiz uzak hedefe istek atılmaz. |
+| 6 | **Devices** (`devices`) | Keşif | ARP/ICMP/DNS keşfiyle bulunan cihazların listesi; MAC, üretici ve hostname yalnızca gerçek kaynakla gösterilir. Adımlar: Keşfi başlatın ve cihaz listesini bekleyin. Bilinmeyen cihazları inceleyip gerekirse Keşif+ panelini kullanın. | Sahte MAC/OS/üretici üretilmez; sezgisel etiket kanıt sayılmaz. |
+| 7 | **Nmap** (`nmap`) | Keşif | Gerçek nmap binary ile port/servis taraması; teknik, host discovery ve timing seçenekleri. Adımlar: Hedefi girin (yetkili kapsam içinde olmalı). Tarama tekniği/port/timing seçin. Başlatın ve XML tabanlı gerçek sonucu izleyin. | Yalnızca yetkili hedefe çalışır; binary yoksa açık hata, sahte port yok. |
+| 8 | **Ports** (`ports`) | Keşif | TCP/UDP port taraması ve açık portların gerçek TCP connect sonuçları. Adımlar: Hedef ve port aralığını girin. Taramayı başlatın; açık/kapalı/filtreli sonuçları okuyun. | Gerçek bağlantı denemeleri; kapsam dışı hedef fail-closed reddedilir. |
+| 9 | **Ping / ICMP** (`ping`) | Keşif | ICMP erişilebilirlik, RTT ve paket kaybı ölçümü. Adımlar: Hedefi girin. Sayı/timeout değerlerini belirleyin. Sonucu gerçek ICMP yanıtından okuyun. | Kapsam kapısı; yanıt yoksa başarı iddia edilmez. |
+| 10 | **Trace** (`traceroute`) | Keşif | Hedefe gerçek rota izleme ve atlama (hop) gecikmeleri. Adımlar: Hedefi girip izlemeyi başlatın. Atlama listesini ve zaman aşımlarını inceleyin. | Kapsam dışı hedef reddedilir; eksik atlama sahte veriyle doldurulmaz. |
+| 11 | **HTTP** (`http`) | Keşif | HTTP/HTTPS durum kodu, başlıklar, yanıt süresi ve TLS bilgisi. Adımlar: URL girin. İsteği gönderin; durum/başlık/TLS sonucunu inceleyin. | Yazma/kimlik denemesi yok; yalnızca okuma amaçlı istek. |
+| 12 | **DNS / DNS Flood** (`dns`) | Keşif | A/MX/NS/TXT/PTR kayıtlarının gerçek çözümlenmesi; DNS flood yalnızca yetkili/onaylı modda. Adımlar: Sorgu modunda domain ve kayıt türü seçin. Flood modu için hedef + onay kapılarını doldurun. Sonucu gerçek yanıtlardan okuyun. | Flood yıkıcıdır; onaysız ve kapsam dışı çalışmaz. |
+| 13 | **Keşif+** (`discoveryplus`) | Keşif | API’de kalan gerçek motorları tek panelde toplar: DNS enum, firewall parmak izi, trafik analizi, bilinmeyen cihazlar, skor, yerel bağlantı, bulut metadata. Adımlar: İlgili alt paneli seçin. Hedef/alanı girip gerçek motora çağrı yapın. Sonuç veya unavailable bilgisini okuyun. | Sabit/sahte sonuç üretilmez; gerçek yanıt yoksa unavailable döner. |
+| 14 | **Vuln** (`vulnerability`) | Güvenlik | Servis/sürüm tabanlı zafiyet değerlendirmesi, çevrimdışı CVE eşleştirme, derin protokol doğrulaması ve harici araç çalıştırma. Adımlar: Hedef ve portları girin. Vuln taraması/CVE/Nuclei gibi işlemlerden birini seçin. Gerçek bulgu ve kanıtları inceleyin. | Kanıtsız zafiyet iddia edilmez; tüm bulgular kaynak etiketiyle gösterilir. |
+| 15 | **Nessus-like** (`nessus`) | Güvenlik | Nessus işlevlerini yerel gerçek motorlarla çalıştıran orkestratör ve .nessus XML içe aktarma. Adımlar: Şablon ve hedef seçip taramayı başlatın. Alt panelden .nessus/.xml dosyası seçin veya XML yapıştırıp içe aktarın. Bulgu durumunu ve kaynağını kontrol edin. | Harici Nessus API/binary kullanılmaz; içe aktarılan bulgular verified:false olarak işaretlenir. |
+| 16 | **Security** (`security`) | Güvenlik | Güvenlik skoru, tehdit istihbaratı, honeypot, bulut, ML anomali, DHCP, MITRE ATT&CK, risk/uyum ve SIEM/SAST panelleri. Adımlar: İlgili alt paneli seçin. Girdi/feed gerekiyorsa yükleyin veya hedefi kapsam içinde belirtin. Gerçek yanıt yoksa unavailable/not_evaluated bilgisini dikkate alın. | Sabit mock skor/TTP yoktur; doğrulanmamış veri bulgu sayılmaz. |
+| 17 | **Findings** (`findings`) | Güvenlik | Tüm motorlardan gelen doğrulanmış bulguların tekilleştirilmiş birleşik listesi. Adımlar: Listeyi yenileyin. Kaynak, hedef ve doğrulama durumuna göre filtreleyin. Rapor için ilgili bulguları inceleyin. | Yeni tarama başlatmaz; örnek/sahte bulgu üretmez. |
+| 18 | **Compliance** (`compliance`) | Güvenlik | Yerel salt-okunur OS uyumluluk ve yama envanteri denetimi. Adımlar: Yerel makine denetimini başlatın. Hotfix/paket, firewall, SMB, RDP, parola politikası sonuçlarını okuyun. | Değişiklik yapmaz; patch feed yoksa eksik yama iddia etmez. |
+| 19 | **Yetki/Kimlik** (`authz`) | Güvenlik | Yetkili hedef kapsamı ve şifreli yerel kimlik kasası yönetimi. Adımlar: Kapsam durumunu kontrol edin. Yetkili hedef ve izinli eylemleri ekleyin/çıkarın. Gerekirse kimlik profili ekleyin; şifreler kasa dışına çıkmaz. | Fail-closed kapsam; kasa AES-256-GCM + DPAPI/0600; tüm değişiklikler audit log’a yazılır. |
+| 20 | **Assets** (`assets`) | Güvenlik | Gerçek ARP/ICMP, nmap, TCP connect, VulnScanner ve trafik sayaçlarından birleşik varlık envanteri. Adımlar: Envanteri görüntüleyin. "Yenile" ile gerçek ağ keşfini çalıştırın. Varlıkların kaynak etiketlerini inceleyin. | Sahte host/OS/MAC üretilmez; yalnızca gerçek gözlem. |
+| 21 | **Malware / IOC** (`malware`) | Güvenlik | Dosya SHA256, çalışan süreç ve aktif bağlantı IP’lerini gerçek IOC feed’i ile eşleştirme; ayrıca yerel dosya analizi paneli. Adımlar: IOC taramasını başlatın. Dosya analizi panelinde gerçek dosya yolu girip analiz edin. Bulgu yoksa temiz iddiası yerine feed kapsamını kontrol edin. | Salt okunur; malware üretmez/çalıştırmaz. Hatalı dosya analizi kanıt sayılmaz. |
+| 22 | **DR / Resilience** (`dr`) | Güvenlik | Sağlık kontrolü, yedek bütünlüğü (SHA256), failover/RTO ölçümü ve tespit süresi ölçümü. Adımlar: Sağlık/yedek hedeflerini belirtin. Ölçümü başlatın. Kesinti yoksa RTO null sonucunu doğru yorumlayın. | Servis durdurmaz, geri yükleme yapmaz; örnek RTO üretmez. |
+| 23 | **Impact Verify** (`impact`) | Güvenlik | Onaylı yetki ve gerçek PoC ile hedefte zararsız etki doğrulama. Adımlar: 4 zorunlu onayı ve operatör bilgisini doldurun. 60 dakikalık yetki token’ını alın. Zararsız PoC’yi çalıştırıp verified sonucunu inceleyin. | Malware/kalıcı kod/veri silme/servis çökertme yok; onaysız fail-closed. |
+| 24 | **2FA / MFA** (`mfa`) | Güvenlik | Kendi hesabınızın TOTP/otpauth yapılandırmasını defansif olarak denetler: secret gücü/entropisi, algoritma, hane, periyot, etiket ve isteğe bağlı tek kod doğrulaması. Adımlar: Kendi otpauth URI’nızı veya Base32 secret’ınızı girin (veya parametreleri elle doldurun). İsteğe bağlı olarak doğrulamak istediğiniz güncel kodu girin. Onay kutusunu işaretleyip "Denetle"ye basın. RFC 6238 test vektörlerinin durumunu ve bulguları inceleyin. | Üçüncü kişi hesabına saldırı/brute-force/kimlik toplama yoktur. Secret/kod saklanmaz, loglanmaz, rapora yazılmaz; yalnızca türetilmiş ölçümler kaydedilir ve ağa çıkılmaz. |
+| 25 | **Payload** (`payload`) | Saldırı / Test | msfvenom komutu üretir; dosya üretmez, indirmez veya çalıştırmaz. Adımlar: Platform, payload, LHOST/LPORT ve çıktı adını seçin. Komutu kopyalayın; üretilen komut rapora kaydedilir. | Yalnızca komut metni; sahte shellcode/binary üretilmez. |
+| 26 | **Aux** (`auxiliary`) | Saldırı / Test | Port/SMB/SSH/DNS/SYN yardımcı modülleri ile gerçek TCP/SMB/SSH/DNS denemeleri. Adımlar: Modül ve hedef seçin. Kapsam içindeyse çalıştırın. Oturum sonuçlarını ve hataları inceleyin. | Kapsam dışı hedef reddedilir; sonuçlar gerçek bağlantı denemelerinden gelir. |
+| 27 | **Exploit** (`exploit`) | Saldırı / Test | Kontrollü SYN/UDP/ICMP/HTTP Slowloris/ARP spoof denemeleri. Adımlar: Hedef ve modülü seçin. Gerekli onayları verin. Başlatın ve gerçek paket sayaçlarını izleyin. | Yıkıcı modlar açık onay ister; onaysız çalışmaz. |
+| 28 | **DDoS / Flood** (`flood`) | Saldırı / Test | TCP SYN/UDP/HTTP/ICMP/DNS flood testi; yalnızca yetkili dayanıklılık testleri. Adımlar: Hedefi ve flood modunu seçin. Onay + kapsam yetkisini doğrulayın. Testi başlatın; gerekirse iptal edin. | Yalnızca açık yetkilendirme ile; üçüncü kişilere karşı kullanmak yasa dışıdır. |
+| 29 | **Remote** (`remote`) | Saldırı / Test | Uzak port/servis taraması, isteğe bağlı SSH/HTTP auth ve başarılı oturumda salt-okunur iç keşif. Adımlar: Hedef ve portları girin. Kimlik bilgisi gerekiyorsa kasa profilini seçin. Bağlantı sonucunu ve salt-okunur keşfi inceleyin. | Kimlik bilgileri API/log’a dönmez; kapsam dışı hedef reddedilir. |
+| 30 | **Remote Admin** (`remoteadmin`) | Saldırı / Test | SSH/RDP/VNC/WinRM/SMB/Docker API gibi yönetim portlarında yalnızca TCP erişilebilirliği ve banner denetimi. Adımlar: Hedefi girin. Taramayı başlatın. Banner ve açık port bilgisini inceleyin. | Brute-force/kimlik denemesi/komut çalıştırma yoktur. |
+| 31 | **XSS** (`xss`) | Saldırı / Test | Zararsız benzersiz işaretleyicinin yanıtta ham/kodlanmış dönüp dönmediğini test eder. Adımlar: URL ve parametreleri girin. Onay kutusunu işaretleyin ve test edin. Yansıma sonucunu inceleyin. | Script/olay tetikleyici/form yoktur; yalnızca zararsız yansıma işaretleyicisi. |
+| 32 | **Stress** (`stress`) | Saldırı / Test | HTTP yük testi ile yanıt süresi/hata oranı ölçümü. Adımlar: URL, istek sayısı ve eşzamanlılık girin. Onay/kapsam yetkisini sağlayın. Testi başlatın/iptal edin. | Yetkili dayanıklılık testi; onaysız yıkıcı kullanım engellenir. |
+| 33 | **Terminal** (`terminal`) | Saldırı / Test | Bu makinede gerçek PowerShell/WSL komutları çalıştırma ve komut geçmişi görüntüleme. Adımlar: Komutu yazıp çalıştırın. Çıktıyı inceleyin; komut geçmişi rapora taşınır. | Yalnızca yerel makine; komut geçmişi gerçek kayıttır. |
+| 34 | **Pentest** (`pentest`) | Saldırı / Test | Pentest araçlarının durumu, kurulumu ve akış özeti. Adımlar: Araç durumunu inceleyin. Eksik araçları Kurulum sekmesinden tamamlayın. Pentest akışını takip edin. | Eksik araç için sahte çıktı üretilmez. |
+| 35 | **Shannon AI** (`shannon`) | Saldırı / Test | Keygraph Shannon AI pentester’ı harici CLI (Node 22+/npx/Docker) olarak çalıştırır; canlı çıktı, SARIF ve rapor üretir. Adımlar: Hedef URL/kapsam bilgisini girin. Onay + kapsam (exploit) koşullarını sağlayın. Başlatın ve canlı çıktı/durumu izleyin. | AI anahtarı tarayıcıdan alınmaz; eksik bağımlılıkta runnable:false; AGPL-3.0 atfı korunur. |
+| 36 | **OSINT** (`osint`) | OSINT | Yalnızca kendi varlıklarınız için genel IP, DNS/SPF/DMARC/DKIM hijyeni, TLS, HTTP başlıkları, web duruşu, IP itibarı ve maruziyet analizi. Adımlar: Kendi varlık allowlist’inizi config/osint_assets.json’a ekleyin. İlgili alt paneli seçin. Gerekli onay kutusunu işaretleyip sorgulayın. | Üçüncü kişi IP/konum çıkarma yoktur; engellenen/başarısız sorgular rapora girmez. |
+| 37 | **OsintHunter** (`osinthunter`) | OSINT | username, domain, ip, email, websearch, person modlarıyla çok kaynaklı OSINT araştırması. Adımlar: Mod ve değeri girin. Onayı işaretleyin ve çalıştırın. Kaynak durumlarını (found/unavailable/unknown) inceleyin. | Her sorgu audit log’a yazılır; kaynak yoksa sahte sonuç üretilmez. |
+| 38 | **NetSoc OSINT** (`netsoc`) | OSINT | Kullanıcı adını sosyal platformlarda arar; bot engeli/zaman aşımını unknown olarak raporlar. Adımlar: Kullanıcı adını girin. Onayı işaretleyip taramayı başlatın. found/not_found/unknown sonuçlarını inceleyin. | Yalnızca gerçek HTTP yanıtı; kesin yokluk iddiası yalnızca not_found için. |
+| 39 | **DestroyList TI** (`destroy`) | OSINT | DestroyList/PhishDestroy ücretsiz Threat Intelligence API’si ile domain risk kontrolü, toplu kontrol, arama, zeka, benzer domain ve kampanya sorguları. Adımlar: Tekil domain/URL kontrolü için domain girip "Kontrol Et"e basın. Toplu kontrol için satır başına bir domain girin. Arama/zeka sekmelerini kullanın; onay kutusunu işaretleyin. Yanıtları güvenilmeyen veri olarak okuyun; domainleri otomatik ziyaret etmeyin. | Hata (429/503/410/404/ağ) temiz hüküm sayılmaz; listede olmamak güvenli garanti değildir; başarılı kontroller tehdit raporu bölümüne işlenir. |
+| 40 | **Tools** (`tools`) | Araçlar / Rapor | Harici araç durumları (nmap, nuclei, masscan, nikto, testssl.sh vb.) ve gerçek çalıştırma. Adımlar: Araç durumlarını yenileyin. Hedef girip uygun aracı çalıştırın. Stdout/stderr ve hata durumunu inceleyin. | Binary yoksa available:false; sahte çıktı üretilmez. |
+| 41 | **Kurulum** (`kurulum`) | Araçlar / Rapor | 36 araçlık katalog, işletim sistemine uygun kurulum komutu ve gerçek kurulum. Adımlar: Arama/filtre ile aracı bulun. Komutu kopyalayın veya "Kur" ile gerçek kurulumu başlatın. Kurulum sonunda binary doğrulamasını kontrol edin. | Yönetici/paket yöneticisi yoksa manual + doğru komut gösterir; başarısız kurulum başarı sayılmaz. |
+| 42 | **Rapor** (`report`) | Araçlar / Rapor | 53 bölümlü HTML/JSON/PDF rapor üretimi; yalnızca kayıtlı gerçek kanıtları okur. Adımlar: Kapsam/şablon seçin. Bölümleri işaretleyin ve raporu üretin. HTML/JSON/PDF çıktısını indirin veya önizleyin. | Yeni tarama yapmaz; sahte veri üretmez; boş bölümler “çalıştırılmadı” görünür. |
+| 43 | **Baseline** (`baseline`) | Araçlar / Rapor | Mevcut gerçek gözlemlerin yerel JSON kopyası ve iki kayıt arasındaki cihaz/port/bulgu/HTTP/DNS farkı. Adımlar: Baseline kaydedin. Değişiklikleri görmek için iki kaydı karşılaştırın. Eski kayıtları silebilirsiniz. | Ağa çıkmaz; yalnızca yerel kayıtları okur/yazar. |
+| 44 | **Stego** (`stego`) | Araçlar / Rapor | Yerel dosyada gizli veri/gömülü imza/entropi analizi. Adımlar: Yerel dosya yolunu seçin veya veri sağlayın. Analizi çalıştırın. Gömülü imza ve trailing veri bulgularını inceleyin. | Bellekte inceler; dosyayı değiştirmez, ağa çıkmaz. |
+| 45 | **Hash Cracking** (`hashcrack`) | Araçlar / Rapor | MD5/SHA aileleri için yerel sözlük ve basit kural tabanlı hash denemesi. Adımlar: Hash türünü ve değerini girin. Yerleşik veya config/wordlists/*.txt kelimelerini kullanın. Sonucu inceleyin. | Harici servis/rainbow table yoktur; yalnızca yerel deneme. |
+| 46 | **Wireless** (`wireless`) | Araçlar / Rapor | netsh wlan / airport / nmcli ile salt okunur kablosuz ağ taraması ve açık/WEP risk işaretlemesi. Adımlar: "Tara" düğmesine basın. Arayüz ve ağ listesini inceleyin. Açık/WEP ağları risk olarak değerlendirin. | Deauth/handshake/PMKID/enjeksiyon/parola denemesi yoktur. |
+| 47 | **Ters Proxy** (`proxy`) | Araçlar / Rapor | Kurulu ters proxy araçlarını keşfeder, güvenli yapılandırma planı üretir ve yerleşik sabit-hedefli yerel ters proxy’yi 127.0.0.1 üzerinde başlatır/durdurur. Adımlar: Kurulu araç durumunu görüntüleyin. Upstream host/port ve dinleme portunu girin. Onay kutusunu işaretleyip plan üretin. İsterseniz yerleşik proxy’yi başlatın/durdurun; durumu izleyin. | Açık/forward proxy değildir; CONNECT ve mutlak URL reddedilir; cloud metadata/link-local upstream engellenir; her başlatma/durdurma audit log’a yazılır. |
+| 48 | **Bölüm Kılavuzu** (`rehber`) | Araçlar / Rapor | Tüm sekmelerin ne işe yaradığını, adım adım nasıl kullanılacağını, gereksinimlerini ve güvenlik sınırlarını tek yerde gösterir. Adımlar: Arama kutusuna sekme/konu yazın. Grup filtresiyle daraltın. “Sekmeye git” ile ilgili bölüme atlayın. | Ağa çıkmaz; yalnızca kullanım bilgisi sunar. |
 
 ---
 
@@ -263,6 +322,42 @@ curl -X POST http://127.0.0.1:4567/api/shannon/cancel/<task_id>
 
 # Kimlik kasası durumu (şifreleme/izin bilgisi; şifre döndürmez)
 curl http://127.0.0.1:4567/api/credentialed/status
+
+# Bölüm kılavuzu (48 sekme; yerel statik)
+curl http://127.0.0.1:4567/api/guide/sections
+curl http://127.0.0.1:4567/api/guide/section/monitor
+
+# 2FA/MFA defansif denetim (secret/kod yanıta yazılmaz)
+curl http://127.0.0.1:4567/api/mfa/status
+curl http://127.0.0.1:4567/api/mfa/playbook
+curl -X POST http://127.0.0.1:4567/api/mfa/audit \
+  -H 'Content-Type: application/json' \
+  -d '{"otpauth_uri":"otpauth://totp/Demo:own@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Demo&algorithm=SHA1&digits=6&period=30","consent":true,"authorized":true}'
+
+# DestroyList Threat Intelligence (consent + authorized zorunlu)
+curl http://127.0.0.1:4567/api/destroy/status
+curl -X POST http://127.0.0.1:4567/api/destroy/health \
+  -H 'Content-Type: application/json' -d '{"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/destroy/check \
+  -H 'Content-Type: application/json' \
+  -d '{"domain":"example.com","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/destroy/feed \
+  -H 'Content-Type: application/json' \
+  -d '{"list":"primary","format":"json","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/destroy/delta \
+  -H 'Content-Type: application/json' \
+  -d '{"list":"primary","since":"2026-01-01T00:00:00Z","consent":true,"authorized":true}'
+
+# Ters proxy (yalnızca 127.0.0.1 bind + sabit upstream + AuthzScope scan + onay)
+curl http://127.0.0.1:4567/api/proxy/status
+curl -X POST http://127.0.0.1:4567/api/proxy/plan \
+  -H 'Content-Type: application/json' \
+  -d '{"upstream_host":"127.0.0.1","upstream_port":3000,"listen_port":8088,"engine":"builtin","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/proxy/start \
+  -H 'Content-Type: application/json' \
+  -d '{"upstream_host":"127.0.0.1","upstream_port":3000,"listen_port":8088,"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/proxy/stop \
+  -H 'Content-Type: application/json' -d '{}'
 ```
 
 ### Shannon AI Pentester Entegrasyonu
@@ -303,13 +398,17 @@ curl http://127.0.0.1:4567/api/credentialed/status
 | `consent_required` (Shannon) | İstek gövdesinde `authorized:true` ve `consent:true` gönderin |
 | `.nessus` içe aktarma reddedildi | `doctype_not_allowed` (DOCTYPE/ENTITY yasak), `document_too_large` (8 MB), `not_nessus_xml` (kök `NessusClientData_v2` değil) veya `xml_parse_error` mesajına bakın |
 | Kasa `vault_key_missing` / `vault_decrypt_failed` | `config/.credential_vault.key` silinmiş veya değişmiş; anahtar dosyasını yedekten geri yükleyin ya da profilleri yeniden kaydedin |
+| DestroyList `consent_required` | İstek gövdesinde `consent:true` ve `authorized:true` gönderin |
+| DestroyList `rate_limited` / `service_unavailable` / `delta_expired` | 429'da `retry_after`/`Retry-After` bekleyin; 503'te servis geçici olarak kullanılamaz; 410'da tam feed indirin — bunlar temiz hüküm değildir |
+| Ters proxy `target_out_of_scope` / `upstream_blocked_metadata` | Upstream'i `Yetki/Kimlik` kapsamına ekleyin (`scan`); metadata/link-local adresler her zaman reddedilir |
+| Ters proxy `listen_port_in_use` / `proxy_already_running` | Farklı dinleme portu seçin veya önce `Durdur` ile çalışan proxy'yi kapatın |
 
 ---
 
 ## 10. Doğrulama Kapsamı ve Sınırlamalar
 
-- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 44 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
-- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
+- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 48 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
+- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
 - **Linux/macOS:** Kurulum planları (`winget/choco/WSL/apt-get/dnf/pacman/zypper/apk/brew`), doğru komut/argv/alternatif/yetki bayrakları simüle OS testleriyle doğrulandı; binary keşfi `ExecutableFinder` ile işletim sistemi bağımsız yazıldı. Bu makinede Linux/macOS çalışma zamanı bulunmadığı için buralarda canlı kurulum testi yapılmamıştır.
 - **Shannon:** Bu makinede Node 24 ve npx var; Docker daemon ve AI sağlayıcı anahtarı bulunmadığı için gerçek Shannon çalıştırması yapılmadı; durum `runnable:false` ve eksik listesi doğru döndü. Onay/kapsam kapıları, argv üretimi ve SARIF ayrıştırması birim testleriyle; süreç başlatma, canlı çıktı, iptal, artefakt toplama ve rapor havuzuna aktarım ise sahte CLI (`test/shannon_e2e_test.rb`) ile uçtan uca doğrulandı.
 - **Bilinen ortam sınırları:** Bu makinede WSL Ubuntu diski bozuk (`D:\UbuntuDosyalari\ext4.vhdx` yok), yönetici yetkisi yok, `tshark/tcpdump/testssl.sh/wkhtmltopdf` kurulu değil; ilgili bölümler doğru uyarı/komutla `manual`/`unavailable` döndürür. YARA yeniden kurulum testi için kurulu bırakılmıştır (katalogda `nmap` + `yara` = 2/36 kurulu).
@@ -321,4 +420,6 @@ curl http://127.0.0.1:4567/api/credentialed/status
 - NetAnalyzer PRO, üçüncü taraf yazılımların lisans korumalarını **kırmaz, devre dışı bırakmaz veya tersine mühendislikle lisans anahtarı üretmez**. Böyle bir özellik bilinçli olarak eklenmemiştir.
 - Kullandığınız yazılımların lisans koşullarına uymak sizin sorumluluğunuzdadır. Lisans ihtiyacınız varsa yasal seçenekler: üreticiyle kurumsal/toplu lisans görüşmesi yapmak, açık kaynak alternatifleri değerlendirmek, lisans uyum envanteri (SBOM/lisans taraması) çıkarmak veya yetkili bir güvenlik değerlendirmesi için üreticiden izin almak.
 - Shannon AGPL-3.0 lisanslı harici bir bileşendir ve ayrı bir süreç olarak çağrılır; kullanımında Shannon'un lisans koşulları geçerlidir.
+- DestroyList/PhishDestroy API'si anahtarsız/ücretsizdir; kendi listeleri CC0 1.0, topluluk kaynakları upstream lisanslarına tabidir; örnek istemci kodu MIT (`Copyright (c) 2019 PhishDestroy`) olarak belgelenmiştir. Yeniden dağıtım için tam feed + delta akışı kullanılmalıdır.
+- 2FA/MFA modülü yalnızca kişinin kendi hesabının defansif hijyen denetimidir; üçüncü kişi hesaplarına izinsiz erişim, brute-force veya kimlik bilgisi toplama amacıyla kullanılamaz.
 - Tüm saldırı/test modülleri yalnızca yazılı yetkiniz bulunan hedeflerde ve `Yetki/Kimlik` kapsamı + açık onay kapılarıyla kullanılmalıdır.

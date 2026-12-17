@@ -13,6 +13,9 @@ tests = %w[
   test/pcap_test.rb
   test/file_analyzer_test.rb
   test/osint_test.rb
+  test/destroy_list_test.rb
+  test/mfa_audit_test.rb
+  test/reverse_proxy_test.rb
   test/frontend_contract_test.rb
 ]
 

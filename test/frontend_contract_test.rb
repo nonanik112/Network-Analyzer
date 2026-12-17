@@ -6,6 +6,7 @@
 # - CI yapılandırmasının birim test giriş noktasını çalıştırması
 require 'rbconfig'
 require_relative '../lib/network_analyzer/report_builder'
+require_relative '../lib/network_analyzer/section_guide'
 
 $fails = 0
 def assert(name, cond, detail = '')
@@ -33,7 +34,7 @@ ci = read_utf8('.github/workflows/ci.yml')
 
 # ── Sekmeler / paneller ──────────────────────────────────────────────
 tab_count = index.scan(/class="tab(?:\s+on)?"\s+data-tab="/).length
-assert('tab_count_44', tab_count == 44, "count=#{tab_count}")
+assert('tab_count_48', tab_count == 48, "count=#{tab_count}")
 assert('shannon_tab', index.include?('data-tab="shannon"'))
 assert('shannon_page', index.include?('id="p-shannon"'))
 assert('nessus_import_panel', index.include?('id="nessus-import-file"') &&
@@ -48,6 +49,69 @@ assert('shannon_js_hooks', shannon_js.include?('window.startShannon') &&
 assert('nessus_js_hooks', nessus_js.include?('window.importNessusFile') &&
        nessus_js.include?('window.loadNessusImports'))
 assert('installer_js_hooks', installer_js.include?('installer-copy') && installer_js.include?('copyText'))
+
+# ── Yeni sekmeler: 2FA/MFA, DestroyList TI, Ters Proxy, Bölüm Kılavuzu ─
+new_keys = {
+  'mfa' => 'p-mfa', 'destroy' => 'p-destroy', 'proxy' => 'p-proxy', 'rehber' => 'p-rehber'
+}
+new_keys.each do |key, panel|
+  assert("new_tab_#{key}", index.include?(%(data-tab="#{key}")))
+  assert("new_panel_#{key}", index.include?(%(id="#{panel}")))
+end
+assert('new_script_tags',
+       %w[/js/mfa.js /js/destroy_list.js /js/proxy.js /js/section_guide.js].all? { |js| index.include?(js) })
+assert('new_js_files_exist',
+       %w[mfa.js destroy_list.js proxy.js section_guide.js].all? { |f| File.file?(File.join(ROOT, 'public/js', f)) })
+mfa_js = read_utf8('public/js/mfa.js')
+destroy_js = read_utf8('public/js/destroy_list.js')
+proxy_js = read_utf8('public/js/proxy.js')
+guide_js = read_utf8('public/js/section_guide.js')
+assert('mfa_js_hooks', mfa_js.include?('window.loadMfaStatus') && mfa_js.include?('window.loadMfaPlaybook') &&
+       mfa_js.include?('window.runMfaAudit') && mfa_js.include?('/api/mfa/audit') &&
+       mfa_js.include?('redact'))
+assert('mfa_panel_controls',
+       %w[mfa-uri mfa-secret mfa-code mfa-consent mfa-authorized mfa-result mfa-status mfa-playbook].all? { |id| index.include?(%(id="#{id}")) })
+assert('destroy_js_hooks',
+       %w[window.loadDestroyStatus window.destroyCheck window.destroyBulk window.destroyFeed
+          window.destroyDelta window.destroyHealth window.destroyStats window.destroyIntel].all? { |h| destroy_js.include?(h) } &&
+       destroy_js.include?('untrusted'))
+assert('destroy_panel_controls',
+       %w[destroy-consent destroy-authorized destroy-domain destroy-format destroy-bulk destroy-search-q
+          destroy-feed-list destroy-feed-format destroy-since destroy-result].all? { |id| index.include?(%(id="#{id}")) })
+assert('proxy_js_hooks', proxy_js.include?('window.loadProxyStatus') && proxy_js.include?('window.proxyPlan') &&
+       proxy_js.include?('window.proxyStart') && proxy_js.include?('window.proxyStop'))
+assert('proxy_panel_controls',
+       %w[proxy-host proxy-scheme proxy-port proxy-listen-port proxy-engine proxy-consent proxy-authorized
+          proxy-status proxy-runtime proxy-result].all? { |id| index.include?(%(id="#{id}")) })
+assert('guide_js_hooks', guide_js.include?('window.loadSectionGuide') && guide_js.include?('/api/guide/sections') &&
+       guide_js.include?('data-guide-tab') && guide_js.include?('window.goTab'))
+assert('nav_new_tabs',
+       security_js.include?("'mfa'") && security_js.include?("'destroy'") &&
+       security_js.include?("'proxy'") && security_js.include?("'rehber'"))
+assert('gotab_new_hooks',
+       security_js.include?("if (key === 'mfa')") && security_js.include?("if (key === 'destroy')") &&
+       security_js.include?("if (key === 'proxy')") && security_js.include?("if (key === 'rehber')"))
+guide_keys = NetworkAnalyzer::SectionGuide.all.map { |s| s[:key] }
+index_tabs = index.scan(/data-tab="([^"]+)"/).flatten.uniq
+assert('guide_keys_match_tabs', guide_keys.sort == index_tabs.sort,
+       "missing=#{(guide_keys - index_tabs).inspect} extra=#{(index_tabs - guide_keys).inspect}")
+assert('guide_keys_have_panels', guide_keys.all? { |k| index.include?(%(id="p-#{k}")) })
+assert('guide_48_entries', NetworkAnalyzer::SectionGuide.all.length == 48 &&
+       NetworkAnalyzer::SectionGuide.payload[:count] == 48)
+dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
+assert('new_api_routes',
+       %w[/api/guide/sections /api/mfa/status /api/mfa/playbook /api/mfa/audit /api/destroy/status
+          /api/destroy/check /api/destroy/bulk /api/destroy/feed /api/destroy/delta
+          /api/proxy/status /api/proxy/plan /api/proxy/start /api/proxy/stop].all? { |r| dashboard_src.include?(r) })
+assert('new_routes_consent_gated',
+       dashboard_src.include?('def destroy_execute(body') &&
+       dashboard_src[/def destroy_execute\(body.*?end/m].to_s.include?('explicit_consent?(body)') &&
+       dashboard_src.scan("post '/api/destroy/").length >= 10 &&
+       dashboard_src.scan('destroy_execute(body').length >= 10 &&
+       dashboard_src[/post '\/api\/mfa\/audit'.*?result\.to_json/m].to_s.include?('explicit_consent?(body)') &&
+       read_utf8('lib/network_analyzer/reverse_proxy.rb').include?("consent=true ve authorized=true zorunludur"))
+assert('destroy_finalize_gate',
+       dashboard_src.include?('def finalize_destroy_query') && dashboard_src.include?('status == \'completed\''))
 assert('osint_ui_exposure_authorized', index.include?("consent:consent, authorized:consent"))
 assert('osint_ui_posture_authorized', index.include?("authorized: !!(consentEl && consentEl.checked)"))
 dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
@@ -62,19 +126,105 @@ assert('report_sections_53', sections.size == 53, "count=#{sections.size}")
 assert('report_core_sections', %w[summary methodology findings tool_runs nessus authz].all? { |k| sections.key?(k) })
 assert('report_has_no_shannon_section', !sections.key?('shannon'))
 
-# ── Kılavuz / README / CI ────────────────────────────────────────────
-assert('guide_44_tabs', guide.include?('(44 Sekme)'))
+# ── Rapor entegrasyonu: mfa / destroy / proxy (bölüm sayısı 53 kalır) ─
+rb_new = NetworkAnalyzer::ReportBuilder.new({
+  authz: { targets: [], actions: [], profiles: [] },
+  mfa: [{ issuer: 'Sirket', account: 'own@example.test', algorithm: 'SHA256', digits: 8,
+          period: 30, secret_bits: 160, estimated_entropy_bits: 62.4, score: 100, grade: 'A',
+          findings: [], code_checked: false, audited_at: '2026-01-01T00:00:00Z' }],
+  destroy: [{ target: 'example.com', status: 'completed', threat: true, severity: 'high',
+              risk_score: 55, lists: { 'primary' => true }, queried_at: '2026-01-01T00:00:00Z' }],
+  tools: { tools: { nginx: { available: false, note: 'kurulu değil' } } },
+  proxy: { listen_host: '127.0.0.1', listen_port: 8088, upstream_scheme: 'http',
+           upstream_host: '127.0.0.1', upstream_port: 3000, pid: 4321,
+           started_at: '2026-01-01T00:00:00Z', open_proxy: false }
+})
+authz_html = rb_new.send(:s_authz)
+threat_html = rb_new.send(:s_threat)
+tools_html = rb_new.send(:s_tools)
+avail = NetworkAnalyzer::ReportBuilder.availability(
+  mfa: [{ status: 'completed' }], destroy: [{ status: 'completed' }],
+  authz: { targets: [] }, evidence: {}
+)
+assert('report_authz_mfa_renders',
+       authz_html.include?('2FA / MFA defansif denetimi') && authz_html.include?('Sirket') &&
+       authz_html.include?('own@example.test') && authz_html.include?('SHA256') &&
+       authz_html.include?('Secret ve doğrulama kodu hiçbir zaman rapora yazılmaz'), authz_html[0, 200])
+assert('report_threat_destroy_renders',
+       threat_html.include?('DestroyList Threat Intelligence') && threat_html.include?('example.com') &&
+       threat_html.include?('EVET') && threat_html.include?('güvenilmeyen veridir'), threat_html[0, 200])
+assert('report_tools_proxy_renders',
+       tools_html.include?('Aktif yerel ters proxy') && tools_html.include?('127.0.0.1:8088') &&
+       tools_html.include?('http://127.0.0.1:3000') && tools_html.include?('4321'),
+       tools_html[0, 200])
+proxy_only_html = NetworkAnalyzer::ReportBuilder.new(
+  { tools: nil,
+    proxy: { listen_host: '127.0.0.1', listen_port: 18088, upstream_scheme: 'http',
+             upstream_host: '92.45.62.51', upstream_port: 80, pid: 99,
+             started_at: '2026-01-01T00:00:00Z', open_proxy: false } }
+).send(:s_tools)
+assert('report_tools_proxy_only_renders',
+       proxy_only_html.include?('Aktif yerel ters proxy') &&
+       proxy_only_html.include?('127.0.0.1:18088') && !proxy_only_html.include?('Araç durumu alınamadı'),
+       proxy_only_html[0, 120])
+assert('report_availability_new', avail['authz'][:count] >= 1 &&
+       avail['threat'][:count] >= 1 && avail['authz'][:available] == true, avail['authz'].inspect)
+avail_proxy = NetworkAnalyzer::ReportBuilder.availability(
+  proxy: { listen_host: '127.0.0.1', listen_port: 8088 }, evidence: {}
+)
+assert('report_availability_proxy_only',
+       avail_proxy['tools'][:count] >= 1 && avail_proxy['tools'][:available] == true,
+       avail_proxy['tools'].inspect)
+assert('report_sections_still_53', NetworkAnalyzer::ReportBuilder::SECTIONS.size == 53)
+
+# ── Kılavuz / README / dokümanlar / CI ───────────────────────────────
+assert('guide_48_tabs', guide.include?('(48 Sekme)'))
+assert('guide_48_table_rows', guide.scan(/^\| \d+ \| \*\*/).length == 48)
+assert('guide_new_sections',
+       guide.include?('**2FA / MFA**') && guide.include?('**DestroyList TI**') &&
+       guide.include?('**Ters Proxy**') && guide.include?('**Bölüm Kılavuzu**'))
+assert('guide_new_api_examples',
+       guide.include?('/api/guide/sections') && guide.include?('/api/mfa/audit') &&
+       guide.include?('/api/destroy/check') && guide.include?('/api/proxy/plan'))
 assert('guide_vault', guide.include?('Kimlik Kasası Şifreleme'))
 assert('guide_shannon', guide.include?('Shannon AI Pentester Entegrasyonu'))
 assert('guide_nessus_import', guide.include?('.nessus Dosyası İçe Aktarma'))
 assert('guide_license_note', guide.include?('lisans korumalarını **kırmaz'))
+assert('docs_new_files',
+       File.file?(File.join(ROOT, 'docs/destroylist.md')) &&
+       File.file?(File.join(ROOT, 'docs/mfa_audit.md')) &&
+       File.file?(File.join(ROOT, 'docs/reverse_proxy.md')))
+assert('docs_destroylist_content',
+       read_utf8('docs/destroylist.md').include?('CC0 1.0') &&
+       read_utf8('docs/destroylist.md').include?('untrusted') &&
+       read_utf8('docs/destroylist.md').include?('/v1/check/bulk'))
+assert('docs_mfa_content',
+       read_utf8('docs/mfa_audit.md').include?('Yalnızca defansif') &&
+       read_utf8('docs/mfa_audit.md').include?('RFC 4226') &&
+       read_utf8('docs/mfa_audit.md').include?('/api/mfa/audit'))
+assert('docs_reverse_proxy_content',
+       read_utf8('docs/reverse_proxy.md').include?('127.0.0.1') &&
+       read_utf8('docs/reverse_proxy.md').include?('CONNECT') &&
+       read_utf8('docs/reverse_proxy.md').include?('upstream_blocked_metadata'))
 assert('readme_new_features', readme.include?('Şifreli Kimlik Kasası') &&
        readme.include?('Dosyası İçe Aktarma') &&
        readme.include?('Shannon AI Pentester Entegrasyonu'))
+assert('readme_new_sections_48',
+       readme.include?('Tüm 48 sekme') && readme.include?('DestroyList Threat Intelligence') &&
+       readme.include?('2FA / MFA Defansif Denetim') && readme.include?('Ters Proxy') &&
+       readme.include?('Bölüm Kılavuzu') && readme.include?('docs/destroylist.md'))
 assert('readme_osint_email_allowlist', readme.include?('allowlist’teki kendi e-postanız'))
 assert('run_unit_tests_osint', read_utf8('test/run_unit_tests.rb').include?('osint_test.rb'))
 assert('run_unit_tests_pcap', read_utf8('test/run_unit_tests.rb').include?('pcap_test.rb'))
 assert('run_unit_tests_file_analyzer', read_utf8('test/run_unit_tests.rb').include?('file_analyzer_test.rb'))
+assert('run_unit_tests_new_modules',
+       read_utf8('test/run_unit_tests.rb').include?('destroy_list_test.rb') &&
+       read_utf8('test/run_unit_tests.rb').include?('mfa_audit_test.rb') &&
+       read_utf8('test/run_unit_tests.rb').include?('reverse_proxy_test.rb'))
+assert('rakefile_new_tasks',
+       read_utf8('Rakefile').include?('test_destroy_list') &&
+       read_utf8('Rakefile').include?('test_mfa_audit') &&
+       read_utf8('Rakefile').include?('test_reverse_proxy'))
 assert('readme_license_note', readme.include?('lisans korumasını kırma'))
 assert('ci_matrix', ci.include?('ubuntu-latest') && ci.include?('windows-latest') &&
        ci.include?('macos-latest') && ci.include?('test/run_unit_tests.rb'))

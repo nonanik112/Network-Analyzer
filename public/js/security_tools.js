@@ -56,10 +56,10 @@
   var GROUPS = {
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
     'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus'],
-    'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'assets', 'malware', 'dr', 'impact'],
+    'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'mfa', 'assets', 'malware', 'dr', 'impact'],
     'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon'],
-    'OSINT': ['osint', 'osinthunter', 'netsoc'],
-    'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless']
+    'OSINT': ['osint', 'osinthunter', 'netsoc', 'destroy'],
+    'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless', 'proxy', 'rehber']
   };
   // Sidebar bu tek kaynaktan gruplama yapar.
   window.NAV_GROUPS = GROUPS;
@@ -82,6 +82,10 @@
     if (key === 'sniffnet') window.sniffRefresh();
     if (key === 'baseline') window.baselineLoad?.();
     if (key === 'report') window.reportRefreshAvailability?.();
+    if (key === 'mfa') { window.loadMfaStatus?.(); window.loadMfaPlaybook?.(); }
+    if (key === 'destroy') window.loadDestroyStatus?.();
+    if (key === 'proxy') window.loadProxyStatus?.();
+    if (key === 'rehber') window.loadSectionGuide?.();
     window.scrollTo(0, 0);
   }
   window.goTab = goTab;

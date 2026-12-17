@@ -68,6 +68,10 @@ begin; require_relative 'utils/portable';       rescue LoadError; end
 begin; require_relative 'pentest_engine';        rescue LoadError; end
 begin; require_relative 'pentest_terminal';      rescue LoadError; end
 # Gerçek zafiyet araştırma katmanı (fail-closed)
+begin; require_relative 'mfa_auditor';          rescue LoadError; end
+begin; require_relative 'destroy_list';        rescue LoadError; end
+begin; require_relative 'reverse_proxy';       rescue LoadError; end
+begin; require_relative 'section_guide';       rescue LoadError; end
 begin; require_relative 'authz_scope';           rescue LoadError; end
 begin; require_relative 'cve_engine';            rescue LoadError; end
 begin; require_relative 'deep_probes';           rescue LoadError; end
@@ -404,7 +408,10 @@ module NetworkAnalyzer
               out[key] = Array(rows).map { |r| r.is_a?(Hash) ? r.dup : r }
             end,
             sniffnet: (STATE[:sniffnet_result].is_a?(Hash) ? STATE[:sniffnet_result].dup : nil),
-            tools: (STATE[:tools_status].is_a?(Hash) ? STATE[:tools_status].dup : nil)
+            tools: (STATE[:tools_status].is_a?(Hash) ? STATE[:tools_status].dup : nil),
+            mfa: (STATE[:mfa_results] || []).last(20).map { |r| r.is_a?(Hash) ? r.dup : r },
+            destroy: (STATE[:destroy_results] || {}).values.last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
+            proxy: (STATE[:proxy_runtime].is_a?(Hash) ? STATE[:proxy_runtime].dup : nil)
           }
         end
 
@@ -448,7 +455,58 @@ module NetworkAnalyzer
       end
 
       def consent_denied
-        { error: 'consent_required', detail: 'consent=true ve authorized=true zorunludur', simulated: false }
+        { status: 'denied', reason: 'consent_required', error: 'consent_required',
+          detail: 'consent=true ve authorized=true zorunludur', simulated: false }
+      end
+
+      # DestroyList sorguları için ortak akış: onay kapısı, istemci çağrısı,
+      # güvenilmeyen yanıtın gerçek sonuç olarak kaydı ve audit log.
+      def finalize_destroy_query(result, target:, source:, record: false)
+        data = result.is_a?(Hash) ? result : { 'status' => 'error', 'reason' => 'invalid_result' }
+        status = (data['status'] || data[:status]).to_s
+        reason = (data['reason'] || data[:reason]).to_s
+        if record && status == 'completed'
+          STATE_MUTEX.synchronize do
+            STATE[:destroy_results] ||= {}
+            key = SecureRandom.hex(6)
+            STATE[:destroy_results][key] = data.merge('target' => target.to_s, 'source_label' => source.to_s)
+            if STATE[:destroy_results].length > 50
+              STATE[:destroy_results].keys.first(STATE[:destroy_results].length - 50).each do |old_key|
+                STATE[:destroy_results].delete(old_key)
+              end
+            end
+          end
+          record_evidence('threat', data, target: target.to_s, source: source, note: 'DestroyList Threat Intelligence')
+        end
+        if defined?(NetworkAnalyzer::AuthzScope)
+          begin
+            NetworkAnalyzer::AuthzScope.audit_action(
+              action: 'destroylist_query', target: target.to_s,
+              result: { source: source.to_s, status: status, reason: reason,
+                        threat: data['threat'] || data[:threat] }
+            )
+          rescue StandardError
+            nil
+          end
+        end
+        data
+      end
+
+      def destroy_execute(body, target:, source:, record: false)
+        return consent_denied unless explicit_consent?(body)
+        unless defined?(NetworkAnalyzer::DestroyList)
+          return { 'status' => 'unavailable', 'reason' => 'destroy_list_unavailable',
+                   'simulated' => false, 'untrusted' => true }
+        end
+        client = NetworkAnalyzer::DestroyList.new
+        result = yield(client)
+        finalize_destroy_query(result, target: target, source: source, record: record)
+      rescue ArgumentError => e
+        { 'status' => 'error', 'reason' => 'invalid_configuration', 'error' => e.message.to_s[0, 160],
+          'simulated' => false, 'untrusted' => true }
+      rescue StandardError => e
+        { 'status' => 'error', 'reason' => 'destroy_client_error', 'error' => e.message.to_s[0, 160],
+          'simulated' => false, 'untrusted' => true }
       end
 
       # Kabuk kullanmadan ping argümanları (komut enjeksiyonu imkânsız).
@@ -479,7 +537,8 @@ module NetworkAnalyzer
       nmap_results: {}, network_events: [], active_scans: {}, portscan_results: {}, stress_results: {},
       vuln_results: {}, deep_results: {}, tool_results: {}, tool_install_tasks: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, nessus_imports: {}, shannon_tasks: {}, asset_tasks: {},
-      compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {}
+      compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {},
+      mfa_results: [], destroy_results: {}, proxy_runtime: nil
     }
     STATE_MUTEX = Mutex.new
     MAX_SCAN_THREADS = 50
@@ -3535,6 +3594,249 @@ module NetworkAnalyzer
       content_type 'text/plain; charset=utf-8'
       path = File.join(NetworkAnalyzer.respond_to?(:root) ? NetworkAnalyzer.root : Dir.pwd, 'KULLANIM_KILAVUZU.md')
       File.file?(path) ? File.read(path) : 'KULLANIM_KILAVUZU.md bulunamadı.'
+    end
+
+    # ==========================================
+    # BÖLÜM KILAVUZU (tüm sekmelerin kullanımı; statik, ağa çıkmaz)
+    # ==========================================
+    get '/api/guide/sections' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SectionGuide)
+        return { status: 'unavailable', reason: 'section_guide_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::SectionGuide.payload.to_json
+    end
+
+    get '/api/guide/section/:key' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::SectionGuide)
+        return { status: 'unavailable', reason: 'section_guide_unavailable', simulated: false }.to_json
+      end
+      item = NetworkAnalyzer::SectionGuide.for_key(params[:key])
+      return { status: 'not_found', reason: 'section_not_found', key: params[:key], simulated: false }.to_json unless item
+      { status: 'ok', simulated: false, section: item }.to_json
+    end
+
+    # ==========================================
+    # 2FA / MFA GÜVENLİK TESTİ (yalnızca defansif, kendi hesabı)
+    # ==========================================
+    get '/api/mfa/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::MfaAuditor)
+        return { status: 'unavailable', reason: 'mfa_auditor_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::MfaAuditor.status.to_json
+    end
+
+    get '/api/mfa/playbook' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::MfaAuditor)
+        return { status: 'unavailable', reason: 'mfa_auditor_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::MfaAuditor.playbook.to_json
+    end
+
+    post '/api/mfa/audit' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::MfaAuditor)
+        return { status: 'unavailable', reason: 'mfa_auditor_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      result = NetworkAnalyzer::MfaAuditor.audit(body)
+      if result[:status] == 'completed'
+        label = [result[:issuer], result[:account]].map(&:to_s).reject(&:empty?).join(':')
+        label = 'own_account' if label.empty?
+        stored = result.merge(target: label)
+        STATE_MUTEX.synchronize do
+          STATE[:mfa_results] ||= []
+          STATE[:mfa_results] << stored
+          STATE[:mfa_results].shift while STATE[:mfa_results].length > 25
+        end
+        begin
+          NetworkAnalyzer::AuthzScope.audit_action(
+            action: 'mfa_audit', target: label,
+            result: { score: result[:score], grade: result[:grade],
+                      findings: result[:finding_count], code_checked: result[:code_checked] }
+          )
+        rescue StandardError
+          nil
+        end
+        record_evidence('authz', stored, target: label, source: 'mfa/audit',
+                                      note: '2FA/MFA defansif denetimi (secret/kod saklanmaz)')
+      end
+      result.to_json
+    end
+
+    # ==========================================
+    # DESTROYLIST THREAT INTELLIGENCE API
+    # Tüm dış sorgular consent + authorized ister; hata temiz hüküm sayılmaz.
+    # ==========================================
+    get '/api/destroy/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::DestroyList)
+        return { status: 'unavailable', reason: 'destroy_list_unavailable', simulated: false }.to_json
+      end
+      begin
+        NetworkAnalyzer::DestroyList.new.config.to_json
+      rescue StandardError => e
+        { status: 'error', reason: 'invalid_configuration', error: e.message.to_s[0, 160], simulated: false }.to_json
+      end
+    end
+
+    post '/api/destroy/health' do
+      content_type :json
+      body = json_body
+      destroy_execute(body, target: 'api.destroy.tools', source: 'destroy/health') { |c| c.health }.to_json
+    end
+
+    post '/api/destroy/stats' do
+      content_type :json
+      body = json_body
+      destroy_execute(body, target: 'api.destroy.tools', source: 'destroy/stats') { |c| c.stats }.to_json
+    end
+
+    post '/api/destroy/feeds' do
+      content_type :json
+      body = json_body
+      destroy_execute(body, target: 'api.destroy.tools', source: 'destroy/feeds') { |c| c.feeds }.to_json
+    end
+
+    post '/api/destroy/check' do
+      content_type :json
+      body = json_body
+      domain = body['domain'].to_s.strip
+      target = domain.empty? ? 'unknown' : domain
+      destroy_execute(body, target: target, source: 'destroy/check', record: true) do |c|
+        c.check(body['domain'], format: body['format'])
+      end.to_json
+    end
+
+    post '/api/destroy/bulk' do
+      content_type :json
+      body = json_body
+      list = body['domains']
+      target = list.is_a?(Array) ? "bulk:#{list.length}" : 'bulk:invalid'
+      destroy_execute(body, target: target, source: 'destroy/bulk', record: true) do |c|
+        c.check_bulk(list)
+      end.to_json
+    end
+
+    post '/api/destroy/search' do
+      content_type :json
+      body = json_body
+      destroy_execute(body, target: body['q'].to_s.strip[0, 120], source: 'destroy/search') do |c|
+        c.search(body['q'], limit: body['limit'] || 50)
+      end.to_json
+    end
+
+    post '/api/destroy/investigate' do
+      content_type :json
+      body = json_body
+      domain = body['domain'].to_s.strip
+      destroy_execute(body, target: domain.empty? ? 'unknown' : domain, source: 'destroy/investigate', record: true) do |c|
+        c.investigate(body['domain'])
+      end.to_json
+    end
+
+    post '/api/destroy/intel' do
+      content_type :json
+      body = json_body
+      domain = body['domain'].to_s.strip
+      destroy_execute(body, target: domain.empty? ? 'unknown' : domain, source: 'destroy/intel', record: true) do |c|
+        c.intel(body['domain'])
+      end.to_json
+    end
+
+    post '/api/destroy/intel-search' do
+      content_type :json
+      body = json_body
+      destroy_execute(body, target: body['q'].to_s.strip[0, 120], source: 'destroy/intel-search') do |c|
+        c.intel_search(body['q'], limit: body['limit'] || 5)
+      end.to_json
+    end
+
+    post '/api/destroy/similar' do
+      content_type :json
+      body = json_body
+      domain = body['domain'].to_s.strip
+      destroy_execute(body, target: domain.empty? ? 'unknown' : domain, source: 'destroy/similar') do |c|
+        c.similar(body['domain'], limit: body['limit'] || 50)
+      end.to_json
+    end
+
+    post '/api/destroy/campaign' do
+      content_type :json
+      body = json_body
+      target = [body['brand'], body['kit']].compact.join(':')[0, 120]
+      destroy_execute(body, target: target.empty? ? '*' : target, source: 'destroy/campaign') do |c|
+        c.campaign(brand: body['brand'], kit: body['kit'],
+                   limit: body['limit'] || 50, offset: body['offset'] || 0)
+      end.to_json
+    end
+
+    post '/api/destroy/feed' do
+      content_type :json
+      body = json_body
+      list = body['list'].to_s.strip
+      destroy_execute(body, target: "feed:#{list}", source: 'destroy/feed') do |c|
+        c.feed(list, format: body['format'] || 'json', max_bytes: body['max_bytes'] || 262_144)
+      end.to_json
+    end
+
+    post '/api/destroy/delta' do
+      content_type :json
+      body = json_body
+      list = body['list'].to_s.strip
+      destroy_execute(body, target: "delta:#{list}", source: 'destroy/delta') do |c|
+        c.delta(list, since: body['since'], limit: body['limit'] || 50_000)
+      end.to_json
+    end
+
+    # ==========================================
+    # TERS PROXY / ARAÇLAR (yalnızca 127.0.0.1 bind, sabit upstream)
+    # ==========================================
+    get '/api/proxy/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReverseProxy)
+        return { status: 'unavailable', reason: 'reverse_proxy_unavailable', simulated: false }.to_json
+      end
+      runtime = STATE_MUTEX.synchronize { STATE[:proxy_runtime] }
+      NetworkAnalyzer::ReverseProxy.status(runtime).to_json
+    end
+
+    post '/api/proxy/plan' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReverseProxy)
+        return { status: 'unavailable', reason: 'reverse_proxy_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::ReverseProxy.plan(json_body).to_json
+    end
+
+    post '/api/proxy/start' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReverseProxy)
+        return { status: 'unavailable', reason: 'reverse_proxy_unavailable', simulated: false }.to_json
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      NetworkAnalyzer::ReverseProxy.start(json_body, state: STATE, mutex: STATE_MUTEX, audit: audit).to_json
+    end
+
+    post '/api/proxy/stop' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReverseProxy)
+        return { status: 'unavailable', reason: 'reverse_proxy_unavailable', simulated: false }.to_json
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      NetworkAnalyzer::ReverseProxy.stop(state: STATE, mutex: STATE_MUTEX, audit: audit).to_json
     end
 
     get '/api/state' do

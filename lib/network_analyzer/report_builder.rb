@@ -158,7 +158,7 @@ module NetworkAnalyzer
         'cloud' => evidence_count(ev['cloud'] || ev[:cloud]),
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
         'compliance' => Array(data[:compliance_tasks]).size,
-        'authz' => authz_count(data[:authz]),
+        'authz' => [authz_count(data[:authz]) + Array(data[:mfa]).size, evidence_count(ev['authz'] || ev[:authz])].max,
         'malware' => Array(data[:malware_tasks]).size,
         'files' => evidence_count(ev['files'] || ev[:files]),
         'siem' => evidence_count(ev['siem'] || ev[:siem]),
@@ -179,14 +179,15 @@ module NetworkAnalyzer
         'terminal' => Array(data[:terminal]).size,
         'tool_runs' => Array(data[:tool_runs]).size,
         'deep' => Array(data[:deep]).size,
-        'threat' => Array(data[:threat]).size,
+        'threat' => [Array(data[:threat]).size + Array(data[:destroy]).size, evidence_count(ev['threat'] || ev[:threat])].max,
         'cve' => Array(data[:cve]).size,
         'honeypot' => Array(data[:honeypot]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
         'impact' => Array(data[:impact]).size,
         'dr' => Array(data[:dr]).size,
         'nessus' => evidence_count(ev['nessus'] || ev[:nessus]),
-        'tools' => tool_count(data[:tools]),
+        'tools' => [tool_count(data[:tools]),
+                    (data[:proxy].is_a?(Hash) && !data[:proxy].empty?) ? 1 : 0].max,
         'pentest' => data[:pentest].is_a?(Hash) && !data[:pentest].empty? ? 1 : 0,
         'logs' => Array(data[:logs]).size
       }
@@ -652,6 +653,33 @@ module NetworkAnalyzer
          p[:port] || p['port'], (p[:password] || p['password']) ? '[redacted]' : '—']
       end
       html << %(<h3>Kimlik profilleri</h3>) + table(['Ad', 'Platform', 'Kullanıcı', 'Port', 'Kimlik'], rows, empty: 'Kayıtlı kimlik profili yok.')
+
+      mfa_list = Array(@data[:mfa])
+      if mfa_list.empty?
+        mfa_list = evidence_for('authz').filter_map do |e|
+          next unless e[:source].to_s.include?('mfa')
+          d = e[:data].is_a?(Hash) ? e[:data] : {}
+          d.merge(recorded_at: e[:recorded_at])
+        end
+      end
+      unless mfa_list.empty?
+        mfa_rows = mfa_list.map do |r|
+          r = r.is_a?(Hash) ? r : {}
+          mv = ->(k) { r.key?(k) ? r[k] : r[k.to_s] }
+          findings = Array(mv.call(:findings)).map { |f| f.is_a?(Hash) ? (f[:id] || f['id']) : f }.compact
+          [mv.call(:issuer), mv.call(:account), mv.call(:algorithm), mv.call(:digits),
+           mv.call(:period), mv.call(:secret_bits), mv.call(:estimated_entropy_bits),
+           mv.call(:score), mv.call(:grade),
+           findings.empty? ? '—' : findings.join(', '),
+           mv.call(:code_checked) ? (mv.call(:code_verified) ? 'eşleşti' : 'eşleşmedi') : 'yapılmadı',
+           mv.call(:audited_at) || mv.call(:recorded_at)]
+        end
+        html << %(<h3>2FA / MFA defansif denetimi</h3>) +
+                table(['Issuer', 'Hesap', 'Algoritma', 'Hane', 'Periyot', 'Secret bit', 'Entropi',
+                       'Skor', 'Not', 'Bulgular', 'Kod doğrulama', 'Zaman'], mfa_rows,
+                      empty: 'MFA kaydı yok.') +
+                %(<p class="muted">Secret ve doğrulama kodu hiçbir zaman rapora yazılmaz; yalnızca türetilmiş hijyen ölçümleri yer alır.</p>)
+      end
       html
     end
 
@@ -1280,35 +1308,75 @@ module NetworkAnalyzer
 
     def s_threat
       list = Array(@data[:threat])
-      if list.empty?
-        return '<p class="muted">Tehdit istihbaratı kaydı yok. Security sekmesinden gerçek threat intel ' \
-               'kontrolü çalıştırın. Kaynak yoksa hüküm UNKNOWN/NO_LISTING_PARTIAL_COVERAGE döner; ' \
-               'sahte skor üretilmez.</p>'
-      end
-
-      rows = list.map do |r|
-        [r[:ip] || r[:target], r[:verdict], r[:confidence], r[:malicious] ? 'evet' : 'hayır',
-         Array(r[:sources]).size, truncate(r[:error].to_s, 100), r[:checked_at]]
-      end
-      html = table(['Hedef', 'Hüküm', 'Güven %', 'Zararlı', 'Kaynak', 'Hata', 'Zaman'], rows,
-                   empty: 'Tehdit kaydı yok.')
-
-      src_rows = list.flat_map do |r|
-        Array(r[:sources]).map do |s|
-          if s.is_a?(Hash)
-            [r[:ip] || r[:target], s[:source] || s[:name], s[:status], s[:confidence], s[:ip],
-             truncate((s[:detail] || s[:note] || s[:error]).to_s, 120)]
-          else
-            [r[:ip] || r[:target], s.to_s, nil, nil, nil, nil]
-          end
+      destroy_list = Array(@data[:destroy])
+      if destroy_list.empty?
+        destroy_list = evidence_for('threat').filter_map do |e|
+          next unless e.is_a?(Hash)
+          d = e[:data].is_a?(Hash) ? e[:data].dup : {}
+          d['target'] ||= e[:target]
+          d['recorded_at'] ||= e[:recorded_at]
+          d
         end
       end
-      unless src_rows.empty?
-        html << %(<h3>Kaynak sonuçları</h3>) +
-                table(['Hedef', 'Kaynak', 'Durum', 'Güven %', 'IP', 'Not'], src_rows, empty: 'Kaynak sonucu yok.')
+      if list.empty? && destroy_list.empty?
+        return '<p class="muted">Tehdit istihbaratı kaydı yok. Security sekmesinden gerçek threat intel ' \
+               'kontrolü çalıştırın veya DestroyList TI sekmesinden onaylı domain kontrolü yapın. ' \
+               'Kaynak yoksa hüküm UNKNOWN/NO_LISTING_PARTIAL_COVERAGE döner; sahte skor üretilmez.</p>'
       end
 
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html = +''
+      unless list.empty?
+        rows = list.map do |r|
+          [r[:ip] || r[:target], r[:verdict], r[:confidence], r[:malicious] ? 'evet' : 'hayır',
+           Array(r[:sources]).size, truncate(r[:error].to_s, 100), r[:checked_at]]
+        end
+        html << table(['Hedef', 'Hüküm', 'Güven %', 'Zararlı', 'Kaynak', 'Hata', 'Zaman'], rows,
+                      empty: 'Tehdit kaydı yok.')
+
+        src_rows = list.flat_map do |r|
+          Array(r[:sources]).map do |s|
+            if s.is_a?(Hash)
+              [r[:ip] || r[:target], s[:source] || s[:name], s[:status], s[:confidence], s[:ip],
+               truncate((s[:detail] || s[:note] || s[:error]).to_s, 120)]
+            else
+              [r[:ip] || r[:target], s.to_s, nil, nil, nil, nil]
+            end
+          end
+        end
+        unless src_rows.empty?
+          html << %(<h3>Kaynak sonuçları</h3>) +
+                  table(['Hedef', 'Kaynak', 'Durum', 'Güven %', 'IP', 'Not'], src_rows, empty: 'Kaynak sonucu yok.')
+        end
+
+        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      end
+
+      unless destroy_list.empty?
+        dv = ->(h, k) { h.key?(k) ? h[k] : h[k.to_s] }
+        rows = destroy_list.map do |r|
+          r = r.is_a?(Hash) ? r : {}
+          threat_val = dv.call(r, :threat)
+          lists = dv.call(r, :lists)
+          list_text = if lists.is_a?(Array)
+                        lists.map { |x| x.is_a?(Hash) ? (x['name'] || x['list'] || x['id'] || x.inspect) : x }.join(', ')
+                      elsif lists.is_a?(Hash)
+                        lists.keys.join(', ')
+                      else
+                        lists
+                      end
+          [dv.call(r, :target) || dv.call(r, :input) || dv.call(r, :domain),
+           dv.call(r, :status),
+           threat_val.nil? ? 'bilinmiyor' : (threat_val ? 'EVET' : 'hayır'),
+           dv.call(r, :severity), dv.call(r, :risk_score), truncate(list_text.to_s, 120),
+           dv.call(r, :checked_at) || dv.call(r, :queried_at) || dv.call(r, :recorded_at)]
+        end
+        html << %(<h3>DestroyList Threat Intelligence</h3>) +
+                table(['Hedef', 'Durum', 'Tehdit', 'Önem', 'Risk', 'Listeler', 'Zaman'], rows,
+                      empty: 'DestroyList kaydı yok.') +
+                %(<p class="muted">DestroyList yanıtları güvenilmeyen veridir; listede olmamak güvenli garanti değildir. ' \
+                  'Hatalı/ret yanıtları bu bölüme yazılmaz.</p>)
+        html << %(<h3>DestroyList ham kayıtlar</h3>) + evidence_details(destroy_list.map { |r| { data: r } })
+      end
       html
     end
 
@@ -1908,20 +1976,34 @@ module NetworkAnalyzer
 
     def s_tools
       st = @data[:tools]
-      return '<p class="muted">Araç durumu alınamadı.</p>' unless st
-      tools = st[:tools] || st
-      rows = []
-      if tools.is_a?(Hash)
-        tools.each do |name, info|
-          if info.is_a?(Hash)
-            rows << [name, info[:available] ? 'mevcut' : 'yok', info[:version], truncate(info[:note] || info[:reason], 100)]
-          else
-            rows << [name, info ? 'mevcut' : 'yok', nil, nil]
+      html = +''
+      if st.is_a?(Hash)
+        tools = st[:tools] || st
+        rows = []
+        if tools.is_a?(Hash)
+          tools.each do |name, info|
+            if info.is_a?(Hash)
+              rows << [name, info[:available] ? 'mevcut' : 'yok', info[:version], truncate(info[:note] || info[:reason], 100)]
+            else
+              rows << [name, info ? 'mevcut' : 'yok', nil, nil]
+            end
           end
         end
+        html << table(['Araç', 'Durum', 'Sürüm', 'Not'], rows, empty: 'Araç bilgisi yok.')
+        html << %(<p class="muted">#{h(st[:note])}</p>) if st[:note]
+      elsif !@data[:proxy].is_a?(Hash) || @data[:proxy].empty?
+        return '<p class="muted">Araç durumu alınamadı.</p>'
       end
-      table(['Araç', 'Durum', 'Sürüm', 'Not'], rows, empty: 'Araç bilgisi yok.') +
-        (st[:note] ? %(<p class="muted">#{h(st[:note])}</p>) : '')
+      proxy = @data[:proxy]
+      if proxy.is_a?(Hash) && !proxy.empty?
+        pv = ->(k) { proxy.key?(k) ? proxy[k] : proxy[k.to_s] }
+        html << %(<h3>Aktif yerel ters proxy</h3>) +
+                kv([['Dinleme', "#{pv.call(:listen_host)}:#{pv.call(:listen_port)}"],
+                    ['Upstream', "#{pv.call(:upstream_scheme)}://#{pv.call(:upstream_host)}:#{pv.call(:upstream_port)}"],
+                    ['PID', pv.call(:pid)], ['Başlangıç', pv.call(:started_at)],
+                    ['Açık proxy', pv.call(:open_proxy) ? 'evet' : 'hayır']])
+      end
+      html
     end
 
     def s_pentest
@@ -1959,7 +2041,8 @@ module NetworkAnalyzer
         pentest: @data[:pentest], logs: @data[:logs],
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
-        stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless]
+        stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless],
+        mfa: @data[:mfa], destroy: @data[:destroy], proxy: @data[:proxy]
       }
       map = {
         'summary' => %i[findings vulnerabilities devices security],
@@ -1984,7 +2067,7 @@ module NetworkAnalyzer
         'mitre' => %i[],
         'security' => %i[security],
         'compliance' => %i[compliance compliance_tasks],
-        'authz' => %i[authz],
+        'authz' => %i[authz mfa],
         'malware' => %i[malware malware_tasks],
         'files' => %i[],
         'siem' => %i[siem],
@@ -2005,14 +2088,14 @@ module NetworkAnalyzer
         'terminal' => %i[terminal],
         'tool_runs' => %i[tool_runs],
         'deep' => %i[deep],
-        'threat' => %i[threat],
+        'threat' => %i[threat destroy],
         'cve' => %i[cve],
         'honeypot' => %i[honeypot],
         'exploit' => %i[tests],
         'impact' => %i[impact impact_notice],
         'dr' => %i[dr],
         'nessus' => %i[],
-        'tools' => %i[tools],
+        'tools' => %i[tools proxy],
         'pentest' => %i[pentest],
         'logs' => %i[logs]
       }
@@ -2023,7 +2106,7 @@ module NetworkAnalyzer
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
           next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap
-                         dns_enum firewall risk mitre cloud nessus].include?(section)
+                         dns_enum firewall risk mitre cloud nessus threat authz].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?
