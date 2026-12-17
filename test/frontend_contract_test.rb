@@ -52,6 +52,9 @@ assert('osint_ui_exposure_authorized', index.include?("consent:consent, authoriz
 assert('osint_ui_posture_authorized', index.include?("authorized: !!(consentEl && consentEl.checked)"))
 dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
 assert('osint_client_view_not_evidence', !dashboard_src.include?("request.path == '/api/osint/client-view'"))
+assert('evidence_source_from_path', dashboard_src.include?("source: request.path.delete_prefix('/api/')"))
+assert('detection_ingest_propagates_status',
+       dashboard_src.include?('{ status: result[:status] || matched[:status], sigma: matched, ingest: result }'))
 
 # ── Rapor bölümleri 53 ───────────────────────────────────────────────
 sections = NetworkAnalyzer::ReportBuilder::SECTIONS
@@ -70,6 +73,8 @@ assert('readme_new_features', readme.include?('Şifreli Kimlik Kasası') &&
        readme.include?('Shannon AI Pentester Entegrasyonu'))
 assert('readme_osint_email_allowlist', readme.include?('allowlist’teki kendi e-postanız'))
 assert('run_unit_tests_osint', read_utf8('test/run_unit_tests.rb').include?('osint_test.rb'))
+assert('run_unit_tests_pcap', read_utf8('test/run_unit_tests.rb').include?('pcap_test.rb'))
+assert('run_unit_tests_file_analyzer', read_utf8('test/run_unit_tests.rb').include?('file_analyzer_test.rb'))
 assert('readme_license_note', readme.include?('lisans korumasını kırma'))
 assert('ci_matrix', ci.include?('ubuntu-latest') && ci.include?('windows-latest') &&
        ci.include?('macos-latest') && ci.include?('test/run_unit_tests.rb'))

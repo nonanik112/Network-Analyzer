@@ -25,10 +25,12 @@ module NetworkAnalyzer
     MAX_HTTP = 200
 
     # Bytes of the magic values as they appear in the file.
-    PCAP_MAGIC_LE = "\xA1\xB2\xC3\xD4".b     # microseconds
-    PCAP_MAGIC_NS_LE = "\xA1\xB2\x3C\x4D".b  # nanoseconds
-    PCAP_MAGIC_BE = "\xD4\xC3\xB2\xA1".b     # microseconds (BE fields)
-    PCAP_MAGIC_NS_BE = "\x4D\x3C\xB2\xA1".b  # nanoseconds (BE fields)
+    # Dosya ilk 4 baytı. Little-endian pcap dosyası `d4 c3 b2 a1` ile
+    # başlar; alanlar little-endian okunur. Big-endian dosya `a1 b2 c3 d4`.
+    PCAP_MAGIC_LE = "\xD4\xC3\xB2\xA1".b     # microseconds, LE fields
+    PCAP_MAGIC_NS_LE = "\x4D\x3C\xB2\xA1".b  # nanoseconds, LE fields
+    PCAP_MAGIC_BE = "\xA1\xB2\xC3\xD4".b     # microseconds, BE fields
+    PCAP_MAGIC_NS_BE = "\xA1\xB2\x3C\x4D".b  # nanoseconds, BE fields (BE fields)
     PCAPNG_SH_LE = "\x0A\x0D\x0D\x0A".b
     PCAPNG_MAGIC_LE = "\x4D\x3C\x2B\x1A".b   # byte-order magic → little-endian
     PCAPNG_MAGIC_BE = "\x1A\x2B\x3C\x4D".b   # → big-endian
@@ -134,12 +136,9 @@ module NetworkAnalyzer
       # ── pcap ──────────────────────────────────────────────────
       def parse_pcap(f, state)
         magic = f.read(4)
-        le = true
-        nanosecond = false
-        if magic == PCAP_MAGIC_BE || magic == PCAP_MAGIC_NS_BE
-          le = false
-        end
-        nanosecond = true if magic == PCAP_MAGIC_NS_LE || magic == PCAP_MAGIC_NS_BE
+        # Dosya baytı LE ise alanlar little-endian; BE ise big-endian okunur.
+        le = magic == PCAP_MAGIC_LE || magic == PCAP_MAGIC_NS_LE
+        nanosecond = magic == PCAP_MAGIC_NS_LE || magic == PCAP_MAGIC_NS_BE
         state.format = 'pcap'
         state.byte_order = le ? 'little' : 'big'
         state.version = "#{u16(f.read(2), 0, le: le)}.#{u16(f.read(2), 0, le: le)}".to_s
@@ -496,10 +495,16 @@ module NetworkAnalyzer
       # ── Sonuç üretimi ─────────────────────────────────────────
       def build_result(path, state, elapsed)
         unless state.packets.positive?
-          reason = state.error ? 'parse_error' : 'no_packets'
+          if state.error
+            err = state.error.is_a?(Hash) ? state.error : { reason: 'parse_error' }
+            return { status: 'error', simulated: false, error: (err[:reason] || 'parse_error').to_s,
+                     reason: 'parse_error', file: state.file_info(path), stats: state.stats,
+                     packets: 0, protocols: {}, observations: [], observations_detail: [], summary: zero_summary,
+                     note: (err[:note] || 'Dosya geçerli bir PCAP/PCAPNG olarak ayrıştırılamadı.').to_s }
+          end
           return { status: 'completed', simulated: false, file: state.file_info(path), stats: state.stats,
                    packets: 0, protocols: {}, observations: [], observations_detail: [], summary: zero_summary,
-                   note: 'Kayıtlı paket bulunamadı (dosya geçerli ama paket yok).' , reason: reason }
+                   note: 'Kayıtlı paket bulunamadı (dosya geçerli ama paket yok).', reason: 'no_packets' }
         end
 
         observations = []

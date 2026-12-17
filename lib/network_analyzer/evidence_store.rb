@@ -51,7 +51,11 @@ module NetworkAnalyzer
       def recordable_result?(data)
         return false unless data.is_a?(Hash)
         status = (data[:status] || data['status']).to_s.strip.downcase
+        reason = (data[:reason] || data['reason']).to_s.strip.downcase
         return false if REJECT_STATUSES.include?(status)
+        # `status: completed` olsa bile ayrıştırma/çalıştırma hatası taşıyan
+        # yanıtlar (ör. pcap parse_error) kanıt sayılmaz.
+        return false if reason == 'error' || reason.end_with?('_error')
         return false if data[:ok] == false || data['ok'] == false
         has_error = data[:error] || data['error']
         return false if has_error && !SUCCESS_STATUSES.include?(status)

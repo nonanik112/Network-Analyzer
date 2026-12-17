@@ -10,6 +10,8 @@ tests = %w[
   test/nessus_import_test.rb
   test/shannon_runner_test.rb
   test/shannon_e2e_test.rb
+  test/pcap_test.rb
+  test/file_analyzer_test.rb
   test/osint_test.rb
   test/frontend_contract_test.rb
 ]

@@ -58,6 +58,11 @@ Dir.mktmpdir do |dir|
   end
   assert('es_reject_ok_false', !ES.recordable_result?('status' => 'completed', 'ok' => false))
   assert('es_reject_error_without_success', !ES.recordable_result?('error' => 'boom'))
+  assert('es_reject_parse_error_reason',
+         !ES.recordable_result?('status' => 'completed', 'reason' => 'parse_error'))
+  assert('es_reject_suffix_error_reason',
+         !ES.recordable_result?('status' => 'completed', 'reason' => 'yara_error'))
+  assert('es_recordable_no_packets', ES.recordable_result?('status' => 'completed', 'reason' => 'no_packets'))
   assert('es_reject_non_hash', !ES.recordable_result?(['x']) && !ES.recordable_result?(nil))
 
   # ── OsintEngine: durum ve saf yardımcılar ─────────────────────────────

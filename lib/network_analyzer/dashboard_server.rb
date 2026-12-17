@@ -318,9 +318,12 @@ module NetworkAnalyzer
       next unless defined?(NetworkAnalyzer::EvidenceStore) &&
                   NetworkAnalyzer::EvidenceStore.recordable_result?(parsed)
 
+      # Kaynak etiketi her zaman gerçek istek yolundan türetilir; bölüm adı
+      # ile yol öneki farklı olduğunda (detection→siem, analyze/firewall)
+      # yanlış/çift etiket oluşmaz.
       record_evidence(
         section, parsed,
-        source: "#{section}/#{request.path.sub(/\/api\/#{section}\//, '')}"
+        source: request.path.delete_prefix('/api/')
       )
     end
 
@@ -5158,7 +5161,9 @@ module NetworkAnalyzer
                else
                  { status: matched[:status], reason: matched[:reason], simulated: false }
                end
-      { sigma: matched, ingest: result }.to_json
+      # Üst düzey durum alanı, sarmalayıcı yanıtın hata/erişilemezlik
+      # durumunda kanıt havuzuna yazılmasını engeller.
+      { status: result[:status] || matched[:status], sigma: matched, ingest: result }.to_json
     end
 
     post '/api/detection/exercise/ingest' do

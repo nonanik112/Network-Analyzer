@@ -62,6 +62,16 @@ task :test_osint do
   ruby "test/osint_test.rb"
 end
 
+desc "Run offline PCAP parser tests"
+task :test_pcap do
+  ruby "test/pcap_test.rb"
+end
+
+desc "Run offline file analyzer tests"
+task :test_file_analyzer do
+  ruby "test/file_analyzer_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

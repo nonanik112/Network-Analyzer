@@ -102,6 +102,17 @@ module NetworkAnalyzer
 
         yara = run_yara(results.select { |r| r[:status] == 'analyzed' }.map { |r| r[:path] }, yara_rules)
         observations = build_observations(results, yara)
+        # Hiçbir dosya gerçekten okunamadıysa bu bir hata durumudur; rapora
+        # kanıt olarak yazılmaz. Kısmi başarı (en az bir dosya) korunur.
+        if results.none? { |r| r[:status] == 'analyzed' }
+          reason = results.map { |r| r[:reason] }.compact.first || 'no_files_analyzed'
+          return {
+            status: 'error', simulated: false, error: reason.to_s, reason: reason.to_s,
+            started_at: started.iso8601,
+            duration_ms: ((Time.now - started) * 1000).round,
+            files: results, yara: yara, observations: [], summary: severity_summary([])
+          }
+        end
         {
           status: 'completed',
           simulated: false,
