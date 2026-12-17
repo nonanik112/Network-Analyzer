@@ -87,6 +87,11 @@ task :test_reverse_proxy do
   ruby "test/reverse_proxy_test.rb"
 end
 
+desc "Run synthetic attack chain drill tests"
+task :test_attack_drill do
+  ruby "test/attack_drill_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

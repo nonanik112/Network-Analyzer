@@ -71,6 +71,7 @@ begin; require_relative 'pentest_terminal';      rescue LoadError; end
 begin; require_relative 'mfa_auditor';          rescue LoadError; end
 begin; require_relative 'destroy_list';        rescue LoadError; end
 begin; require_relative 'reverse_proxy';       rescue LoadError; end
+begin; require_relative 'attack_drill';        rescue LoadError; end
 begin; require_relative 'section_guide';       rescue LoadError; end
 begin; require_relative 'authz_scope';           rescue LoadError; end
 begin; require_relative 'cve_engine';            rescue LoadError; end
@@ -3837,6 +3838,111 @@ module NetworkAnalyzer
         nil
       end
       NetworkAnalyzer::ReverseProxy.stop(state: STATE, mutex: STATE_MUTEX, audit: audit).to_json
+    end
+
+    # ==========================================
+    # SALDIRI ZİNCİRİ TATBİKATI (sentetik, masa başı; gerçek saldırı yok)
+    # Kanıt havuzuna/53 bölümlük rapora YAZILMAZ; ayrı tatbikat raporu.
+    # ==========================================
+    get '/api/drill/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      scope = defined?(NetworkAnalyzer::AuthzScope) ? NetworkAnalyzer::AuthzScope.load_scope : {}
+      NetworkAnalyzer::AttackDrill.status(
+        default_target: NetworkAnalyzer::AttackDrill::DEFAULT_TARGET,
+        authorized_targets: Array(scope[:targets])
+      ).to_json
+    end
+
+    get '/api/drill/runs' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      NetworkAnalyzer::AttackDrill.list_runs.to_json
+    end
+
+    post '/api/drill/start' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      body = json_body
+      return consent_denied.merge(simulated: true, synthetic: true, not_evidence: true).to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |h|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(h, 'scan')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      result = NetworkAnalyzer::AttackDrill.start(
+        scenario: body['scenario'] || NetworkAnalyzer::AttackDrill::DEFAULT_SCENARIO,
+        target: body['target'],
+        consent: body['consent'],
+        authorized: body['authorized'],
+        controls: body['controls'].is_a?(Hash) ? body['controls'] : {},
+        scope_check: scope_check,
+        audit: audit
+      )
+      # Sadece bu modülün bellek içi tatbikat kayıtları; EvidenceStore'a yazılmaz.
+      result.to_json
+    end
+
+    post '/api/drill/answer' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      body = json_body
+      return consent_denied.merge(simulated: true, synthetic: true, not_evidence: true).to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      NetworkAnalyzer::AttackDrill.answer(
+        run_id: body['run_id'],
+        step_id: body['step_id'],
+        choice: body['choice'],
+        consent: body['consent'],
+        authorized: body['authorized'],
+        audit: audit
+      ).to_json
+    end
+
+    get '/api/drill/run/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      NetworkAnalyzer::AttackDrill.get_run(params[:id]).to_json
+    end
+
+    get '/api/drill/report/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      NetworkAnalyzer::AttackDrill.report(params[:id], format: params[:format] || 'json').to_json
+    end
+
+    post '/api/drill/reset' do
+      content_type :json
+      body = json_body
+      return consent_denied.merge(simulated: true, synthetic: true, not_evidence: true).to_json unless explicit_consent?(body)
+      unless defined?(NetworkAnalyzer::AttackDrill)
+        return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
+      end
+      NetworkAnalyzer::AttackDrill.reset!.merge(simulated: true, synthetic: true, not_evidence: true).to_json
     end
 
     get '/api/state' do

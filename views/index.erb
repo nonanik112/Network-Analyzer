@@ -565,6 +565,7 @@
           <div class="tab" data-tab="mfa"><span class="icon">🔐</span> 2FA / MFA</div>
           <div class="tab" data-tab="destroy"><span class="icon">☠</span> DestroyList TI</div>
           <div class="tab" data-tab="proxy"><span class="icon">🔀</span> Ters Proxy</div>
+          <div class="tab" data-tab="drill"><span class="icon">🧪</span> Saldırı Tatbikatı</div>
           <div class="tab" data-tab="rehber"><span class="icon">📖</span> Bölüm Kılavuzu</div>
         </nav>
         <div class="hstats">
@@ -4519,6 +4520,66 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- SALDIRI ZİNCİRİ TATBİKATI (sentetik, masa başı) -->
+        <div class="page" id="p-drill">
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt"><span class="ico">🧪</span> Saldırı Zinciri Tatbikatı — Sentetik Masa Başı (Gerçek Saldırı Yok)</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Bu modül <b>gerçek saldırı yapmaz</b>; ağa çıkmaz, kimlik bilgisi/OTP/oturum çerezi toplamaz ve hiçbir şeyi
+                gerçek kanıt havuzuna yazmaz. Kullanıcı sentetik senaryo adımlarını seçerek hangi savunma kontrollerinin
+                saldırıyı engelleyeceğini/tespit edeceğini yaşar. Çıktılar <code>simulated:true</code>,
+                <code>synthetic:true</code>, <code>not_evidence:true</code> etiketlidir; ayrı tatbikat raporu üretilir.
+                Yalnızca <code>consent</code> + <code>authorized</code> ve <code>AuthzScope</code> kapsamındaki hedeflerle
+                başlatılabilir (varsayılan yetkili hedef: <b>92.45.62.51</b>).
+              </div>
+              <div id="drill-summary" class="dim" style="margin-bottom:8px;font-size:11px">Durum yükleniyor...</div>
+              <div id="drill-authorized-targets" class="dim" style="margin-bottom:8px;font-size:11px">—</div>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">⚙</span> Senaryo, Hedef ve Savunma Kontrolleri</div>
+              <div class="pb">
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Senaryo (vektörler)</label><select id="drill-scenario"><option value="all">Çok Aşamalı Karma Senaryo</option></select></div>
+                  <div class="field" style="flex:1"><label>Yetkili hedef (IP/hostname)</label><input type="text" id="drill-target" value="92.45.62.51" autocomplete="off"></div>
+                </div>
+                <div class="field"><label>Mevcut savunma kontrolleriniz (başlatmadan önce işaretleyin — öz-değerlendirme)</label>
+                  <div id="drill-controls" class="out" style="min-height:120px;max-height:280px;overflow:auto;padding:8px">Yükleniyor...</div>
+                </div>
+                <div class="infobox" style="margin-bottom:8px">Kontroller yalnızca öz-beyanınızdır; gerçek doğrulama için raporda önerilen güvenli testleri ayrıca çalıştırın.</div>
+                <div class="field"><label><input type="checkbox" id="drill-consent"> Bu sentetik tatbikatı çalıştırmaya onay veriyorum (consent=true)</label></div>
+                <div class="field"><label><input type="checkbox" id="drill-authorized"> Hedefin yetkili kapsamda olduğunu ve yetkim olduğunu onaylıyorum (authorized=true)</label></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.startDrill()" id="drill-start-btn">▶ Tatbikatı Başlat</button>
+                  <button class="btn bo" onclick="window.loadDrillStatus(true)">↻ Yenile</button>
+                  <button class="btn br" onclick="window.resetDrill()">🗑 Kayıtları Temizle</button>
+                </div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🧭</span> Adım / Seçim (Sentetik)</div>
+              <div class="pb">
+                <div id="drill-next-wrap"><div id="drill-next" class="out" style="min-height:180px;padding:8px">Tatbikat başlatıldığında saldırgan adımı ve seçenekler burada görünecek.</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="g2" style="margin-top:14px">
+            <div class="p">
+              <div class="pt"><span class="ico">📊</span> Tatbikat Gidişatı ve Aksiyon Planı</div>
+              <div class="pb"><div id="drill-run" class="out" style="min-height:200px;max-height:420px;overflow:auto;padding:8px"></div></div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🗂</span> Ham Sonuç / Tatbikat Kayıtları</div>
+              <div class="pb">
+                <div class="field"><label>Son API yanıtı (sentetik)</label><pre id="drill-result" class="out" style="min-height:120px;max-height:220px;overflow:auto">Henüz tatbikat yok...</pre></div>
+                <div class="field"><label>Bellekteki tatbikat kayıtları (kanıt değil)</label><pre id="drill-runs" class="out" style="min-height:120px;max-height:200px;overflow:auto">Yükleniyor...</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- BÖLÜM KILAVUZU -->
         <div class="page" id="p-rehber">
           <div class="p">
@@ -4558,6 +4619,7 @@ function exSteps(){
 <script src="/js/mfa.js?v=1"></script>
 <script src="/js/destroy_list.js?v=1"></script>
 <script src="/js/proxy.js?v=1"></script>
+<script src="/js/drill.js?v=1"></script>
 <script src="/js/section_guide.js?v=1"></script>
       </body>
       </html>

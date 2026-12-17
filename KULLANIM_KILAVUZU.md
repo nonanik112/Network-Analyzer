@@ -2,7 +2,7 @@
 
 Bu kılavuz NetAnalyzer PRO web dashboard'unun tüm bölümlerini, **Kurulum** sekmesini, rapor/PDF akışını ve ileri seviye modülleri anlatır.
 
-> Bu uygulama yalnızca `127.0.0.1` üzerinde çalışır; hiçbir bölüm sahte/simüle sonuç üretmez. Bir araç, dosya, yetki veya kaynak yoksa sonuç açıkça `unavailable` / `error` / `manual` döner.
+> Bu uygulama yalnızca `127.0.0.1` üzerinde çalışır; gerçek kanıt ve rapor bölümleri sahte/simüle sonuç üretmez. Bir araç, dosya, yetki veya kaynak yoksa sonuç açıkça `unavailable` / `error` / `manual` döner. Tek istisna, açıkça `simulated:true` / `synthetic:true` / `not_evidence:true` etiketli **Saldırı Zinciri Tatbikatı** modülüdür; bu modül gerçek saldırı yapmaz ve ayrı tatbikat raporu üretir.
 
 ---
 
@@ -45,7 +45,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 
 ---
 
-## 3. Sekmeler (48 Sekme)
+## 3. Sekmeler (49 Sekme)
 
 ### 3.1 İzleme
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -97,6 +97,7 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **Terminal** | Gerçek PowerShell/WSL komutları ve komut geçmişi | Komut geçmişi rapora girer |
 | **Pentest** | Pentest aracı durumu, kurulumu ve akışı | Araç yolları `ExecutableFinder` ile çözülür |
 | **Shannon AI** | Keygraph Shannon AI pentester'ı harici CLI (Node 22+/Docker) olarak çalıştırır, canlı çıktı/SARIF bulguları/rapor | AGPL-3.0; `consent`+`authorized` + kapsamda `exploit` yetkisi; AI anahtarı yalnız sunucu ortamından |
+| **Saldırı Tatbikatı** | Sentetik masa başı saldırı zinciri: karma senaryo, AiTM/oturum çerezi, MFA push yorgunluğu/OTP, SIM swap; adım seçimleriyle engelleme/tespit simülasyonu ve aksiyon planı | Gerçek saldırı/trafik/kimlik bilgisi toplama yok; `simulated:true`, `synthetic:true`, `not_evidence:true`; `consent`+`authorized` + `AuthzScope 'scan'` (varsayılan yetkili hedef `92.45.62.51`); ayrı tatbikat raporu, 53 bölümlük gerçek rapora yazılmaz |
 
 ### 3.5 OSINT
 | Sekme | Ne yapar | Not / Gereksinim |
@@ -117,11 +118,11 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 | **Hash Cracking** | MD5/SHA aileleri için yerel sözlük denemesi | Harici servis yok; bcrypt/argon2 desteklenmez |
 | **Wireless** | `netsh wlan` / `airport` / `nmcli` ile salt-okunur ağ taraması | Deauth/handshake yok |
 | **Ters Proxy** | Kurulu nginx/caddy/haproxy/mitmproxy/socat/traefik keşfi, güvenli plan üretimi ve yerleşik sabit-hedefli yerel ters proxy başlatma/durdurma | Yalnızca `127.0.0.1` bind; tek sabit upstream; `AuthzScope 'scan'` + `consent`+`authorized`; CONNECT/mutlak URL reddi; metadata/link-local engeli; audit log |
-| **Bölüm Kılavuzu** | 48 sekmenin amacı, adımları, gereksinimleri ve güvenlik sınırları; arama/grup filtresi ve "Sekmeye git" atlama | Yerel statik içerik (`GET /api/guide/sections`); ağa çıkmaz |
+| **Bölüm Kılavuzu** | 49 sekmenin amacı, adımları, gereksinimleri ve güvenlik sınırları; arama/grup filtresi ve "Sekmeye git" atlama | Yerel statik içerik (`GET /api/guide/sections`); ağa çıkmaz |
 
 ### 3.7 Tüm Bölümler Nasıl Kullanılır?
 
-Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`data-tab="rehber"`, `GET /api/guide/sections`) panelinde aranabilir kartlar halinde sunulur. Aşağıdaki tablo 48 sekmenin tamamı için hızlı başvuru rehberidir; ayrıntılı adımlar ve güvenlik sınırları `lib/network_analyzer/section_guide.rb` içindeki tek kaynaktan gelir.
+Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`data-tab="rehber"`, `GET /api/guide/sections`) panelinde aranabilir kartlar halinde sunulur. Aşağıdaki tablo 49 sekmenin tamamı için hızlı başvuru rehberidir; ayrıntılı adımlar ve güvenlik sınırları `lib/network_analyzer/section_guide.rb` içindeki tek kaynaktan gelir.
 
 | # | Sekme (anahtar) | Grup | Amaç / nasıl kullanılır | Güvenlik sınırı |
 |---|---|---|---|---|
@@ -172,7 +173,8 @@ Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`dat
 | 45 | **Hash Cracking** (`hashcrack`) | Araçlar / Rapor | MD5/SHA aileleri için yerel sözlük ve basit kural tabanlı hash denemesi. Adımlar: Hash türünü ve değerini girin. Yerleşik veya config/wordlists/*.txt kelimelerini kullanın. Sonucu inceleyin. | Harici servis/rainbow table yoktur; yalnızca yerel deneme. |
 | 46 | **Wireless** (`wireless`) | Araçlar / Rapor | netsh wlan / airport / nmcli ile salt okunur kablosuz ağ taraması ve açık/WEP risk işaretlemesi. Adımlar: "Tara" düğmesine basın. Arayüz ve ağ listesini inceleyin. Açık/WEP ağları risk olarak değerlendirin. | Deauth/handshake/PMKID/enjeksiyon/parola denemesi yoktur. |
 | 47 | **Ters Proxy** (`proxy`) | Araçlar / Rapor | Kurulu ters proxy araçlarını keşfeder, güvenli yapılandırma planı üretir ve yerleşik sabit-hedefli yerel ters proxy’yi 127.0.0.1 üzerinde başlatır/durdurur. Adımlar: Kurulu araç durumunu görüntüleyin. Upstream host/port ve dinleme portunu girin. Onay kutusunu işaretleyip plan üretin. İsterseniz yerleşik proxy’yi başlatın/durdurun; durumu izleyin. | Açık/forward proxy değildir; CONNECT ve mutlak URL reddedilir; cloud metadata/link-local upstream engellenir; her başlatma/durdurma audit log’a yazılır. |
-| 48 | **Bölüm Kılavuzu** (`rehber`) | Araçlar / Rapor | Tüm sekmelerin ne işe yaradığını, adım adım nasıl kullanılacağını, gereksinimlerini ve güvenlik sınırlarını tek yerde gösterir. Adımlar: Arama kutusuna sekme/konu yazın. Grup filtresiyle daraltın. “Sekmeye git” ile ilgili bölüme atlayın. | Ağa çıkmaz; yalnızca kullanım bilgisi sunar. |
+| 48 | **Saldırı Tatbikatı** (`drill`) | Saldırı / Test | Çok aşamalı sentetik saldırı zinciri tatbikatı: karma senaryo, AiTM/oturum çerezi, MFA push yorgunluğu/OTP ve SIM swap vektörlerini masa başı olarak yaşatır; savunma kontrollerine göre engelleme/tespit simülasyonu ve aksiyon planı üretir. Adımlar: Senaryoyu ve yetkili hedefi seçin (varsayılan 92.45.62.51). Mevcut olduğunu düşündüğünüz savunma kontrollerini işaretleyin. consent + authorized kutularını işaretleyip "Tatbikatı Başlat"a basın. Her adımda sentetik saldırgan yolunu seçin; zincir sonucu ve risk puanını izleyin. Aksiyon planını inceleyip JSON/HTML tatbikat raporunu indirin. | Gerçek saldırı, ağ trafiği, kimlik bilgisi/OTP/oturum çerezi toplama yoktur. Çıktılar `simulated:true`, `synthetic:true`, `not_evidence:true` etiketlidir; gerçek EvidenceStore/53 bölümlük rapora yazılmaz, yalnızca ayrı tatbikat raporu üretilir. |
+| 49 | **Bölüm Kılavuzu** (`rehber`) | Araçlar / Rapor | Tüm sekmelerin ne işe yaradığını, adım adım nasıl kullanılacağını, gereksinimlerini ve güvenlik sınırlarını tek yerde gösterir. Adımlar: Arama kutusuna sekme/konu yazın. Grup filtresiyle daraltın. “Sekmeye git” ile ilgili bölüme atlayın. | Ağa çıkmaz; yalnızca kullanım bilgisi sunar. |
 
 ---
 
@@ -323,7 +325,7 @@ curl -X POST http://127.0.0.1:4567/api/shannon/cancel/<task_id>
 # Kimlik kasası durumu (şifreleme/izin bilgisi; şifre döndürmez)
 curl http://127.0.0.1:4567/api/credentialed/status
 
-# Bölüm kılavuzu (48 sekme; yerel statik)
+# Bölüm kılavuzu (49 sekme; yerel statik)
 curl http://127.0.0.1:4567/api/guide/sections
 curl http://127.0.0.1:4567/api/guide/section/monitor
 
@@ -358,6 +360,16 @@ curl -X POST http://127.0.0.1:4567/api/proxy/start \
   -d '{"upstream_host":"127.0.0.1","upstream_port":3000,"listen_port":8088,"consent":true,"authorized":true}'
 curl -X POST http://127.0.0.1:4567/api/proxy/stop \
   -H 'Content-Type: application/json' -d '{}'
+
+# Saldırı Zinciri Tatbikatı (sentetik; gerçek saldırı yok; kanıt havuzuna yazılmaz)
+curl http://127.0.0.1:4567/api/drill/status
+curl -X POST http://127.0.0.1:4567/api/drill/start \
+  -H 'Content-Type: application/json' \
+  -d '{"scenario":"all","target":"92.45.62.51","controls":{"fido2_passkeys":true},"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/drill/answer \
+  -H 'Content-Type: application/json' \
+  -d '{"run_id":"<run_id>","step_id":"s1","choice":"email_lure","consent":true,"authorized":true}'
+curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
 ```
 
 ### Shannon AI Pentester Entegrasyonu
@@ -407,8 +419,8 @@ curl -X POST http://127.0.0.1:4567/api/proxy/stop \
 
 ## 10. Doğrulama Kapsamı ve Sınırlamalar
 
-- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 48 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
-- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
+- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 49 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
+- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `attack_drill_test.rb` (sentetik tatbikat senaryoları, onay/kapsam kapıları, adım dalları, aksiyon planı, ayrı JSON/HTML rapor, kanıt havuzuna yazılmama), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
 - **Linux/macOS:** Kurulum planları (`winget/choco/WSL/apt-get/dnf/pacman/zypper/apk/brew`), doğru komut/argv/alternatif/yetki bayrakları simüle OS testleriyle doğrulandı; binary keşfi `ExecutableFinder` ile işletim sistemi bağımsız yazıldı. Bu makinede Linux/macOS çalışma zamanı bulunmadığı için buralarda canlı kurulum testi yapılmamıştır.
 - **Shannon:** Bu makinede Node 24 ve npx var; Docker daemon ve AI sağlayıcı anahtarı bulunmadığı için gerçek Shannon çalıştırması yapılmadı; durum `runnable:false` ve eksik listesi doğru döndü. Onay/kapsam kapıları, argv üretimi ve SARIF ayrıştırması birim testleriyle; süreç başlatma, canlı çıktı, iptal, artefakt toplama ve rapor havuzuna aktarım ise sahte CLI (`test/shannon_e2e_test.rb`) ile uçtan uca doğrulandı.
 - **Bilinen ortam sınırları:** Bu makinede WSL Ubuntu diski bozuk (`D:\UbuntuDosyalari\ext4.vhdx` yok), yönetici yetkisi yok, `tshark/tcpdump/testssl.sh/wkhtmltopdf` kurulu değil; ilgili bölümler doğru uyarı/komutla `manual`/`unavailable` döndürür. YARA yeniden kurulum testi için kurulu bırakılmıştır (katalogda `nmap` + `yara` = 2/36 kurulu).
@@ -422,4 +434,5 @@ curl -X POST http://127.0.0.1:4567/api/proxy/stop \
 - Shannon AGPL-3.0 lisanslı harici bir bileşendir ve ayrı bir süreç olarak çağrılır; kullanımında Shannon'un lisans koşulları geçerlidir.
 - DestroyList/PhishDestroy API'si anahtarsız/ücretsizdir; kendi listeleri CC0 1.0, topluluk kaynakları upstream lisanslarına tabidir; örnek istemci kodu MIT (`Copyright (c) 2019 PhishDestroy`) olarak belgelenmiştir. Yeniden dağıtım için tam feed + delta akışı kullanılmalıdır.
 - 2FA/MFA modülü yalnızca kişinin kendi hesabının defansif hijyen denetimidir; üçüncü kişi hesaplarına izinsiz erişim, brute-force veya kimlik bilgisi toplama amacıyla kullanılamaz.
+- Saldırı Zinciri Tatbikatı yalnızca sentetik masa başı simülasyondur: gerçek kimlik avı, OTP/çerez toplama, SIM swap veya saldırı trafiği üretmez; çıktıları gerçek bulgu/kanıt değildir. Yine de yalnızca yetkili kapsam ve açık onayla (`consent`+`authorized`) kullanılmalıdır.
 - Tüm saldırı/test modülleri yalnızca yazılı yetkiniz bulunan hedeflerde ve `Yetki/Kimlik` kapsamı + açık onay kapılarıyla kullanılmalıdır.

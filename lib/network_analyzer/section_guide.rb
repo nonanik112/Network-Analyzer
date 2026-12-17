@@ -340,6 +340,13 @@ module NetworkAnalyzer
         safety: 'Açık/forward proxy değildir; CONNECT ve mutlak URL reddedilir; cloud metadata/link-local upstream engellenir; her başlatma/durdurma audit log’a yazılır.'
       },
       {
+        key: 'drill', label: 'Saldırı Tatbikatı', group: 'Saldırı / Test',
+        purpose: 'Çok aşamalı sentetik saldırı zinciri tatbikatı: karma senaryo, AiTM/oturum çerezi, MFA push yorgunluğu/OTP ve SIM swap vektörlerini masa başı olarak yaşatır; savunma kontrollerine göre engelleme/tespit simülasyonu ve aksiyon planı üretir.',
+        steps: ['Senaryoyu ve yetkili hedefi seçin (varsayılan 92.45.62.51).', 'Mevcut olduğunu düşündüğünüz savunma kontrollerini işaretleyin.', 'consent + authorized kutularını işaretleyip "Tatbikatı Başlat"a basın.', 'Her adımda sentetik saldırgan yolunu seçin; zincir sonucu ve risk puanını izleyin.', 'Aksiyon planını inceleyip JSON/HTML tatbikat raporunu indirin; önerilen gerçek doğrulamaları ayrı çalıştırın.'],
+        requirements: ['consent + authorized; hedef AuthzScope kapsamında olmalı (varsayılan 92.45.62.51). Ek araç/ağ erişimi gerekmez.'],
+        safety: 'Gerçek saldırı, ağ trafiği, kimlik bilgisi/OTP/oturum çerezi toplama yoktur. Çıktılar simulated:true, synthetic:true, not_evidence:true etiketlidir; gerçek EvidenceStore/53 bölümlük rapora yazılmaz, yalnızca ayrı tatbikat raporu üretilir.'
+      },
+      {
         key: 'rehber', label: 'Bölüm Kılavuzu', group: 'Araçlar / Rapor',
         purpose: 'Tüm sekmelerin ne işe yaradığını, adım adım nasıl kullanılacağını, gereksinimlerini ve güvenlik sınırlarını tek yerde gösterir.',
         steps: ['Arama kutusuna sekme/konu yazın.', 'Grup filtresiyle daraltın.', '“Sekmeye git” ile ilgili bölüme atlayın.'],

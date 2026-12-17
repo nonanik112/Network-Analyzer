@@ -2,7 +2,7 @@
 
 Ruby tabanlı ağ analizi ve güvenlik değerlendirme aracı. Hem CLI hem web dashboard sunar.
 
-> **Türkçe Kullanım Kılavuzu:** Tüm 48 sekme, Kurulum sekmesi (Windows/Linux/macOS), şifreli kimlik kasası, `.nessus` içe aktarma, Shannon AI entegrasyonu, 2FA/MFA defansif denetimi, DestroyList Threat Intelligence, güvenli ters proxy, Bölüm Kılavuzu, ileri seviye modüller ve rapor/PDF akışı için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir; **Bölüm Kılavuzu** sekmesi 48 sekmenin tamamını aranabilir kartlarla sunar.
+> **Türkçe Kullanım Kılavuzu:** Tüm 49 sekme, Kurulum sekmesi (Windows/Linux/macOS), şifreli kimlik kasası, `.nessus` içe aktarma, Shannon AI entegrasyonu, 2FA/MFA defansif denetimi, DestroyList Threat Intelligence, güvenli ters proxy, sentetik Saldırı Zinciri Tatbikatı, Bölüm Kılavuzu, ileri seviye modüller ve rapor/PDF akışı için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir; **Bölüm Kılavuzu** sekmesi 49 sekmenin tamamını aranabilir kartlarla sunar.
 
 ## Giriş Noktaları
 
@@ -66,7 +66,8 @@ bundle install --with optional
 | 2FA / MFA Defansif Denetim (`mfa_auditor.rb`) | Kullanıcının **kendi hesabının** TOTP/otpauth yapılandırmasını denetler: Base32 çözme, RFC 4226/6238 öz-testi, secret gücü/entropisi, algoritma/hane/periyot, ±1 pencereli kod doğrulama, bulgular/skor/not. Secret ve kod yanıta/log'a/rapora yazılmaz; üçüncü kişi saldırısı/brute-force yok. `consent`+`authorized`; `GET /api/mfa/status`, `GET /api/mfa/playbook`, `POST /api/mfa/audit`. Detay: `docs/mfa_audit.md` |
 | DestroyList Threat Intelligence (`destroy_list.rb`) | [DestroyList/PhishDestroy](https://api.destroy.tools/) anahtarsız/ücretsiz API'sinin Ruby uyarlaması: check (brief dahil), bulk, search, investigate, intel, intel-search, similar, campaign, feed, delta, health, stats, feeds. Sabit HTTPS taban adres; `consent`+`authorized`; yanıtlar `untrusted:true`+`safe_guarantee:false` ve sanitize edilir; URL/domain otomatik ziyaret edilmez; hata/429/410/503 temiz hüküm sayılmaz. Başarılı check/bulk/investigate/intel sonuçları `threat` rapor bölümüne girer (rapor 53 bölüm). Detay: `docs/destroylist.md` |
 | Ters Proxy (`reverse_proxy.rb` + `reverse_proxy_worker.rb`) | Kurulu nginx/caddy/haproxy/mitmproxy/socat/traefik keşfi (gerçek yol/sürüm), güvenli plan/snippet üretimi ve yerleşik sabit-hedefli HTTP ters proxy çalışanı. Dinleme daima `127.0.0.1`; açık/forward proxy değil; CONNECT/mutlak URL reddi; upstream `AuthzScope 'scan'` + `consent`+`authorized`; metadata/link-local engeli; 32 KB başlık / 2 MB gövde sınırı; audit log. `/api/proxy/status|plan|start|stop`. Detay: `docs/reverse_proxy.md` |
-| Bölüm Kılavuzu (`section_guide.rb`) | 48 sekmenin amacı, adımları, gereksinimleri ve güvenlik sınırları tek yerel statik kaynakta; arama/grup filtresi ve sekmeye atlama. `GET /api/guide/sections`, `GET /api/guide/section/:key`; ağa çıkmaz. |
+| Saldırı Zinciri Tatbikatı (`attack_drill.rb` + `drill.js`) | **Sentetik, masa başı** saldırı zinciri tatbikatı: çok aşamalı karma senaryo, AiTM kimlik avı + oturum çerezi, MFA push yorgunluğu/OTP ele geçirme ve SIM swap vektörleri. Kullanıcı senaryo adımlarında sentetik saldırgan yolunu seçer; işaretlediği savunma kontrollerine göre her adım **engellendi / tespit edildi / geçti** olarak değerlendirilir, zincir sonucu, risk puanı ve öncelikli aksiyon planı üretilir. **Gerçek saldırı, ağ trafiği, kimlik bilgisi/OTP/oturum çerezi toplama yoktur**; çıktılar `simulated:true`, `synthetic:true`, `not_evidence:true` etiketlidir ve gerçek EvidenceStore/53 bölümlük rapora yazılmaz. `consent`+`authorized` + `AuthzScope 'scan'` kapsamı gerekir (varsayılan yetkili hedef `92.45.62.51`); ayrı JSON/HTML tatbikat raporu. `/api/drill/status|runs|start|answer|run/:id|report/:id|reset`. Detay: `docs/attack_drill.md` |
+| Bölüm Kılavuzu (`section_guide.rb`) | 49 sekmenin amacı, adımları, gereksinimleri ve güvenlik sınırları tek yerel statik kaynakta; arama/grup filtresi ve sekmeye atlama. `GET /api/guide/sections`, `GET /api/guide/section/:key`; ağa çıkmaz. |
 | OsintHunter (`osint_hunter.rb` + `osint_hunter/*`) | [letox4/OsintHunter](https://github.com/letox4/OsintHunter) (MIT) işlevlerinin Ruby uyarlaması; **web arayüzü + API**. `username`, `social`, `domain`, `ip`, `email`, `websearch`, `person` modları. Anahtarsız çekirdek gerçek HTTP/DNS/RDAP/crt.sh/Cert Spotter/RIPE Stat/ip-api verisi kullanır; `SERPER_API_KEY`, `BRAVE_API_KEY`, `HIBP_API_KEY`, `ABUSEIPDB_API_KEY`, `SHODAN_API_KEY`, `VIRUSTOTAL_API_KEY` varsa ek kaynaklar devreye girer. Üçüncü taraf sorgular yalnızca `consent:true` + `authorized:true` ile çalışır, her çalıştırma `log/authorized_actions.jsonl` dosyasına yazılır. Kaynak/araç yoksa sahte sonuç üretmez; `unavailable`/`unknown` döner. Site listesi: `config/osint_sites.json` |
 | NetSoc OSINT (`osint_hunter/social.rb`) | [XDeadHackerX/NetSoc_OSINT](https://github.com/XDeadHackerX/NetSoc_OSINT) işlevinin bağımsız Ruby uyarlaması: kullanıcı adını sosyal platformlarda (GitHub, Reddit, Mastodon, Bluesky, Telegram, YouTube, Twitch, Pinterest, TikTok, Instagram vb.) arar. Yalnızca gerçek HTTP yanıtı; bot engeli/zaman aşımı `unknown`, kesin yokluk `not_found`. Onay kapısı aynıdır. `POST /api/osinthunter/social` veya **NetSoc OSINT** sekmesi |
 | Sniffnet (`sniffnet_lite.rb`) | [GyulyVGC/Sniffnet](https://github.com/GyulyVGC/sniffnet) (Apache-2.0/MIT) işlevinin salt okunur Ruby özeti: yerel arayüzler, aktif TCP/UDP bağlantıları, dinleyen portlar, uzak host dağılımı, protokol dağılımı, yakalama ve bant genişliği durumu. Harici istek/paket enjeksiyonu yok. `GET /api/sniffnet/overview` veya **Sniffnet** sekmesi |
@@ -160,7 +161,7 @@ curl http://127.0.0.1:4567/api/osinthunter/recent?limit=20
 
 ### Yeni güvenlik araçları (Sniffnet, NetSoc, Remote Admin, XSS, Stego, Hash, Wireless)
 
-Tümü **localhost** üzerinde çalışır; harici CDN/tile/font yüklenmez (Chart.js yerel kopyadır). Arayüzde üst menüdeki **☰ Bölümler** seçicisiyle 42 sekmeye doğrudan atlanabilir.
+Tümü **localhost** üzerinde çalışır; harici CDN/tile/font yüklenmez (Chart.js yerel kopyadır). Arayüzde üst menüdeki **☰ Bölümler** seçicisiyle 49 sekmeye doğrudan atlanabilir.
 
 ```bash
 # Sniffnet — salt okunur yerel trafik özeti
@@ -307,21 +308,23 @@ ruby app.rb --port=4567
 - Canlı çıktı WebSocket/`status` ile izlenir; tamamlanan çalışmaların SARIF bulguları Findings havuzuna ve rapora aktarılır, artefaktlar (PDF/MD/JSON/SARIF) listelenir.
 - Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`); sahte CLI ile gerçek süreç yaşam döngüsü (canlı çıktı, iptal, SARIF → bulgu, rapor havuzu) `ruby test/shannon_e2e_test.rb` (Rake: `test_shannon_e2e`) ile doğrulanır.
 
-### Yeni özellikler: 2FA/MFA, DestroyList TI, Ters Proxy, Bölüm Kılavuzu
+### Yeni özellikler: 2FA/MFA, DestroyList TI, Ters Proxy, Saldırı Tatbikatı, Bölüm Kılavuzu
 - **2FA / MFA** (`lib/network_analyzer/mfa_auditor.rb`, `POST /api/mfa/audit`): yalnızca kendi hesabınızın TOTP hijyen denetimi; secret ve kod asla yanıt/log/rapora yazılmaz. Ayrıntı: `docs/mfa_audit.md`.
 - **DestroyList TI** (`lib/network_analyzer/destroy_list.rb`, `/api/destroy/*`): anahtarsız API; tüm sorgular `consent`+`authorized`; güvenilmeyen yanıtlar sanitize edilir; hatalar temiz verdict sayılmaz. Ayrıntı: `docs/destroylist.md`.
 - **Ters Proxy** (`lib/network_analyzer/reverse_proxy.rb` + `reverse_proxy_worker.rb`, `/api/proxy/*`): yalnızca `127.0.0.1` bind, sabit upstream, onay + `AuthzScope 'scan'`, açık proxy/CONNECT/mutlak URL yok. Ayrıntı: `docs/reverse_proxy.md`.
-- **Bölüm Kılavuzu** (`lib/network_analyzer/section_guide.rb`, `/api/guide/*`): 48 sekmenin kullanımı; arayüzde `rehber` sekmesi.
-- Testler: `destroy_list_test.rb`, `mfa_audit_test.rb`, `reverse_proxy_test.rb` (Rake: `test_destroy_list`, `test_mfa_audit`, `test_reverse_proxy`).
+- **Saldırı Zinciri Tatbikatı** (`lib/network_analyzer/attack_drill.rb`, `/api/drill/*`, `drill` sekmesi): sentetik masa başı tatbikat; gerçek saldırı/trafik/kimlik bilgisi toplama yok, `simulated:true`/`synthetic:true`/`not_evidence:true`, ayrı rapordur ve 53 bölümlük gerçek rapora karışmaz. Ayrıntı: `docs/attack_drill.md`.
+- **Bölüm Kılavuzu** (`lib/network_analyzer/section_guide.rb`, `/api/guide/*`): 49 sekmenin kullanımı; arayüzde `rehber` sekmesi.
+- Testler: `destroy_list_test.rb`, `mfa_audit_test.rb`, `reverse_proxy_test.rb`, `attack_drill_test.rb` (Rake: `test_destroy_list`, `test_mfa_audit`, `test_reverse_proxy`, `test_attack_drill`).
 
 ### Birim Testleri ve CI
-- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır; OSINT/OsintHunter kapıları ve kanıt filtresi için `test/osint_test.rb` (Rake: `test_osint`), LE/BE pcap ayrıştırma ve hata ayrımı için `test/pcap_test.rb` (Rake: `test_pcap`), dosya analizinde hata/kısmi başarı ayrımı için `test/file_analyzer_test.rb` (Rake: `test_file_analyzer`), yeni modüller için `test/destroy_list_test.rb`, `test/mfa_audit_test.rb`, `test/reverse_proxy_test.rb` dosyalarını da kapsar.
+- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır; OSINT/OsintHunter kapıları ve kanıt filtresi için `test/osint_test.rb` (Rake: `test_osint`), LE/BE pcap ayrıştırma ve hata ayrımı için `test/pcap_test.rb` (Rake: `test_pcap`), dosya analizinde hata/kısmi başarı ayrımı için `test/file_analyzer_test.rb` (Rake: `test_file_analyzer`), yeni modüller için `test/destroy_list_test.rb`, `test/mfa_audit_test.rb`, `test/reverse_proxy_test.rb`, `test/attack_drill_test.rb` dosyalarını da kapsar.
 - `.github/workflows/ci.yml`: Ubuntu / Windows / macOS matrisinde birim testleri + değişen Ruby dosyalarının `ruby -c` sözdizimi kontrolü.
 
 ### Lisans ve Etik Not
 - NetAnalyzer PRO üçüncü taraf yazılımların lisans korumasını kırma, lisans anahtarı üretme veya lisans doğrulamasını devre dışı bırakma özelliği **içermez** ve bu tür talepler desteklenmez.
 - Yasal alternatifler: üreticiyle kurumsal/toplu lisans görüşmesi, açık kaynak alternatifler, lisans uyum/SBOM envanteri veya üreticiden izinli güvenlik değerlendirmesi.
 - Shannon AGPL-3.0 lisanslı harici bir bileşendir; DestroyList listeleri CC0 1.0 (topluluk upstream lisanslarına tabidir), örnek istemci kodu MIT (`Copyright (c) 2019 PhishDestroy`); tüm test modülleri yalnızca yazılı yetkiniz olan hedeflerde, kapsam ve açık onay kapılarıyla kullanılmalıdır.
+- Saldırı Zinciri Tatbikatı yalnızca sentetik masa başı simülasyondur; gerçek kimlik avı/OTP/çerez toplama, SIM swap veya saldırı trafiği üretmez, çıktıları gerçek bulgu değildir.
 
 ## Lisans
 

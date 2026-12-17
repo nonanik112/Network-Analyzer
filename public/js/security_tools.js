@@ -57,7 +57,7 @@
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
     'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus'],
     'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'mfa', 'assets', 'malware', 'dr', 'impact'],
-    'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon'],
+    'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon', 'drill'],
     'OSINT': ['osint', 'osinthunter', 'netsoc', 'destroy'],
     'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless', 'proxy', 'rehber']
   };
@@ -85,6 +85,7 @@
     if (key === 'mfa') { window.loadMfaStatus?.(); window.loadMfaPlaybook?.(); }
     if (key === 'destroy') window.loadDestroyStatus?.();
     if (key === 'proxy') window.loadProxyStatus?.();
+    if (key === 'drill') { window.loadDrillStatus?.(); window.loadDrillRuns?.(); }
     if (key === 'rehber') window.loadSectionGuide?.();
     window.scrollTo(0, 0);
   }

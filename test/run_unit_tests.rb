@@ -16,6 +16,7 @@ tests = %w[
   test/destroy_list_test.rb
   test/mfa_audit_test.rb
   test/reverse_proxy_test.rb
+  test/attack_drill_test.rb
   test/frontend_contract_test.rb
 ]
 
