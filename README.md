@@ -2,7 +2,7 @@
 
 Ruby tabanlı ağ analizi ve güvenlik değerlendirme aracı. Hem CLI hem web dashboard sunar.
 
-> **Türkçe Kullanım Kılavuzu:** Tüm 51 sekme, Kurulum sekmesi (Windows/Linux/macOS), şifreli kimlik kasası, `.nessus` içe aktarma, Shannon AI entegrasyonu, 2FA/MFA defansif denetimi, DestroyList Threat Intelligence, güvenli ters proxy, Bilgi Toplama Tabanı, Saldırı Tabanı, sentetik Saldırı Zinciri Tatbikatı, Bölüm Kılavuzu, ileri seviye modüller ve rapor/PDF akışı için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir; **Bölüm Kılavuzu** sekmesi 51 sekmenin tamamını aranabilir kartlarla sunar.
+> **Türkçe Kullanım Kılavuzu:** Tüm 51 sekme, Kurulum sekmesi (Windows/Linux/macOS), sistem hazırlık kontrolü, şifreli kimlik kasası, `.nessus` içe aktarma, Shannon AI entegrasyonu, 2FA/MFA defansif denetimi, DestroyList Threat Intelligence, güvenli ters proxy, Bilgi Toplama Tabanı, Saldırı Tabanı, sentetik Saldırı Zinciri Tatbikatı, Bölüm Kılavuzu, ileri seviye modüller ve rapor/PDF akışı için [`KULLANIM_KILAVUZU.md`](KULLANIM_KILAVUZU.md) dosyasına bakın. Çalışan dashboard'da `http://127.0.0.1:4567/guide` adresi de aynı kılavuzu gösterir; **Bölüm Kılavuzu** sekmesi 51 sekmenin tamamını aranabilir kartlarla sunar. Platform farkları ve "hangi özellik ne kurulum ister" tablosu için [`docs/platform_setup.md`](docs/platform_setup.md).
 
 ## Giriş Noktaları
 
@@ -14,8 +14,17 @@ Ruby tabanlı ağ analizi ve güvenlik değerlendirme aracı. Hem CLI hem web da
 
 ## Kurulum
 
+Tek tık başlatıcılar (Ruby ve eksik gem'leri kontrol eder, dashboard'u başlatır):
+
+- Windows: `baslat.bat` (çift tık veya `baslat.bat --port 4599`)
+- Linux: `./baslat.sh` (veya `bash baslat.sh`)
+- macOS: `baslat.command` (Finder'da çift tık)
+
+Elle kurulum:
+
 ```bash
 bundle install
+bundle exec ruby bin/netanalyzer dashboard
 ```
 
 Opsiyonel bağımlılıklar (packetfu, pcaprub, rumale) için:
@@ -23,6 +32,8 @@ Opsiyonel bağımlılıklar (packetfu, pcaprub, rumale) için:
 ```bash
 bundle install --with optional
 ```
+
+Detaylı platform notları, her özelliğin ne gerektirdiği ve sık görülen "neden yok?" durumları: [`docs/platform_setup.md`](docs/platform_setup.md). Kurulum sekmesindeki **🧪 Sistem Hazırlık Kontrolü** paneli (`GET /api/system/preflight`) Ruby, gem'ler, canlı yakalama, PDF motoru ve harici araçların bu makinedeki gerçek durumunu gösterir; eksik olanı "hazır" göstermez, ağa çıkmaz.
 
 ## Gerçek Yetenek Matrisi (dashboard_server.rb)
 
@@ -83,6 +94,7 @@ bundle install --with optional
 | DHCP (`dhcp.rb`) | DHCP durumu Windows `Get-NetIPInterface`, Linux `nmcli`, macOS `ipconfig getpacket` ve gerçek lease dosyasından okunur; kanıt yoksa `is_dhcp:null`, `status:unavailable`. Sunucu yalnızca gerçek lease kaydı veya broadcast DHCP Discover ile gelen gerçek Offer ile doğrulanır. Sabit subnet listesi, timeout=yokol iddiası ve gateway=DHCP varsayımı kaldırıldı; ek yanıtlayıcılar `unauthorized` diye ilan edilmez |
 | Report | Gerçek sınıf metotları çağrılır |
 | Yetki kapısı (`authz_scope.rb`) | `config/authorized_scope.json` içindeki IP/CIDR/hostname + eylem allowlist'i dışındaki hedefler **fail-closed** reddedilir; her eylem `log/authorized_actions.jsonl` dosyasına yazılır |
+| Sistem Hazırlık Kontrolü (`system_preflight.rb`) | Sahaya çıkmadan önce salt-okunur gerçek kontrol: Ruby sürümü, gerekli gem'ler, canlı paket yakalama (tshark/Npcap, tcpdump, pktmon + yetki), PDF motoru, yönetici yetkisi, paket yöneticileri ve 36 araçlık katalogdan kurulu/eksik envanteri. Ağ çağrısı yapmaz, hiçbir şey kurmaz, eksik olanı "hazır" göstermez. `GET /api/system/preflight`, Kurulum sekmesi paneli. Detay: `docs/platform_setup.md` |
 | Offline CVE (`cve_engine.rb`) | NVD 2.0 JSON akışından gerçek CPE sürüm aralığı eşleştirmesi + CVSS; akış yoksa `available:false`, örnek CVE yok |
 | Derin sondalar (`deep_probes.rb`) | Gerçek HTTP OPTIONS/TRACE, TLS sürüm/cipher el sıkışması, SMB1 Negotiate SecurityMode, varsayılan kimlik denemeleri; yanıt alınmazsa `verified:false` |
 | Gerçek araçlar (`tool_integration.rb`) | `nmap`, `nuclei`, `masscan`, `nikto`, `testssl.sh` binary'si varsa çalıştırılır ve gerçek çıktı ayrıştırılır; binary yoksa `available:false`. Süre aşımında süreç alt süreçleriyle sonlandırılır ve `reason:"tool_timeout"` döner ("binary yok" denmez). Nmap için varsayılan süre 300 sn'dir |
@@ -282,11 +294,12 @@ ruby app.rb --port=4567
 
 ## Gereksinimler
 
-- Ruby >= 3.0
+- Ruby >= 3.0 (`baslat.bat` / `baslat.sh` / `baslat.command` Ruby yoksa işletim sistemine uygun kurulum komutunu gösterir; gem'leri `bundle install` ile tamamlar)
 - Windows (yerel PowerShell), Linux veya macOS; WSL yalnızca isteğe bağlıdır (WSL içindeki `nmap`/`tcpdump` gibi araçlar için)
 - Yönetici/root yetkisi yalnızca paket yakalama (Npcap/pktmon) ve bazı salt-okunur OS sorguları için gerekir
-- Nmap, Hydra, Nikto vb. pentest araçları (opsiyonel; yoksa ilgili modül fail-closed döner). Windows'ta `winget install -e --id Insecure.Nmap`.
+- Nmap, Hydra, Nikto vb. pentest araçları (opsiyonel; yoksa ilgili modül fail-closed döner). Windows'ta `winget install -e --id Insecure.Nmap`. Kurulum sekmesi 36 araç için işletim sistemine uygun komutu/tek tık kurulumu verir; macOS'ta Homebrew formülü olmayan araçlar için alternatifler belirtilir.
 - Araç yolu işletim sistemine göre otomatik çözülür (`ToolIntegration.which`): önce PATH (`where` / `command -v`), sonra `NMAP_PATH` veya `NETANALYZER_NMAP_PATH` ortam değişkeni, sonra Windows `App Paths` kaydı ve bilinen kurulum dizinleri (`C:\Program Files (x86)\Nmap`, Chocolatey, Scoop), Unix'te `/usr/local/bin`, `/usr/bin`, Homebrew, snap. Kurulum PATH'e eklenmese de Nmap bulunur; yine bulunamazsa panel kurulum komutunu gösterir ve sahte sonuç üretmez. `/api/tools/status` her aracın gerçek yolunu ve sürümünü döndürür.
+- Sahada eksik kalıp kalmadığını görmek için Kurulum sekmesi → **🧪 Sistem Hazırlık Kontrolü** (`GET /api/system/preflight`) çalıştırın; platform bazlı tablo: [`docs/platform_setup.md`](docs/platform_setup.md).
 
 ## Yeni Özellikler
 
@@ -310,6 +323,12 @@ ruby app.rb --port=4567
 - Canlı çıktı WebSocket/`status` ile izlenir; tamamlanan çalışmaların SARIF bulguları Findings havuzuna ve rapora aktarılır, artefaktlar (PDF/MD/JSON/SARIF) listelenir.
 - Test: `ruby test/shannon_runner_test.rb` (Rake: `test_shannon`); sahte CLI ile gerçek süreç yaşam döngüsü (canlı çıktı, iptal, SARIF → bulgu, rapor havuzu) `ruby test/shannon_e2e_test.rb` (Rake: `test_shannon_e2e`) ile doğrulanır.
 
+### Sahada Hızlı Başlangıç ve Sistem Hazırlık Kontrolü (`system_preflight.rb`)
+- `baslat.bat` (Windows), `baslat.sh` (Linux), `baslat.command` (macOS): Ruby kontrolü + `bundle install` + dashboard başlatma + tarayıcı açma. Port seçmek için `--port 4599` eklenir; port doluysa CLI anlaşılır hata verir.
+- `GET /api/system/preflight` ve Kurulum sekmesindeki **🧪 Sistem Hazırlık Kontrolü** paneli: Ruby >= 3.0, 13 gerekli gem, canlı yakalama (tshark/Npcap, tcpdump, pktmon + yetki), PDF motoru, yönetici yetkisi, paket yöneticileri ve 36 araçlık katalogdan kurulu/eksik sayısı. Salt-okunur, ağa çıkmaz, sahte "hazır" üretmez; eksikler için işletim sistemine uygun komut önerir.
+- macOS katalog boşlukları kapatıldı: `rkhunter`/`chkrootkit` brew formülü, `bloodhound` brew cask (`--cask bloodhound`), `ligolo` Go fallback; `dirb` için macOS alternatif notu (`ffuf`/`gobuster`).
+- Ayrıntı ve "hangi özellik ne ister" tablosu: `docs/platform_setup.md`. Test: `ruby test/system_preflight_test.rb` (Rake: `test_preflight`).
+
 ### Yeni özellikler: Bilgi Toplama Tabanı, Saldırı Tabanı, 2FA/MFA, DestroyList TI, Ters Proxy, Saldırı Tatbikatı, Bölüm Kılavuzu
 - **Bilgi Toplama Tabanı** (`lib/network_analyzer/recon_base.rb`, `/api/recon/*`, `recon` sekmesi): yetkili hedefte gerçek, sınırlı, salt-okunur keşif (DNS, port, pasif banner, HTTP/TLS parmak izi); `consent`+`authorized` + `AuthzScope 'scan'`; sahte sonuç yok, hata/ret kayıtları rapora girmez. Ayrıntı: `docs/recon_base.md`.
 - **Saldırı Tabanı** (`lib/network_analyzer/attack_base.rb`, `/api/attack/*`, `attack` sekmesi): yetkili hedefte zararsız doğrulamalar (yönetim yüzeyi, OPTIONS, güvenlik başlıkları, kimlik sınırı, XSS yansıma); exploit/brute-force/phishing/oturum çalma/kalıcılık/veri sızdırma yok; `consent`+`authorized` + `AuthzScope 'vuln'`. Ayrıntı: `docs/attack_base.md`.
@@ -323,7 +342,7 @@ ruby app.rb --port=4567
 - Testler: `recon_base_test.rb`, `attack_base_test.rb`, `destroy_list_test.rb`, `mfa_audit_test.rb`, `reverse_proxy_test.rb`, `attack_drill_test.rb` (Rake: `test_recon_base`, `test_attack_base`, `test_destroy_list`, `test_mfa_audit`, `test_reverse_proxy`, `test_attack_drill`).
 
 ### Birim Testleri ve CI
-- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır; OSINT/OsintHunter kapıları ve kanıt filtresi için `test/osint_test.rb` (Rake: `test_osint`), LE/BE pcap ayrıştırma ve hata ayrımı için `test/pcap_test.rb` (Rake: `test_pcap`), dosya analizinde hata/kısmi başarı ayrımı için `test/file_analyzer_test.rb` (Rake: `test_file_analyzer`), yeni modüller için `test/recon_base_test.rb`, `test/attack_base_test.rb`, `test/destroy_list_test.rb`, `test/mfa_audit_test.rb`, `test/reverse_proxy_test.rb`, `test/attack_drill_test.rb` dosyalarını da kapsar.
+- `ruby test/run_unit_tests.rb` (Rake: `test_units`) tüm harici bağımlılıksız birim testlerini çalıştırır; OSINT/OsintHunter kapıları ve kanıt filtresi için `test/osint_test.rb` (Rake: `test_osint`), LE/BE pcap ayrıştırma ve hata ayrımı için `test/pcap_test.rb` (Rake: `test_pcap`), dosya analizinde hata/kısmi başarı ayrımı için `test/file_analyzer_test.rb` (Rake: `test_file_analyzer`), yeni modüller için `test/recon_base_test.rb`, `test/attack_base_test.rb`, `test/destroy_list_test.rb`, `test/mfa_audit_test.rb`, `test/reverse_proxy_test.rb`, `test/attack_drill_test.rb` ve sistem hazırlığı için `test/system_preflight_test.rb` dosyalarını da kapsar.
 - `.github/workflows/ci.yml`: Ubuntu / Windows / macOS matrisinde birim testleri + değişen Ruby dosyalarının `ruby -c` sözdizimi kontrolü.
 
 ### Lisans ve Etik Not

@@ -8,6 +8,18 @@ Bu kılavuz NetAnalyzer PRO web dashboard'unun tüm bölümlerini, **Kurulum** s
 
 ## 1. Hızlı Başlangıç
 
+### Tek tık başlatıcılar (önerilen)
+
+| Platform | Dosya | Kullanım |
+|---|---|---|
+| Windows | `baslat.bat` | Çift tıklayın. Ruby yoksa kurulum komutunu gösterir; `bundle check` / `bundle install` ile gem'leri tamamlar ve dashboard'u başlatıp tarayıcıyı açar. Farklı port: `baslat.bat --port 4599` |
+| Linux | `baslat.sh` | `chmod +x baslat.sh && ./baslat.sh` (veya `bash baslat.sh`). Ruby yoksa dağıtıma uygun komutu (`ruby-full`, `ruby`, vb.) yazar; Bundler + `bundle install` sonrası dashboard'u başlatır |
+| macOS | `baslat.command` | Finder'da çift tıklayın (gerekirse `chmod +x baslat.command`). Ruby yoksa `brew install ruby` / `xcode-select --install` yönlendirmesi verir; Bundler + `bundle install` sonrası dashboard'u başlatır |
+
+Başlatıcılar yalnızca **Ruby gem bağımlılıklarını** otomatik kurar; Ruby'nin kendisi ve harici güvenlik araçları (nmap, hydra, nuclei vb.) işletim sistemi paket yöneticisiyle kurulur. Ruby yoksa kursa bile terminali kapatıp açmak gerekebilir. Gem'ler `Gemfile.lock` üzerinden kurulur; internet yoksa mevcut gem'lerle denemeye devam edilir ve eksikler açıkça yazılır.
+
+### Elle başlatma
+
 ```powershell
 # Bağımlılıklar (ilk kurulumda)
 bundle install
@@ -19,7 +31,11 @@ bundle exec ruby bin/netanalyzer dashboard
 bundle exec ruby bin/netanalyzer dashboard --port 4599
 ```
 
+Port 4567 doluysa CLI anlaşılır bir hata verir ve `--port 4599` gibi farklı bir port seçmenizi söyler (`bundle`/gem eksikse `bin/netanalyzer` stack trace basmadan `bundle install` ya da `baslat.*` kullanmanızı önerir).
+
 Tarayıcıda `http://127.0.0.1:4567` (veya seçtiğiniz port) adresini açın. İlk açılışta dashboard yerel ağ arayüzünü, ARP tablosunu ve denetim kapsamını yükler.
+
+Platform bazlı "hangi özellik ne kurulum ister", "neden yok?" tablosu ve yasal hazırlık notları için ayrıca [`docs/platform_setup.md`](docs/platform_setup.md) dosyasına bakın.
 
 Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 
@@ -42,6 +58,19 @@ Kılavuzun bu dosyadaki kopyasına dashboard içinden de erişebilirsiniz:
 4. **Audit log:** Yetkili işlemler `log/authorized_actions.jsonl`, etki onayları `log/impact_authorization.jsonl` dosyasına yazılır.
 5. **Gerçek veri ilkesi:** Gözlem yoksa boş liste / `unavailable` döner. Rapor yalnızca bu oturumda gerçekten kaydedilmiş kanıtları okur; tekrar çalıştırma yapmaz.
 6. **Kurulumda yetki:** Yönetici yetkisi gerektiren paket yöneticileri (choco, apt, dnf, vb.) yetki yoksa komutu çalıştırmaz; doğru komutu ve uyarıyı gösterir.
+
+### Hangi İşlem Ne Kadar Yetki İster? (Dürüst Sınıflandırma)
+
+`config/authorized_scope.json` ve onay kutuları **teknik kapılardır**, hukuki izin belgesi değildir. Aşağıdaki tablo hangi işlemin hangi düzeyde yazılı izin/ROE gerektirdiğini özetler:
+
+| Düzey | İşlem örnekleri | Gereken |
+|---|---|---|
+| **Kendi varlığınız / yerel** | `127.0.0.1` testleri, kendi cihazınızda PCAP/dosya analizi, MFA hijyen denetimi, salt-okunur yerel compliance, kendi WiFi/cihaz envanteriniz | Ek izin belgesi gerekmez; yine de üçüncü taraf OSINT ve dış servis şartlarına dikkat |
+| **Yazılı izin + ROE (sözleşme)** | Yetkili hedefe port/servis keşfi (`scan`), zararsız doğrulama (`vuln`: başlık/OPTIONS/yansıma), DNS/e-posta hijyeni, web duruşu, zafiyet taraması, OSINT (yalnızca sahip olduğunuz varlıklar) | Hedef sahibinden **imzalı yazılı yetki**, kapsam (IP/domain/zaman/pencere), acil durdurma ve iletişim; hukuk/KVKK değerlendirmesi |
+| **Sıkı yazılı izin + ayrı etki onayı** | Yük/yıkıcı testler (`flood`, `impact`), exploit denemeleri, kimlik doğrulamalı saldırı simülasyonları (`credentialed`), pivot, gerçek hedefte Saldırı Tabanı (`vuln` kapsamı) | Yukarıdakilere ek olarak **açık yazılı etki onayı**, bakım penceresi, yedek/geri dönüş planı, kapsam sahibinin operatör onayı; mod içi 4 onay kutusu + operatör |
+| **Yapılmayan / reddedilen** | Üçüncü kişilere phishing/OTP yakalama, oturum çalma, brute-force, kimlik toplama; gerçek zararlı exploit/malware/persistence/exfil; lisans kırma/tersine mühendislik; onaysız yıkıcı testler; kapsam dışı hedefler | Kodda yoktur veya fail-closed reddedilir; yasal/etik nedenlerle eklenmez |
+
+`92.45.62.51` (AS34984 MEYERGRUP) gibi üçüncü taraf bir IP için bu dosyada kayıt bulunması izin sayılmaz; **IP sahibinden yazılı yetki/ROE olmadan gerçek tarama, doğrulama veya yük testi yapmayın.** Türkiye'de izinsiz erişim/engelleme/veri işleme TCK 243-244 ve KVKK kapsamında ciddi yaptırımlara tabidir; üçüncü taraf OSINT servislerinin kullanım şartları da ayrıca geçerlidir.
 
 ---
 
@@ -186,6 +215,20 @@ Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`dat
 
 **Araçlar / Rapor → Kurulum** sekmesi, `lib/network_analyzer/tool_installer.rb` içindeki **36 araçlık katalogu** işletim sistemine göre gösterir.
 
+### Sistem Hazırlık Kontrolü (`GET /api/system/preflight`)
+Sekmenin üstündeki **🧪 Sistem Hazırlık Kontrolü** paneli, sahaya çıkmadan önce bu makinede neyin gerçekten hazır olduğunu gösterir. **Kontrol Et** düğmesi `GET /api/system/preflight` çağırır; sekme açıldığında otomatik de yüklenir. Kontrol **salt-okunurdur**, ağa çıkmaz, hiçbir şey kurmaz ve eksik olanı asla "hazır" göstermez:
+
+| Kontrol | Gösterdiği |
+|---|---|
+| Ruby çalışma zamanı | Sürüm >= 3.0 mı? |
+| Ruby gem bağımlılıkları | 13 gerekli gem (`sinatra`, `sinatra-contrib`, `faye-websocket`, `thin`, `puma`, `rackup`, `thor`, `colorize`, `terminal-table`, `net-ssh`, `async`, `drb`, `fiddle`); eksikler `bundle install` önerisiyle |
+| Canlı paket yakalama | `tshark` (Npcap gerekir), `tcpdump` veya Windows `pktmon` + yönetici yetkisi; yoksa çevrimdışı PCAP analizi yine çalışır uyarısı ve OS'a uygun kurulum komutu |
+| PDF rapor motoru | Headless Edge/Chrome/Chromium veya `wkhtmltopdf`; yoksa kurulum komutu |
+| Harici araçlar | 36 araçlık katalogdan bu makinede (WSL hariç) kaçı gerçekten kurulu; eksikler Kurulum listesinde tek tek görünür |
+| Yönetici / root yetkisi | Bilgi amaçlı; canlı yakalama ve bazı paket yöneticileri için gerekebilir |
+
+Her satırdaki eksik/uyarı için önerilen komut **📋 Kopyala** ile panoya alınabilir. Yanıt `status:"ok"`, `ready`, `checks[]`, `next_steps[]` ve `simulated:false`, `local_only:true` alanlarını içerir. Ayrıntılı platform matrisi: [`docs/platform_setup.md`](docs/platform_setup.md).
+
 ### Nasıl çalışır?
 0. Katalog üstünde **arama kutusu** (araç adı, paket yöneticisi veya komut içinde arar), **Sadece eksikler / Sadece kurulu** filtreleri ve **🔄 Yenile** düğmesi vardır. Her komutun yanındaki **📋 Kopyala** düğmesi komutu panoya kopyalar; araç satırında `KURULU`, `WINGET/CHOCO/WSL/APT`, `YÖNETİCİ` ve `TEK TIK` rozetleri görünür.
 1. Sayfa açıldığında `GET /api/tools/catalog` çağrılır; her araç için:
@@ -212,7 +255,9 @@ Her sekmenin ayrıntılı kullanımı dashboard'daki **Bölüm Kılavuzu** (`dat
 | **Linux** (Fedora/RHEL) | `dnf` | Yönetici ise gerçek kurulum; değilse `sudo`'lu komut | `sudo dnf install -y nmap` |
 | **Linux** (Arch) | `pacman` | Yönetici ise gerçek kurulum | `sudo pacman -S --noconfirm nmap` |
 | **Linux** (openSUSE / Alpine) | `zypper` / `apk` | Yönetici ise gerçek kurulum; değilse `sudo`'lu komut | `sudo apk add nmap` |
-| **macOS** | `brew` | Homebrew varsa gerçek kurulum veya `brew install` komutu; yoksa manuel kurulum mesajı | `brew install nmap`, GUI uygulamaları için `brew install --cask wireshark` |
+| **macOS** | `brew` | Homebrew varsa gerçek kurulum veya `brew install` komutu; yoksa manuel kurulum mesajı | `brew install nmap`, GUI uygulamaları için `brew install --cask wireshark` / `brew install --cask bloodhound` |
+
+macOS ek notları: `rkhunter` ve `chkrootkit` Homebrew formülüyle kurulur (`brew install rkhunter`, `brew install chkrootkit`); `bloodhound` yalnızca cask olarak bulunur (`brew install --cask bloodhound`); `dirb` Homebrew'da yoktur (alternatif: `brew install ffuf` / `brew install gobuster` veya WSL/Kali); `ligolo` Go kuruluysa `go install github.com/Nicocha30/ligolo-ng/cmd/proxy@latest` veya GitHub Releases (`github.com/Nicocha30/ligolo-ng`) ile kurulur.
 
 Katalogda bazı araçlar için paket yöneticisi paketi yoktur (ör. `wpscan`, `nuclei`, `msfconsole`, `testssl.sh`, `searchsploit`); bu araçlarda doğru manuel/gem/go/git komutu ve alternatifleri gösterilir.
 
@@ -296,6 +341,9 @@ Aşağıdaki bölümler kod tabanında **mevcuttur ve gerçek motorlara bağlıd
 ```bash
 # Araç kataloğu (36 araç, OS planları)
 curl http://127.0.0.1:4567/api/tools/catalog
+
+# Sistem hazırlık kontrolü (salt-okunur; Ruby/gem/yakalama/PDF/araç envanteri)
+curl http://127.0.0.1:4567/api/system/preflight
 
 # Kurulum başlat (gerçek kurulum veya manual + doğru komut)
 curl -X POST http://127.0.0.1:4567/api/tools/install \
@@ -411,10 +459,12 @@ curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
 
 ## 9. Sorun Giderme
 
-## 9. Sorun Giderme
-
 | Belirti | Çözüm |
 |---|---|
+| `baslat.bat` / `baslat.sh` / `baslat.command` "Ruby bulunamadı" diyor | İşletim sisteminde Ruby 3.0+ yok; ekrandaki kurulum komutunu uygulayın, yeni terminal açıp başlatıcıyı tekrar çalıştırın |
+| Başlatıcı `bundle install` hatası verdi | İnternet bağlantısını ve Ruby kurulumunu kontrol edin; elle `gem install bundler && bundle install` deneyin |
+| Port kullanımda / dashboard açılmıyor | `--port 4599` gibi farklı bir port seçin; `bin/netanalyzer` gem eksikse `bundle install` veya `baslat.*` önerir |
+| Sistem Hazırlık Kontrolü "Eksik var" diyor | Kurulum sekmesindeki eksik satırın komutunu kopyalayıp uygulayın; `gems` eksikse `bundle install`, yakalama/PDF uyarıları zorunlu değilse çevrimdışı analiz çalışmaya devam eder |
 | Kurulumda `manual` döndü | Ekrandaki komutu yönetici terminalde çalıştırın veya WSL'i onarın (`wsl --update`). Uygulama sahte başarı üretmez |
 | WSL hatası (`ext4.vhdx` bulunamadı vb.) | Yönetici PowerShell'de `wsl --update` / `wsl --install -d Ubuntu`; WSL onarılana kadar Linux araçları için manuel komutları kullanın |
 | Araç kurulu ama "eksik" görünüyor | Terminali kapatıp açın veya aracı PATH'e ekleyin; NetAnalyzer bilinen dizinleri, Windows App Paths, WinGet Packages/Links ve Scoop'u da tarar |
@@ -440,7 +490,7 @@ curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
 ## 10. Doğrulama Kapsamı ve Sınırlamalar
 
 - **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 51 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
-- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `attack_drill_test.rb` (sentetik tatbikat senaryoları, onay/kapsam kapıları, adım dalları, aksiyon planı, ayrı JSON/HTML rapor, kanıt havuzuna yazılmama), `recon_base_test.rb` (Bilgi Toplama Tabanı katalogu, onay/yetki/kapsam fail-closed kapıları, metadata engeli, audit, hatalı girdi), `attack_base_test.rb` (Saldırı Tabanı zararsız doğrulama katalogu, onay/yetki/kapsam kapıları, metadata engeli, audit, yasak yetenek yokluğu), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
+- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23 + macOS bloodhound/rkhunter/chkrootkit/ligolo/dirb planları), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `attack_drill_test.rb` (sentetik tatbikat senaryoları, onay/kapsam kapıları, adım dalları, aksiyon planı, ayrı JSON/HTML rapor, kanıt havuzuna yazılmama), `recon_base_test.rb` (Bilgi Toplama Tabanı katalogu, onay/yetki/kapsam fail-closed kapıları, metadata engeli, audit, hatalı girdi), `attack_base_test.rb` (Saldırı Tabanı zararsız doğrulama katalogu, onay/yetki/kapsam kapıları, metadata engeli, audit, yasak yetenek yokluğu), `system_preflight_test.rb` (hazırlık kontrolü alanları, tutarlılık, UTF-8/JSON güvenliği, ağsız çalışma), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
 - **Linux/macOS:** Kurulum planları (`winget/choco/WSL/apt-get/dnf/pacman/zypper/apk/brew`), doğru komut/argv/alternatif/yetki bayrakları simüle OS testleriyle doğrulandı; binary keşfi `ExecutableFinder` ile işletim sistemi bağımsız yazıldı. Bu makinede Linux/macOS çalışma zamanı bulunmadığı için buralarda canlı kurulum testi yapılmamıştır.
 - **Shannon:** Bu makinede Node 24 ve npx var; Docker daemon ve AI sağlayıcı anahtarı bulunmadığı için gerçek Shannon çalıştırması yapılmadı; durum `runnable:false` ve eksik listesi doğru döndü. Onay/kapsam kapıları, argv üretimi ve SARIF ayrıştırması birim testleriyle; süreç başlatma, canlı çıktı, iptal, artefakt toplama ve rapor havuzuna aktarım ise sahte CLI (`test/shannon_e2e_test.rb`) ile uçtan uca doğrulandı.
 - **Bilinen ortam sınırları:** Bu makinede WSL Ubuntu diski bozuk (`D:\UbuntuDosyalari\ext4.vhdx` yok), yönetici yetkisi yok, `tshark/tcpdump/testssl.sh/wkhtmltopdf` kurulu değil; ilgili bölümler doğru uyarı/komutla `manual`/`unavailable` döndürür. YARA yeniden kurulum testi için kurulu bırakılmıştır (katalogda `nmap` + `yara` = 2/36 kurulu).

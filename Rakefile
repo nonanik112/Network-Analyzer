@@ -102,6 +102,11 @@ task :test_attack_drill do
   ruby "test/attack_drill_test.rb"
 end
 
+desc "Run system preflight (readiness) tests"
+task :test_preflight do
+  ruby "test/system_preflight_test.rb"
+end
+
 desc "Run frontend/report contract tests"
 task :test_frontend do
   ruby "test/frontend_contract_test.rb"

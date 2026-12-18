@@ -81,6 +81,8 @@ begin; require_relative 'cve_engine';            rescue LoadError; end
 begin; require_relative 'deep_probes';           rescue LoadError; end
 begin; require_relative 'tool_integration';      rescue LoadError; end
 begin; require_relative 'tool_installer';        rescue LoadError; end
+# Sahaya çıkmadan önce salt-okunur sistem hazırlık kontrolü (Ruby/gem/yakalama/PDF/araçlar)
+begin; require_relative 'system_preflight';      rescue LoadError; end
 begin; require_relative 'resilience_tester';     rescue LoadError; end
 # Etki Doğrulama: açık onay + gerçek PoC (yıkıcı olmayan, fail-closed)
 begin; require_relative 'impact_authorization';  rescue LoadError; end
@@ -7076,6 +7078,17 @@ module NetworkAnalyzer
       NetworkAnalyzer::ToolInstaller.catalog_status.to_json
     rescue => e
       { status: 'error', message: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200) }.to_json
+    end
+
+    # Sistem hazırlık kontrolü: Ruby, gem'ler, canlı yakalama, PDF motoru,
+    # yönetici yetkisi ve harici araç envanteri. Salt-okunur, ağa çıkmaz,
+    # hiçbir şey kurmaz; eksik olanı "hazır" göstermez. Kurulum sekmesi kullanır.
+    get '/api/system/preflight' do
+      content_type :json
+      NetworkAnalyzer::SystemPreflight.build.to_json
+    rescue => e
+      { 'status' => 'error', 'message' => NetworkAnalyzer::DashboardServer.safe_text(e.message, 200),
+        'simulated' => false, 'local_only' => true }.to_json
     end
 
     # Gerçek kurulum başlatır. Komut çalıştırılamıyorsa (yönetici/WSL/sudo

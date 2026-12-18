@@ -162,6 +162,78 @@
     });
   }
 
+  var preflightLoaded = false;
+
+  function preflightSymbol(status) {
+    if (status === 'ok') return '✓';
+    if (status === 'missing') return '✗';
+    if (status === 'warn') return '!';
+    return 'ℹ';
+  }
+
+  function preflightColor(status) {
+    if (status === 'ok') return 'var(--g)';
+    if (status === 'missing') return 'var(--r)';
+    if (status === 'warn') return 'var(--w)';
+    return 'var(--c)';
+  }
+
+  function renderPreflight(d) {
+    var box = $('preflight-list');
+    var summary = $('preflight-summary');
+    if (!box) return;
+    if (!d || d.status !== 'ok') {
+      box.innerHTML = '<div style="color:var(--r);font-family:var(--mono);font-size:10px">Hazırlık kontrolü alınamadı: ' +
+        esc((d && (d.message || d.reason)) || 'bilinmeyen hata') + '</div>';
+      if (summary) summary.textContent = 'hata';
+      return;
+    }
+    var checks = d.checks || [];
+    var counts = { ok: 0, warn: 0, missing: 0, info: 0 };
+    checks.forEach(function (c) { if (counts[c.status] != null) counts[c.status]++; });
+    if (summary) {
+      summary.textContent = (d.ready ? '✓ Hazır' : '✗ Eksik var') + ' · ' +
+        counts.ok + ' tamam · ' + counts.warn + ' uyarı · ' + counts.missing + ' eksik';
+      summary.style.color = d.ready ? 'var(--g)' : 'var(--r)';
+    }
+    var html = '';
+    var plat = d.platform || {};
+    html += '<div style="color:var(--td);margin-bottom:1px">' + esc(plat.label || '') +
+      ' · Ruby ' + esc(plat.ruby_version || '') +
+      ' · Paket yöneticileri: ' + esc((plat.package_managers || []).join(', ') || 'yok') + '</div>';
+    checks.forEach(function (c) {
+      var color = preflightColor(c.status);
+      html += '<div style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">';
+      html += '<span style="flex:0 0 auto;color:' + color + ';width:12px;text-align:center">' + preflightSymbol(c.status) + '</span>';
+      html += '<div style="flex:1;min-width:0">';
+      html += '<div style="color:var(--t)">' + esc(c.label || c.id || '') + '</div>';
+      html += '<div style="color:var(--td);white-space:pre-wrap;word-break:break-word">' + esc(c.detail || '') + '</div>';
+      if (c.fix) {
+        html += '<div style="display:flex;gap:6px;align-items:flex-start;margin-top:4px">';
+        html += '<code style="flex:1;display:block;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:9.5px;color:var(--w);background:var(--bg);border:1px solid var(--b);border-radius:5px;padding:4px 6px">' + esc(c.fix) + '</code>';
+        html += copyButton(c.fix);
+        html += '</div>';
+      }
+      html += '</div></div>';
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('.installer-copy').forEach(function (btn) {
+      btn.addEventListener('click', function () { copyText(btn.dataset.copy || '', btn); });
+    });
+  }
+
+  window.loadSystemPreflight = async function () {
+    var box = $('preflight-list');
+    if (box) box.textContent = 'Sistem hazırlığı kontrol ediliyor...';
+    try {
+      var d = await getJSON('/api/system/preflight');
+      preflightLoaded = true;
+      renderPreflight(d);
+    } catch (e) {
+      if (box) box.textContent = 'Hazırlık kontrolü hatası: ' + e.message;
+    }
+  };
+
   window.loadInstallerCatalog = async function () {
     var el = $('installer-os');
     try {
@@ -296,6 +368,13 @@
     if (refresh) {
       refresh.addEventListener('click', function () { window.loadInstallerCatalog(); });
     }
+    var preflightBtn = $('preflight-check');
+    if (preflightBtn) {
+      preflightBtn.addEventListener('click', function () {
+        preflightLoaded = true;
+        window.loadSystemPreflight();
+      });
+    }
     var list = $('installer-list');
     if (list) {
       list.addEventListener('click', function (ev) {
@@ -308,9 +387,15 @@
   function init() {
     bindControls();
     var tab = document.querySelector('.tab[data-tab="kurulum"]');
-    if (tab) tab.addEventListener('click', function () { setTimeout(window.loadInstallerCatalog, 50); });
+    if (tab) tab.addEventListener('click', function () {
+      setTimeout(window.loadInstallerCatalog, 50);
+      if (!preflightLoaded) setTimeout(function () { preflightLoaded = true; window.loadSystemPreflight(); }, 120);
+    });
     setTimeout(function () {
-      if (document.getElementById('installer-list')) window.loadInstallerCatalog();
+      if (document.getElementById('installer-list')) {
+        window.loadInstallerCatalog();
+        if (!preflightLoaded) { preflightLoaded = true; window.loadSystemPreflight(); }
+      }
     }, 400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

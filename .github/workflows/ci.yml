@@ -28,3 +28,7 @@ jobs:
           ruby -c lib/network_analyzer/tool_installer.rb
           ruby -c lib/network_analyzer/executable_finder.rb
           ruby -c lib/network_analyzer/dashboard_server.rb
+          ruby -c lib/network_analyzer/tool_installer.rb
+          ruby -c lib/network_analyzer/system_preflight.rb
+          ruby -c lib/network_analyzer/recon_base.rb
+          ruby -c lib/network_analyzer/attack_base.rb

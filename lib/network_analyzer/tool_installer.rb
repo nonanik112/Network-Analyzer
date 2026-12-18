@@ -103,8 +103,8 @@ module NetworkAnalyzer
       },
       'bloodhound' => {
         group: 'Post-Exploitation', label: 'BloodHound', bins: %w[bloodhound bloodhound-python],
-        apt: 'bloodhound', dnf: 'bloodhound',
-        note: 'BloodHound paketi Debian/Kali depolarında bulunur; diğer dağıtımlarda GitHub Releases kullanılır.'
+        apt: 'bloodhound', dnf: 'bloodhound', brew: 'bloodhound', brew_cask: true,
+        note: 'BloodHound paketi Debian/Kali depolarında ve macOS Homebrew cask olarak bulunur; diğer dağıtımlarda GitHub Releases kullanılır.'
       },
       'crackmapexec' => {
         group: 'Post-Exploitation', label: 'CrackMapExec', bins: %w[crackmapexec cme nxc],
@@ -133,7 +133,8 @@ module NetworkAnalyzer
       },
       'dirb' => {
         group: 'Web Tarayıcı', label: 'Dirb', bins: %w[dirb],
-        apt: 'dirb', dnf: 'dirb', pacman: 'dirb'
+        apt: 'dirb', dnf: 'dirb', pacman: 'dirb',
+        note: 'macOS\'ta Homebrew formülü yoktur; alternatif olarak brew install ffuf veya brew install gobuster kullanın ya da Debian/Kali/WSL tercih edin.'
       },
       'wfuzz' => {
         group: 'Web Tarayıcı', label: 'Wfuzz', bins: %w[wfuzz],
@@ -152,7 +153,12 @@ module NetworkAnalyzer
       'ligolo' => {
         group: 'Tünel / Proxy', label: 'Ligolo-ng', bins: %w[ligolo-ng],
         apt: 'ligolo-ng',
-        note: 'Kali/Debian depolarında bulunur; diğer sistemlerde GitHub Releases (Nicocha/ligolo-ng) indirilir.'
+        fallback: {
+          linux: 'go install github.com/Nicocha30/ligolo-ng/cmd/proxy@latest',
+          macos: 'go install github.com/Nicocha30/ligolo-ng/cmd/proxy@latest',
+          wsl: 'go install github.com/Nicocha30/ligolo-ng/cmd/proxy@latest'
+        },
+        note: 'Kali/Debian depolarında bulunur; diğer sistemlerde Go kuruluysa go install veya GitHub Releases (github.com/Nicocha30/ligolo-ng) kullanılır.'
       },
       'proxychains' => {
         group: 'Tünel / Proxy', label: 'ProxyChains', bins: %w[proxychains4 proxychains],
@@ -193,11 +199,11 @@ module NetworkAnalyzer
       },
       'rkhunter' => {
         group: 'Savunma / Hardening', label: 'rkhunter', bins: %w[rkhunter],
-        apt: 'rkhunter', dnf: 'rkhunter', pacman: 'rkhunter', zypper: 'rkhunter'
+        apt: 'rkhunter', dnf: 'rkhunter', pacman: 'rkhunter', zypper: 'rkhunter', brew: 'rkhunter'
       },
       'chkrootkit' => {
         group: 'Savunma / Hardening', label: 'chkrootkit', bins: %w[chkrootkit],
-        apt: 'chkrootkit', dnf: 'chkrootkit', pacman: 'chkrootkit'
+        apt: 'chkrootkit', dnf: 'chkrootkit', pacman: 'chkrootkit', brew: 'chkrootkit'
       },
       'testssl.sh' => {
         group: 'Diğer', label: 'testssl.sh', bins: %w[testssl.sh testssl],

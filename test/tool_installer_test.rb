@@ -117,6 +117,25 @@ p13 = Installer.plan_for('unknown_tool_xyz', win_wsl_broken)
 assert('plan_unknown', p13[:manager].nil? && p13[:command].nil? && p13[:runnable] == false &&
        p13[:messages].any? { |m| m.include?('Bilinmeyen') })
 
+# macOS için eklenen planlar: brew formülü/cask ve fallback
+mac_os = { platform: 'macos', elevated: false, package_managers: ['brew'] }
+p14 = Installer.plan_for('bloodhound', mac_os)
+assert('plan_macos_bloodhound_cask', p14[:manager] == 'brew' && p14[:runnable] == true &&
+       p14[:command] == 'brew install --cask bloodhound', "cmd=#{p14[:command]}")
+p15 = Installer.plan_for('rkhunter', mac_os)
+p16 = Installer.plan_for('chkrootkit', mac_os)
+assert('plan_macos_rootkit_brew',
+       p15[:manager] == 'brew' && p15[:command] == 'brew install rkhunter' &&
+       p16[:manager] == 'brew' && p16[:command] == 'brew install chkrootkit',
+       "rkhunter=#{p15[:command]} chkrootkit=#{p16[:command]}")
+p17 = Installer.plan_for('ligolo', mac_os)
+assert('plan_macos_ligolo_fallback', p17[:manager] == 'manual' && p17[:runnable] == false &&
+       p17[:command].to_s.include?('github.com/Nicocha30/ligolo-ng'), "cmd=#{p17[:command]}")
+p18 = Installer.plan_for('dirb', mac_os)
+assert('plan_macos_dirb_note', p18[:command].nil? && p18[:runnable] == false &&
+       p18[:messages].any? { |m| m.include?('Homebrew') || m.include?('brew install ffuf') },
+       "messages=#{p18[:messages].inspect}")
+
 # Bilinen 32 PentestChecker aracı katalogda olmalı
 if defined?(NetworkAnalyzer::PentestChecker) || (require_relative '../lib/network_analyzer/pentest_checker' rescue false)
   expected = (NetworkAnalyzer::PentestChecker::ALL_TOOLS.map(&:to_s) rescue [])

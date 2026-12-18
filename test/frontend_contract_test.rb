@@ -348,6 +348,48 @@ assert('ci_matrix', ci.include?('ubuntu-latest') && ci.include?('windows-latest'
        ci.include?('macos-latest') && ci.include?('test/run_unit_tests.rb'))
 assert('run_unit_tests_self', read_utf8('test/run_unit_tests.rb').include?('frontend_contract_test.rb'))
 
+# ── Sahada hazırlık: preflight paneli, launcher'lar, platform dokümanı ──
+installer_js = read_utf8('public/js/installer.js')
+assert('preflight_ui_panel',
+       index.include?('id="preflight-check"') && index.include?('id="preflight-list"') &&
+       index.include?('id="preflight-summary"') && index.include?('Sistem Hazırlık Kontrolü'))
+assert('preflight_ui_js',
+       installer_js.include?("getJSON('/api/system/preflight')") &&
+       installer_js.include?('window.loadSystemPreflight') &&
+       installer_js.include?("addEventListener('click'") && installer_js.include?('preflight-check'))
+assert('preflight_api_route',
+       dashboard_src.include?("get '/api/system/preflight'") &&
+       dashboard_src.include?('SystemPreflight.build'))
+assert('launchers_exist',
+       %w[baslat.bat baslat.sh baslat.command].all? { |f| File.file?(File.join(ROOT, f)) })
+bat = read_utf8('baslat.bat')
+sh = read_utf8('baslat.sh')
+cmd = read_utf8('baslat.command')
+assert('launcher_windows',
+       bat.include?('where ruby') && bat.include?('bundle check') && bat.include?('bundle install') &&
+       bat.include?('bin\\netanalyzer dashboard'), 'bat commands')
+assert('launcher_linux',
+       sh.include?('command -v ruby') && sh.include?('bundle check') && sh.include?('bundle install') &&
+       sh.include?('bin/netanalyzer dashboard') && sh.include?('apt-get install -y ruby-full'), 'sh commands')
+assert('launcher_macos',
+       cmd.include?('command -v ruby') && cmd.include?('brew install ruby') &&
+       cmd.include?('bundle install') && cmd.include?('bin/netanalyzer dashboard'), 'command commands')
+assert('platform_setup_doc',
+       File.file?(File.join(ROOT, 'docs/platform_setup.md')) &&
+       read_utf8('docs/platform_setup.md').include?('/api/system/preflight') &&
+       read_utf8('docs/platform_setup.md').include?('baslat.bat') &&
+       read_utf8('docs/platform_setup.md').include?('Npcap') &&
+       read_utf8('docs/platform_setup.md').include?('yazılı yetki'))
+assert('guide_preflight_launchers',
+       guide.include?('Sistem Hazırlık Kontrolü') && guide.include?('baslat.bat') &&
+       guide.include?('baslat.sh') && guide.include?('baslat.command') &&
+       guide.include?('/api/system/preflight') && guide.include?('yazılı izin'))
+assert('readme_preflight_launchers',
+       readme.include?('baslat.bat') && readme.include?('baslat.sh') && readme.include?('baslat.command') &&
+       readme.include?('/api/system/preflight') && readme.include?('docs/platform_setup.md'))
+assert('run_unit_tests_preflight', read_utf8('test/run_unit_tests.rb').include?('system_preflight_test.rb'))
+assert('rakefile_preflight', read_utf8('Rakefile').include?('test_preflight'))
+
 # CI listesindeki test dosyaları mevcut mu?
 run_file = read_utf8('test/run_unit_tests.rb')
 listed = run_file.scan(%r{test/[a-z0-9_]+_test\.rb}).uniq

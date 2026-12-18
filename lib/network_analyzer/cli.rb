@@ -74,7 +74,14 @@ module NetworkAnalyzer
 
       # Start web server (blocking)
       DashboardServer.set :port, port
-      DashboardServer.run!
+      begin
+        DashboardServer.run!
+      rescue Errno::EADDRINUSE, Errno::EACCES
+        puts
+        puts " HATA: #{port} portu kullanımda veya izin verilmiyor."
+        puts " Farklı port seçin: ruby bin/netanalyzer dashboard --port #{port == 4567 ? 4599 : port + 1}"
+        exit 1
+      end
     end
 
     desc "devices", "Scan connected devices"

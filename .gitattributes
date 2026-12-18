@@ -1,0 +1,5 @@
+# Başlatıcılar: Unix kabuk betikleri her platformda LF kalsın,
+# Windows toplu iş dosyası CRLF checkout edilsin.
+*.sh text eol=lf
+*.command text eol=lf
+*.bat text eol=crlf
