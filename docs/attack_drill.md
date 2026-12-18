@@ -93,7 +93,7 @@ Hata durumları: `consent_required`, `target_out_of_scope`, `invalid_scenario`, 
 
 **Saldırı Tatbikatı** sekmesi (`data-tab="drill"`, `public/js/drill.js`) senaryo/hedef seçimi, savunma kontrolü
 işaretleme, adım adım seçim, gidişat tablosu, aksiyon planı ve JSON/HTML rapor indirme imkânı verir. Sekme sayısı
-49'dur; Bölüm Kılavuzu bu yeni sekmeyi de içerir.
+51'dir; Bölüm Kılavuzu bu yeni sekmeyi ve Bilgi Toplama / Saldırı Tabanı sekmelerini de içerir.
 
 ## Test
 

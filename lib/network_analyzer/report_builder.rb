@@ -178,7 +178,7 @@ module NetworkAnalyzer
         'payload' => Array(data[:payloads]).size,
         'terminal' => Array(data[:terminal]).size,
         'tool_runs' => Array(data[:tool_runs]).size,
-        'deep' => Array(data[:deep]).size,
+        'deep' => Array(data[:deep]).size + Array(data[:recon]).size + Array(data[:attack]).size,
         'threat' => [Array(data[:threat]).size + Array(data[:destroy]).size, evidence_count(ev['threat'] || ev[:threat])].max,
         'cve' => Array(data[:cve]).size,
         'honeypot' => Array(data[:honeypot]).size,
@@ -1267,43 +1267,126 @@ module NetworkAnalyzer
 
     def s_deep
       list = Array(@data[:deep])
-      if list.empty?
+      recon = Array(@data[:recon])
+      attack = Array(@data[:attack])
+      if list.empty? && recon.empty? && attack.empty?
         return '<p class="muted">Derin doğrulama kaydı yok. Vuln sekmesinden gerçek HTTP/TLS/SMB/FTP ' \
-               'sondalarını çalıştırın. Yalnızca ağ yanıtı alınan kontroller doğrulanmış sayılır; ' \
-               'yanıt yoksa doğrulanamadı olarak yazılır.</p>'
+               'sondalarını çalıştırın veya Bilgi Toplama / Saldırı Tabanı sekmelerinden yetkili hedefte ' \
+               'onaylı, zararsız doğrulama çalıştırın. Yalnızca ağ yanıtı alınan kontroller doğrulanmış ' \
+               'sayılır; yanıt yoksa doğrulanamadı olarak yazılır.</p>'
       end
 
-      rows = list.map do |r|
-        results = r[:results].is_a?(Hash) ? r[:results] : {}
-        verified = results.select { |_k, v| v.is_a?(Hash) && v[:verified] }.keys
-        [r[:target], r[:port], r[:status], r[:verified_checks], verified.join(', '),
-         Array(r[:checks]).join(', '), r[:task_id]]
-      end
-      html = table(['Hedef', 'Port', 'Durum', 'Doğrulanmış', 'Doğrulanan kontroller', 'İstenen kontroller', 'Görev'],
-                   rows, empty: 'Derin doğrulama kaydı yok.')
-
-      check_rows = list.flat_map do |r|
-        results = r[:results].is_a?(Hash) ? r[:results] : {}
-        results.map do |check, v|
-          detail = if v.is_a?(Hash)
-                     v[:error] || v[:dialect] ||
-                       (v[:methods].is_a?(Array) ? "metotlar: #{v[:methods].join(',')}" : nil) ||
-                       (v[:protocols].is_a?(Hash) ? v[:protocols].map { |k, p| "#{k}:#{p.is_a?(Hash) ? p[:supported] : p}" }.join(' ') : nil) ||
-                       (v[:hits].is_a?(Array) ? "#{v[:hits].length} eşleşme" : nil)
-                   else
-                     v
-                   end
-          [r[:target], r[:port], check, v.is_a?(Hash) && v[:verified] ? 'doğrulandı' : 'doğrulanamadı',
-           truncate(detail.to_s, 160)]
+      html = +''
+      unless list.empty?
+        rows = list.map do |r|
+          results = r[:results].is_a?(Hash) ? r[:results] : {}
+          verified = results.select { |_k, v| v.is_a?(Hash) && v[:verified] }.keys
+          [r[:target], r[:port], r[:status], r[:verified_checks], verified.join(', '),
+           Array(r[:checks]).join(', '), r[:task_id]]
         end
-      end
-      unless check_rows.empty?
-        html << %(<h3>Kontrol sonuçları</h3>) +
-                table(['Hedef', 'Port', 'Kontrol', 'Sonuç', 'Ayrıntı / kanıt'], check_rows, empty: 'Kontrol kaydı yok.')
+        html << table(['Hedef', 'Port', 'Durum', 'Doğrulanmış', 'Doğrulanan kontroller', 'İstenen kontroller', 'Görev'],
+                      rows, empty: 'Derin doğrulama kaydı yok.')
+
+        check_rows = list.flat_map do |r|
+          results = r[:results].is_a?(Hash) ? r[:results] : {}
+          results.map do |check, v|
+            detail = if v.is_a?(Hash)
+                       v[:error] || v[:dialect] ||
+                         (v[:methods].is_a?(Array) ? "metotlar: #{v[:methods].join(',')}" : nil) ||
+                         (v[:protocols].is_a?(Hash) ? v[:protocols].map { |k, p| "#{k}:#{p.is_a?(Hash) ? p[:supported] : p}" }.join(' ') : nil) ||
+                         (v[:hits].is_a?(Array) ? "#{v[:hits].length} eşleşme" : nil)
+                     else
+                       v
+                     end
+            [r[:target], r[:port], check, v.is_a?(Hash) && v[:verified] ? 'doğrulandı' : 'doğrulanamadı',
+             truncate(detail.to_s, 160)]
+          end
+        end
+        unless check_rows.empty?
+          html << %(<h3>Kontrol sonuçları</h3>) +
+                  table(['Hedef', 'Port', 'Kontrol', 'Sonuç', 'Ayrıntı / kanıt'], check_rows, empty: 'Kontrol kaydı yok.')
+        end
+
+        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
       end
 
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      unless recon.empty?
+        rows = recon.map do |r|
+          [r[:action_name] || r[:action], r[:target], r[:status],
+           truncate(recon_brief(r), 180), Array(r[:mitre]).join(', '), r[:recorded_at] || r[:completed_at]]
+        end
+        html << %(<h3>Bilgi Toplama Tabanı (ReconBase)</h3>) +
+                table(['Adım', 'Hedef', 'Durum', 'Gerçek gözlem özeti', 'MITRE ATT&CK', 'Zaman'], rows,
+                      empty: 'Bilgi toplama kaydı yok.') +
+                %(<p class="muted">Yalnızca yetkili hedefte consent + authorized + AuthzScope scan kapısıyla \
+çalışan salt-okunur adımların tamamlanmış gerçek yanıtları bu bölüme girer; hata/ret kayıtları yazılmaz.</p>)
+        html << %(<h3>Bilgi toplama ham kayıtları</h3>) + base_evidence_details(recon)
+      end
+
+      unless attack.empty?
+        rows = attack.map do |r|
+          [r[:action_name] || r[:action], r[:target], r[:status],
+           truncate(attack_brief(r), 180), Array(r[:mitre]).join(', '), r[:recorded_at] || r[:completed_at]]
+        end
+        html << %(<h3>Saldırı Tabanı (AttackBase) — Zararsız Doğrulama</h3>) +
+                table(['Adım', 'Hedef', 'Durum', 'Gerçek yanıt özeti', 'MITRE ATT&CK', 'Zaman'], rows,
+                      empty: 'Saldırı doğrulama kaydı yok.') +
+                %(<p class="muted">Yalnızca yetkili hedefte consent + authorized + AuthzScope vuln kapısıyla \
+çalışan zararsız doğrulamaların tamamlanmış gerçek yanıtları bu bölüme girer; exploit, brute-force, \
+phishing, kalıcılık ve veri sızdırma yoktur.</p>)
+        html << %(<h3>Saldırı doğrulama ham kayıtları</h3>) + base_evidence_details(attack)
+      end
       html
+    end
+
+    def recon_brief(r)
+      case r[:action].to_s
+      when 'dns_records'
+        rec = r[:records].is_a?(Hash) ? r[:records] : {}
+        "kayıt=#{r[:record_count].to_i} (A:#{Array(rec[:A]).size} MX:#{Array(rec[:MX]).size} NS:#{Array(rec[:NS]).size} TXT:#{Array(rec[:TXT]).size} PTR:#{Array(rec[:PTR]).size})"
+      when 'port_discovery'
+        ports = Array(r[:open_ports]).map { |p| p[:port] }.join(',')
+        "açık=#{r[:open_count].to_i}/#{r[:scanned_ports].to_i}#{ports.empty? ? '' : " [#{ports}]"} kapalı=#{r[:closed_count].to_i} filtreli=#{r[:filtered_count].to_i}"
+      when 'service_banner'
+        open = Array(r[:open_services]).map { |s| "#{s[:port]}/#{s[:service]}#{s[:banner_present] ? ' (banner)' : ''}" }.join(', ')
+        "açık=#{r[:open_count].to_i}/#{r[:attempted_ports].to_i}#{open.empty? ? '' : " [#{open}]"}"
+      when 'http_fingerprint'
+        "HTTP #{r[:status_code]} · server=#{r[:server] || '—'} · HTTPS yönlendirme=#{r[:redirects_to_https] ? 'evet' : 'hayır'} · #{r[:response_ms]} ms"
+      when 'tls_fingerprint'
+        "konu=#{r[:subject]} · düzenleyici=#{r[:issuer]} · kalan=#{r[:days_remaining]} gün · #{r[:protocol]} / #{r[:cipher]}"
+      else
+        r[:note].to_s
+      end
+    end
+
+    def attack_brief(r)
+      case r[:action].to_s
+      when 'admin_surface_probe'
+        ports = Array(r[:open_ports]).map { |p| "#{p[:port]}/#{p[:service]}" }.join(', ')
+        "hüküm=#{r[:verdict]} · açık=#{r[:open_count].to_i}/#{r[:scanned_ports].to_i}#{ports.empty? ? '' : " [#{ports}]"}"
+      when 'http_methods_audit'
+        "HTTP #{r[:http_status]} · Allow=#{Array(r[:allow_methods]).join(',')} · TRACE/CONNECT gönderilmedi"
+      when 'security_header_audit'
+        "HTTP #{r[:http_status]} · başlık=#{r[:checks_passed]}/#{r[:checks_total]} · çerez=#{r[:cookie_count].to_i}"
+      when 'auth_boundary_probe'
+        "HTTP #{r[:http_status]} · sınıf=#{r[:classification]} · kimlik gönderilmedi"
+      when 'xss_reflection_check'
+        s = r[:summary].is_a?(Hash) ? r[:summary] : {}
+        "hüküm=#{r[:verdict]} · test=#{s[:tested]} · ham=#{s[:reflected_raw]} · kodlu=#{s[:reflected_encoded]} · script çalıştırılmadı"
+      else
+        r[:note].to_s
+      end
+    end
+
+    def base_evidence_details(entries)
+      entries.last(10).map do |r|
+        payload = begin
+          JSON.pretty_generate(sanitize(r))
+        rescue StandardError
+          r.inspect
+        end
+        %(<details><summary>#{h(r[:action_name] || r[:action])} · #{h(r[:target])} · #{h(r[:recorded_at] || r[:completed_at])}</summary><pre>#{h(payload)}</pre></details>)
+      end.join
     end
 
     def s_threat
@@ -2042,7 +2125,8 @@ module NetworkAnalyzer
         ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
         stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless],
-        mfa: @data[:mfa], destroy: @data[:destroy], proxy: @data[:proxy]
+        mfa: @data[:mfa], destroy: @data[:destroy], proxy: @data[:proxy],
+        recon: @data[:recon], attack: @data[:attack]
       }
       map = {
         'summary' => %i[findings vulnerabilities devices security],
@@ -2087,7 +2171,7 @@ module NetworkAnalyzer
         'payload' => %i[payloads],
         'terminal' => %i[terminal],
         'tool_runs' => %i[tool_runs],
-        'deep' => %i[deep],
+        'deep' => %i[deep recon attack],
         'threat' => %i[threat destroy],
         'cve' => %i[cve],
         'honeypot' => %i[honeypot],

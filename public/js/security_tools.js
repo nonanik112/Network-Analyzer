@@ -55,9 +55,9 @@
   // ------------------------------------------------------------ navigation
   var GROUPS = {
     'İzleme': ['monitor', 'wireshark', 'sniffnet', 'logs'],
-    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus'],
+    'Keşif': ['network', 'devices', 'nmap', 'ports', 'ping', 'traceroute', 'http', 'dns', 'discoveryplus', 'recon'],
     'Güvenlik': ['vulnerability', 'nessus', 'security', 'findings', 'compliance', 'authz', 'mfa', 'assets', 'malware', 'dr', 'impact'],
-    'Saldırı / Test': ['payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon', 'drill'],
+    'Saldırı / Test': ['attack', 'payload', 'auxiliary', 'exploit', 'flood', 'remote', 'remoteadmin', 'xss', 'stress', 'terminal', 'pentest', 'shannon', 'drill'],
     'OSINT': ['osint', 'osinthunter', 'netsoc', 'destroy'],
     'Araçlar / Rapor': ['tools', 'kurulum', 'report', 'baseline', 'stego', 'hashcrack', 'wireless', 'proxy', 'rehber']
   };
@@ -86,6 +86,8 @@
     if (key === 'destroy') window.loadDestroyStatus?.();
     if (key === 'proxy') window.loadProxyStatus?.();
     if (key === 'drill') { window.loadDrillStatus?.(); window.loadDrillRuns?.(); }
+    if (key === 'recon') { window.loadReconStatus?.(); window.loadReconResults?.(); }
+    if (key === 'attack') { window.loadAttackStatus?.(); window.loadAttackResults?.(); }
     if (key === 'rehber') window.loadSectionGuide?.();
     window.scrollTo(0, 0);
   }

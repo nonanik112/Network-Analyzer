@@ -347,6 +347,20 @@ module NetworkAnalyzer
         safety: 'Gerçek saldırı, ağ trafiği, kimlik bilgisi/OTP/oturum çerezi toplama yoktur. Çıktılar simulated:true, synthetic:true, not_evidence:true etiketlidir; gerçek EvidenceStore/53 bölümlük rapora yazılmaz, yalnızca ayrı tatbikat raporu üretilir.'
       },
       {
+        key: 'recon', label: 'Bilgi Toplama Tabanı', group: 'Keşif',
+        purpose: 'Yetkili hedefte gerçek, sınırlı ve salt-okunur keşif: DNS kayıtları, TCP port keşfi, pasif servis banner’ı, HTTP başlık parmak izi ve TLS sertifika parmak izi.',
+        steps: ['Keşif adımını ve yetkili hedefi seçin (varsayılan 92.45.62.51).', 'Adım parametrelerini girin (port listesi, şema, yol, zaman aşımı).', 'consent + authorized kutularını işaretleyip "Keşfi Çalıştır"a basın.', 'Gerçek API yanıtını ve oturum kayıtlarını inceleyin.'],
+        requirements: ['consent + authorized; hedef AuthzScope scan kapsamında olmalı. Ek araç gerekmez.'],
+        safety: 'Salt okunur; yazma, kimlik denemesi, exploit veya yıkıcı işlem yok. Link-local/cloud metadata hedefleri engellenir; hata/ret kayıtları rapora girmez. Yalnızca tamamlanan gerçek yanıtlar Derin Doğrulama (deep) rapor bölümüne işlenir.'
+      },
+      {
+        key: 'attack', label: 'Saldırı Tabanı', group: 'Saldırı / Test',
+        purpose: 'Yetkili hedefte saldırgan görünümlü ama zararsız doğrulamalar: yönetim yüzeyi erişilebilirliği, HTTP OPTIONS izinleri, güvenlik başlığı/çerez bayrağı denetimi, kimliksiz erişim sınırı ve zararsız işaretleyiciyle XSS yansıma kontrolü.',
+        steps: ['Doğrulama adımını ve yetkili hedefi seçin (varsayılan 92.45.62.51).', 'HTTP şeması, port, yol veya yönetim portlarını girin.', 'consent + authorized kutularını işaretleyip "Doğrulamayı Çalıştır"a basın.', 'Gerçek yanıtı ve oturum kayıtlarını inceleyin; eksiklikleri tek başına istismar kanıtı saymayın.'],
+        requirements: ['consent + authorized; hedef AuthzScope vuln kapsamında olmalı. Ek araç gerekmez.'],
+        safety: 'Gerçek exploit, parola brute-force, kimlik toplama, phishing, oturum çalma, malware, kalıcılık, veri sızdırma ve yıkıcı işlem yoktur. OPTIONS/tek GET/pasif banner gibi okuma amaçlı adımlar çalışır; hata/ret kayıtları rapora girmez, tamamlanan gerçek yanıtlar Derin Doğrulama (deep) bölümüne işlenir.'
+      },
+      {
         key: 'rehber', label: 'Bölüm Kılavuzu', group: 'Araçlar / Rapor',
         purpose: 'Tüm sekmelerin ne işe yaradığını, adım adım nasıl kullanılacağını, gereksinimlerini ve güvenlik sınırlarını tek yerde gösterir.',
         steps: ['Arama kutusuna sekme/konu yazın.', 'Grup filtresiyle daraltın.', '“Sekmeye git” ile ilgili bölüme atlayın.'],

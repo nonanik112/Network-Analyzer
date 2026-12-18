@@ -72,6 +72,16 @@ task :test_file_analyzer do
   ruby "test/file_analyzer_test.rb"
 end
 
+desc "Run ReconBase read-only discovery base tests"
+task :test_recon_base do
+  ruby "test/recon_base_test.rb"
+end
+
+desc "Run AttackBase harmless verification base tests"
+task :test_attack_base do
+  ruby "test/attack_base_test.rb"
+end
+
 desc "Run DestroyList Threat Intelligence client tests (loopback stub)"
 task :test_destroy_list do
   ruby "test/destroy_list_test.rb"

@@ -72,6 +72,9 @@ begin; require_relative 'mfa_auditor';          rescue LoadError; end
 begin; require_relative 'destroy_list';        rescue LoadError; end
 begin; require_relative 'reverse_proxy';       rescue LoadError; end
 begin; require_relative 'attack_drill';        rescue LoadError; end
+# Gerçek, yetkili ve salt-okunur keşif/saldırı doğrulama tabanları (consent + AuthzScope)
+begin; require_relative 'recon_base';          rescue LoadError; end
+begin; require_relative 'attack_base';         rescue LoadError; end
 begin; require_relative 'section_guide';       rescue LoadError; end
 begin; require_relative 'authz_scope';           rescue LoadError; end
 begin; require_relative 'cve_engine';            rescue LoadError; end
@@ -412,7 +415,9 @@ module NetworkAnalyzer
             tools: (STATE[:tools_status].is_a?(Hash) ? STATE[:tools_status].dup : nil),
             mfa: (STATE[:mfa_results] || []).last(20).map { |r| r.is_a?(Hash) ? r.dup : r },
             destroy: (STATE[:destroy_results] || {}).values.last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
-            proxy: (STATE[:proxy_runtime].is_a?(Hash) ? STATE[:proxy_runtime].dup : nil)
+            proxy: (STATE[:proxy_runtime].is_a?(Hash) ? STATE[:proxy_runtime].dup : nil),
+            recon: (STATE[:recon_results] || []).last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
+            attack: (STATE[:attack_results] || []).last(50).map { |r| r.is_a?(Hash) ? r.dup : r }
           }
         end
 
@@ -3943,6 +3948,152 @@ module NetworkAnalyzer
         return { status: 'unavailable', reason: 'attack_drill_unavailable', simulated: true, synthetic: true, not_evidence: true }.to_json
       end
       NetworkAnalyzer::AttackDrill.reset!.merge(simulated: true, synthetic: true, not_evidence: true).to_json
+    end
+
+    # ==========================================
+    # BİLGİ TOPLAMA TABANI (ReconBase) — yetkili hedefte gerçek, salt-okunur keşif
+    # consent=true + authorized=true + AuthzScope scan kapısı; sahte sonuç yok.
+    # ==========================================
+    get '/api/recon/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReconBase)
+        return { status: 'unavailable', reason: 'recon_base_unavailable', simulated: false }.to_json
+      end
+      scope = defined?(NetworkAnalyzer::AuthzScope) ? NetworkAnalyzer::AuthzScope.load_scope : {}
+      NetworkAnalyzer::ReconBase.status(
+        default_target: NetworkAnalyzer::ReconBase::DEFAULT_TARGET,
+        authorized_targets: Array(scope[:targets])
+      ).to_json
+    end
+
+    get '/api/recon/playbook' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReconBase)
+        return { status: 'unavailable', reason: 'recon_base_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::ReconBase.playbook.to_json
+    end
+
+    get '/api/recon/results' do
+      content_type :json
+      rows = STATE_MUTEX.synchronize { (STATE[:recon_results] || []).last(50).dup }
+      { status: 'ok', count: rows.length, results: rows, simulated: false }.to_json
+    end
+
+    post '/api/recon/run' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::ReconBase)
+        return { status: 'unavailable', reason: 'recon_base_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'scan')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      result = NetworkAnalyzer::ReconBase.run(
+        action: body['action'],
+        target: body['target'],
+        consent: body['consent'],
+        authorized: body['authorized'],
+        params: body['params'].is_a?(Hash) ? body['params'] : {},
+        scope_check: scope_check,
+        audit: audit
+      )
+      if result[:status] == 'completed' &&
+         defined?(NetworkAnalyzer::EvidenceStore) &&
+         NetworkAnalyzer::EvidenceStore.recordable_result?(result)
+        stored = result.merge(source: 'recon_base', recorded_at: Time.now.utc.iso8601)
+        STATE_MUTEX.synchronize do
+          STATE[:recon_results] ||= []
+          STATE[:recon_results] << stored
+          STATE[:recon_results].shift while STATE[:recon_results].length > 50
+        end
+        result = stored
+      end
+      result.to_json
+    end
+
+    # ==========================================
+    # SALDIRI TABANI (AttackBase) — yetkili hedefte zararsız doğrulama
+    # consent=true + authorized=true + AuthzScope vuln kapısı; exploit/brute-force yok.
+    # ==========================================
+    get '/api/attack/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackBase)
+        return { status: 'unavailable', reason: 'attack_base_unavailable', simulated: false }.to_json
+      end
+      scope = defined?(NetworkAnalyzer::AuthzScope) ? NetworkAnalyzer::AuthzScope.load_scope : {}
+      NetworkAnalyzer::AttackBase.status(
+        default_target: NetworkAnalyzer::AttackBase::DEFAULT_TARGET,
+        authorized_targets: Array(scope[:targets])
+      ).to_json
+    end
+
+    get '/api/attack/playbook' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackBase)
+        return { status: 'unavailable', reason: 'attack_base_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::AttackBase.playbook.to_json
+    end
+
+    get '/api/attack/results' do
+      content_type :json
+      rows = STATE_MUTEX.synchronize { (STATE[:attack_results] || []).last(50).dup }
+      { status: 'ok', count: rows.length, results: rows, simulated: false }.to_json
+    end
+
+    post '/api/attack/run' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::AttackBase)
+        return { status: 'unavailable', reason: 'attack_base_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'vuln')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      result = NetworkAnalyzer::AttackBase.run(
+        action: body['action'],
+        target: body['target'],
+        consent: body['consent'],
+        authorized: body['authorized'],
+        params: body['params'].is_a?(Hash) ? body['params'] : {},
+        scope_check: scope_check,
+        audit: audit
+      )
+      if result[:status] == 'completed' &&
+         defined?(NetworkAnalyzer::EvidenceStore) &&
+         NetworkAnalyzer::EvidenceStore.recordable_result?(result)
+        stored = result.merge(source: 'attack_base', recorded_at: Time.now.utc.iso8601)
+        STATE_MUTEX.synchronize do
+          STATE[:attack_results] ||= []
+          STATE[:attack_results] << stored
+          STATE[:attack_results].shift while STATE[:attack_results].length > 50
+        end
+        result = stored
+      end
+      result.to_json
     end
 
     get '/api/state' do

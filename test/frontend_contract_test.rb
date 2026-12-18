@@ -34,7 +34,7 @@ ci = read_utf8('.github/workflows/ci.yml')
 
 # ── Sekmeler / paneller ──────────────────────────────────────────────
 tab_count = index.scan(/class="tab(?:\s+on)?"\s+data-tab="/).length
-assert('tab_count_49', tab_count == 49, "count=#{tab_count}")
+assert('tab_count_51', tab_count == 51, "count=#{tab_count}")
 assert('shannon_tab', index.include?('data-tab="shannon"'))
 assert('shannon_page', index.include?('id="p-shannon"'))
 assert('nessus_import_panel', index.include?('id="nessus-import-file"') &&
@@ -50,8 +50,9 @@ assert('nessus_js_hooks', nessus_js.include?('window.importNessusFile') &&
        nessus_js.include?('window.loadNessusImports'))
 assert('installer_js_hooks', installer_js.include?('installer-copy') && installer_js.include?('copyText'))
 
-# ── Yeni sekmeler: 2FA/MFA, DestroyList TI, Ters Proxy, Tatbikat, Kılavuz
+# ── Yeni sekmeler: Bilgi Toplama, Saldırı, 2FA/MFA, DestroyList TI, Ters Proxy, Tatbikat, Kılavuz
 new_keys = {
+  'recon' => 'p-recon', 'attack' => 'p-attack',
   'mfa' => 'p-mfa', 'destroy' => 'p-destroy', 'proxy' => 'p-proxy',
   'drill' => 'p-drill', 'rehber' => 'p-rehber'
 }
@@ -60,13 +61,15 @@ new_keys.each do |key, panel|
   assert("new_panel_#{key}", index.include?(%(id="#{panel}")))
 end
 assert('new_script_tags',
-       %w[/js/mfa.js /js/destroy_list.js /js/proxy.js /js/drill.js /js/section_guide.js].all? { |js| index.include?(js) })
+       %w[/js/mfa.js /js/destroy_list.js /js/proxy.js /js/drill.js /js/recon.js /js/attack.js /js/section_guide.js].all? { |js| index.include?(js) })
 assert('new_js_files_exist',
-       %w[mfa.js destroy_list.js proxy.js drill.js section_guide.js].all? { |f| File.file?(File.join(ROOT, 'public/js', f)) })
+       %w[mfa.js destroy_list.js proxy.js drill.js recon.js attack.js section_guide.js].all? { |f| File.file?(File.join(ROOT, 'public/js', f)) })
 mfa_js = read_utf8('public/js/mfa.js')
 destroy_js = read_utf8('public/js/destroy_list.js')
 proxy_js = read_utf8('public/js/proxy.js')
 drill_js = read_utf8('public/js/drill.js')
+recon_js = read_utf8('public/js/recon.js')
+attack_js = read_utf8('public/js/attack.js')
 guide_js = read_utf8('public/js/section_guide.js')
 assert('mfa_js_hooks', mfa_js.include?('window.loadMfaStatus') && mfa_js.include?('window.loadMfaPlaybook') &&
        mfa_js.include?('window.runMfaAudit') && mfa_js.include?('/api/mfa/audit') &&
@@ -93,12 +96,30 @@ assert('drill_js_hooks', drill_js.include?('window.loadDrillStatus') &&
 assert('drill_panel_controls',
        %w[drill-scenario drill-target drill-controls drill-consent drill-authorized
           drill-summary drill-authorized-targets drill-next drill-run drill-result drill-runs].all? { |id| index.include?(%(id="#{id}")) })
+assert('recon_js_hooks',
+       recon_js.include?('window.loadReconStatus') && recon_js.include?('window.loadReconResults') &&
+       recon_js.include?('window.runRecon') && recon_js.include?('/api/recon/status') &&
+       recon_js.include?('/api/recon/run') && recon_js.include?('consent') && recon_js.include?('authorized'))
+assert('recon_panel_controls',
+       %w[recon-action recon-target recon-action-info recon-scheme recon-port recon-path recon-timeout
+          recon-ports recon-consent recon-authorized recon-summary recon-authorized-targets
+          recon-result recon-results].all? { |id| index.include?(%(id="#{id}")) })
+assert('attack_js_hooks',
+       attack_js.include?('window.loadAttackStatus') && attack_js.include?('window.loadAttackResults') &&
+       attack_js.include?('window.runAttack') && attack_js.include?('/api/attack/status') &&
+       attack_js.include?('/api/attack/run') && attack_js.include?('consent') && attack_js.include?('authorized'))
+assert('attack_panel_controls',
+       %w[attack-action attack-target attack-action-info attack-scheme attack-port attack-path attack-timeout
+          attack-ports attack-query-params attack-consent attack-authorized attack-summary
+          attack-authorized-targets attack-result attack-results].all? { |id| index.include?(%(id="#{id}")) })
 assert('guide_js_hooks', guide_js.include?('window.loadSectionGuide') && guide_js.include?('/api/guide/sections') &&
        guide_js.include?('data-guide-tab') && guide_js.include?('window.goTab'))
 assert('nav_new_tabs',
+       security_js.include?("'recon'") && security_js.include?("'attack'") &&
        security_js.include?("'mfa'") && security_js.include?("'destroy'") &&
        security_js.include?("'proxy'") && security_js.include?("'drill'") && security_js.include?("'rehber'"))
 assert('gotab_new_hooks',
+       security_js.include?("if (key === 'recon')") && security_js.include?("if (key === 'attack')") &&
        security_js.include?("if (key === 'mfa')") && security_js.include?("if (key === 'destroy')") &&
        security_js.include?("if (key === 'proxy')") && security_js.include?("if (key === 'drill')") &&
        security_js.include?("if (key === 'rehber')"))
@@ -107,11 +128,13 @@ index_tabs = index.scan(/data-tab="([^"]+)"/).flatten.uniq
 assert('guide_keys_match_tabs', guide_keys.sort == index_tabs.sort,
        "missing=#{(guide_keys - index_tabs).inspect} extra=#{(index_tabs - guide_keys).inspect}")
 assert('guide_keys_have_panels', guide_keys.all? { |k| index.include?(%(id="p-#{k}")) })
-assert('guide_49_entries', NetworkAnalyzer::SectionGuide.all.length == 49 &&
-       NetworkAnalyzer::SectionGuide.payload[:count] == 49)
+assert('guide_51_entries', NetworkAnalyzer::SectionGuide.all.length == 51 &&
+       NetworkAnalyzer::SectionGuide.payload[:count] == 51)
 dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
 assert('new_api_routes',
-       %w[/api/guide/sections /api/mfa/status /api/mfa/playbook /api/mfa/audit /api/destroy/status
+       %w[/api/guide/sections /api/recon/status /api/recon/playbook /api/recon/results /api/recon/run
+          /api/attack/status /api/attack/playbook /api/attack/results /api/attack/run
+          /api/mfa/status /api/mfa/playbook /api/mfa/audit /api/destroy/status
           /api/destroy/check /api/destroy/bulk /api/destroy/feed /api/destroy/delta
           /api/proxy/status /api/proxy/plan /api/proxy/start /api/proxy/stop
           /api/drill/status /api/drill/runs /api/drill/start /api/drill/answer /api/drill/reset].all? { |r| dashboard_src.include?(r) } &&
@@ -125,7 +148,19 @@ assert('new_routes_consent_gated',
        dashboard_src[/post '\/api\/drill\/start'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
        dashboard_src[/post '\/api\/drill\/answer'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
        dashboard_src[/post '\/api\/drill\/reset'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/recon\/run'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/attack\/run'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/recon\/run'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/attack\/run'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/recon\/run'.*?AuthzScope\.audit_action/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/attack\/run'.*?AuthzScope\.audit_action/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/recon\/run'.*?EvidenceStore\.recordable_result\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/attack\/run'.*?EvidenceStore\.recordable_result\?/m].to_s.length > 10 &&
+       dashboard_src.include?('STATE[:recon_results]') && dashboard_src.include?('STATE[:attack_results]') &&
        read_utf8('lib/network_analyzer/reverse_proxy.rb').include?("consent=true ve authorized=true zorunludur"))
+assert('recon_attack_not_recorded_in_evidence_store',
+       !dashboard_src[/post '\/api\/recon\/run'.*?get '\/api\/state'/m].to_s.include?('record_evidence') &&
+       !dashboard_src[/post '\/api\/attack\/run'.*?get '\/api\/state'/m].to_s.include?('record_evidence'))
 assert('drill_not_recorded_as_evidence',
        !dashboard_src[/post '\/api\/drill\/start'.*?get '\/api\/state'/m].to_s.include?('record_evidence') &&
        read_utf8('lib/network_analyzer/attack_drill.rb').include?('not_evidence: true') &&
@@ -196,17 +231,42 @@ avail_proxy = NetworkAnalyzer::ReportBuilder.availability(
 assert('report_availability_proxy_only',
        avail_proxy['tools'][:count] >= 1 && avail_proxy['tools'][:available] == true,
        avail_proxy['tools'].inspect)
+rb_bases = NetworkAnalyzer::ReportBuilder.new({
+  recon: [{ action: 'port_discovery', action_name: 'TCP Port Keşfi', target: '92.45.62.51',
+            status: 'completed', scanned_ports: 2, open_count: 1, closed_count: 1, filtered_count: 0,
+            open_ports: [{ port: 80, service: 'HTTP' }], mitre: ['T1046'],
+            recorded_at: '2026-01-01T00:00:00Z' }],
+  attack: [{ action: 'http_methods_audit', action_name: 'HTTP Metot İzin Denetimi', target: '92.45.62.51',
+             status: 'completed', http_status: 200, allow_methods: %w[GET OPTIONS],
+             mitre: ['T1595.002'], recorded_at: '2026-01-01T00:00:00Z' }]
+})
+deep_html = rb_bases.send(:s_deep)
+avail_bases = NetworkAnalyzer::ReportBuilder.availability(
+  recon: [{ status: 'completed' }], attack: [{ status: 'completed' }], evidence: {}
+)
+assert('report_deep_recon_attack_renders',
+       deep_html.include?('Bilgi Toplama Tabanı (ReconBase)') &&
+       deep_html.include?('Saldırı Tabanı (AttackBase) — Zararsız Doğrulama') &&
+       deep_html.include?('TCP Port Keşfi') && deep_html.include?('açık=1/2') &&
+       deep_html.include?('HTTP Metot İzin Denetimi') && deep_html.include?('Allow=GET,OPTIONS') &&
+       deep_html.include?('hata/ret kayıtları yazılmaz') &&
+       deep_html.include?('exploit, brute-force'), deep_html[0, 200])
+assert('report_availability_recon_attack',
+       avail_bases['deep'][:count] == 2 && avail_bases['deep'][:available] == true,
+       avail_bases['deep'].inspect)
 assert('report_sections_still_53', NetworkAnalyzer::ReportBuilder::SECTIONS.size == 53)
 
 # ── Kılavuz / README / dokümanlar / CI ───────────────────────────────
-assert('guide_49_tabs', guide.include?('(49 Sekme)'))
-assert('guide_49_table_rows', guide.scan(/^\| \d+ \| \*\*/).length == 49)
+assert('guide_51_tabs', guide.include?('(51 Sekme)'))
+assert('guide_51_table_rows', guide.scan(/^\| \d+ \| \*\*/).length == 51)
 assert('guide_new_sections',
+       guide.include?('**Bilgi Toplama Tabanı**') && guide.include?('**Saldırı Tabanı**') &&
        guide.include?('**2FA / MFA**') && guide.include?('**DestroyList TI**') &&
        guide.include?('**Ters Proxy**') && guide.include?('**Saldırı Tatbikatı**') &&
        guide.include?('**Bölüm Kılavuzu**'))
 assert('guide_new_api_examples',
-       guide.include?('/api/guide/sections') && guide.include?('/api/mfa/audit') &&
+       guide.include?('/api/guide/sections') && guide.include?('/api/recon/run') &&
+       guide.include?('/api/attack/run') && guide.include?('/api/mfa/audit') &&
        guide.include?('/api/destroy/check') && guide.include?('/api/proxy/plan') &&
        guide.include?('/api/drill/start'))
 assert('guide_vault', guide.include?('Kimlik Kasası Şifreleme'))
@@ -217,7 +277,9 @@ assert('docs_new_files',
        File.file?(File.join(ROOT, 'docs/destroylist.md')) &&
        File.file?(File.join(ROOT, 'docs/mfa_audit.md')) &&
        File.file?(File.join(ROOT, 'docs/reverse_proxy.md')) &&
-       File.file?(File.join(ROOT, 'docs/attack_drill.md')))
+       File.file?(File.join(ROOT, 'docs/attack_drill.md')) &&
+       File.file?(File.join(ROOT, 'docs/recon_base.md')) &&
+       File.file?(File.join(ROOT, 'docs/attack_base.md')))
 assert('docs_destroylist_content',
        read_utf8('docs/destroylist.md').include?('CC0 1.0') &&
        read_utf8('docs/destroylist.md').include?('untrusted') &&
@@ -236,24 +298,47 @@ assert('docs_attack_drill_content',
        read_utf8('docs/attack_drill.md').include?('not_evidence') &&
        read_utf8('docs/attack_drill.md').include?('53 bölümlük') &&
        read_utf8('docs/attack_drill.md').include?('/api/drill/start'))
+assert('docs_recon_base_content',
+       read_utf8('docs/recon_base.md').include?('salt-okunur') &&
+       read_utf8('docs/recon_base.md').include?('92.45.62.51') &&
+       read_utf8('docs/recon_base.md').include?('consent=true') &&
+       read_utf8('docs/recon_base.md').include?('AuthzScope') &&
+       read_utf8('docs/recon_base.md').include?('53 bölümlük') &&
+       read_utf8('docs/recon_base.md').include?('/api/recon/run') &&
+       read_utf8('docs/recon_base.md').include?('target_blocked'))
+assert('docs_attack_base_content',
+       read_utf8('docs/attack_base.md').include?('zararsız') &&
+       read_utf8('docs/attack_base.md').include?('92.45.62.51') &&
+       read_utf8('docs/attack_base.md').include?('consent=true') &&
+       read_utf8('docs/attack_base.md').include?('AuthzScope') &&
+       read_utf8('docs/attack_base.md').include?('53 bölümlük') &&
+       read_utf8('docs/attack_base.md').include?('/api/attack/run') &&
+       read_utf8('docs/attack_base.md').include?('brute-force'))
 assert('readme_new_features', readme.include?('Şifreli Kimlik Kasası') &&
        readme.include?('Dosyası İçe Aktarma') &&
-       readme.include?('Shannon AI Pentester Entegrasyonu'))
-assert('readme_new_sections_49',
-       readme.include?('Tüm 49 sekme') && readme.include?('DestroyList Threat Intelligence') &&
+       readme.include?('Shannon AI Pentester Entegrasyonu') &&
+       readme.include?('Bilgi Toplama Tabanı') && readme.include?('Saldırı Tabanı'))
+assert('readme_new_sections_51',
+       readme.include?('Tüm 51 sekme') && readme.include?('DestroyList Threat Intelligence') &&
        readme.include?('2FA / MFA Defansif Denetim') && readme.include?('Ters Proxy') &&
        readme.include?('Saldırı Zinciri Tatbikatı') && readme.include?('docs/attack_drill.md') &&
-       readme.include?('Bölüm Kılavuzu') && readme.include?('docs/destroylist.md'))
+       readme.include?('Bölüm Kılavuzu') && readme.include?('docs/destroylist.md') &&
+       readme.include?('Bilgi Toplama Tabanı') && readme.include?('Saldırı Tabanı') &&
+       readme.include?('docs/recon_base.md') && readme.include?('docs/attack_base.md'))
 assert('readme_osint_email_allowlist', readme.include?('allowlist’teki kendi e-postanız'))
 assert('run_unit_tests_osint', read_utf8('test/run_unit_tests.rb').include?('osint_test.rb'))
 assert('run_unit_tests_pcap', read_utf8('test/run_unit_tests.rb').include?('pcap_test.rb'))
 assert('run_unit_tests_file_analyzer', read_utf8('test/run_unit_tests.rb').include?('file_analyzer_test.rb'))
 assert('run_unit_tests_new_modules',
+       read_utf8('test/run_unit_tests.rb').include?('recon_base_test.rb') &&
+       read_utf8('test/run_unit_tests.rb').include?('attack_base_test.rb') &&
        read_utf8('test/run_unit_tests.rb').include?('destroy_list_test.rb') &&
        read_utf8('test/run_unit_tests.rb').include?('mfa_audit_test.rb') &&
        read_utf8('test/run_unit_tests.rb').include?('reverse_proxy_test.rb') &&
        read_utf8('test/run_unit_tests.rb').include?('attack_drill_test.rb'))
 assert('rakefile_new_tasks',
+       read_utf8('Rakefile').include?('test_recon_base') &&
+       read_utf8('Rakefile').include?('test_attack_base') &&
        read_utf8('Rakefile').include?('test_destroy_list') &&
        read_utf8('Rakefile').include?('test_mfa_audit') &&
        read_utf8('Rakefile').include?('test_reverse_proxy') &&

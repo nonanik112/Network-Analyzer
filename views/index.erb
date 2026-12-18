@@ -562,6 +562,8 @@
           <div class="tab" data-tab="hashcrack"><span class="icon">🔓</span> Hash Cracking</div>
           <div class="tab" data-tab="wireless"><span class="icon">📡</span> Wireless</div>
           <div class="tab" data-tab="discoveryplus"><span class="icon">🧩</span> Keşif+</div>
+          <div class="tab" data-tab="recon"><span class="icon">🧭</span> Bilgi Toplama Tabanı</div>
+          <div class="tab" data-tab="attack"><span class="icon">⚔</span> Saldırı Tabanı</div>
           <div class="tab" data-tab="mfa"><span class="icon">🔐</span> 2FA / MFA</div>
           <div class="tab" data-tab="destroy"><span class="icon">☠</span> DestroyList TI</div>
           <div class="tab" data-tab="proxy"><span class="icon">🔀</span> Ters Proxy</div>
@@ -4520,6 +4522,133 @@ function exSteps(){
           </div>
         </div>
 
+        <!-- BİLGİ TOPLAMA TABANI (ReconBase) — yetkili hedefte gerçek, salt-okunur keşif -->
+        <div class="page" id="p-recon">
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt"><span class="ico">🧭</span> Bilgi Toplama Tabanı — Yetkili Hedefte Gerçek Keşif</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Bu taban <b>yalnızca yetkili ve onaylı hedefe</b> karşı gerçek, sınırlı ve salt-okunur keşif adımları çalıştırır:
+                DNS kayıtları, TCP port keşfi, pasif servis banner’ı, HTTP başlık parmak izi ve TLS sertifika parmak izi.
+                Sahte/sabit sonuç üretmez; yanıt yoksa açık hata döner. Kimlik denemesi, parola toplama, yazma, exploit veya
+                yıkıcı işlem yapmaz. Her çalıştırma <code>consent=true</code> + <code>authorized=true</code> +
+                <code>AuthzScope</code> <code>scan</code> kapsamı ister ve audit log’a yazılır. Tamamlanan gerçek yanıtlar
+                Derin Doğrulama rapor bölümüne işlenir; hata/ret kayıtları rapora girmez.
+              </div>
+              <div id="recon-summary" class="dim" style="margin-bottom:8px;font-size:11px">Durum yükleniyor...</div>
+              <div id="recon-authorized-targets" class="dim" style="margin-bottom:8px;font-size:11px">—</div>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">⚙</span> Keşif Adımı, Hedef ve Parametreler</div>
+              <div class="pb">
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Keşif adımı</label><select id="recon-action"></select></div>
+                  <div class="field" style="flex:1"><label>Yetkili hedef (IP/hostname)</label><input type="text" id="recon-target" value="92.45.62.51" autocomplete="off"></div>
+                </div>
+                <div id="recon-action-info" class="out" style="min-height:60px;padding:8px;margin-bottom:8px">Yükleniyor...</div>
+                <div class="row">
+                  <div class="field"><label>Şema (HTTP)</label><select id="recon-scheme"><option value="http">http</option><option value="https">https</option></select></div>
+                  <div class="field"><label>Port (HTTP/TLS)</label><input type="number" id="recon-port" placeholder="80 / 443" min="1" max="65535"></div>
+                  <div class="field" style="flex:1"><label>Yol (HTTP)</label><input type="text" id="recon-path" value="/" autocomplete="off"></div>
+                  <div class="field"><label>Zaman aşımı (sn)</label><input type="number" id="recon-timeout" value="3" min="0.2" max="10" step="0.5"></div>
+                </div>
+                <div class="field"><label>Port listesi (port keşfi / banner; örn. 22,80,443,8000-8010 — boşsa varsayılan)</label><input type="text" id="recon-ports" placeholder="22,80,443,8000-8010" autocomplete="off"></div>
+                <div class="field"><label><input type="checkbox" id="recon-consent"> Bu keşif adımını çalıştırmaya onay veriyorum (consent=true)</label></div>
+                <div class="field"><label><input type="checkbox" id="recon-authorized"> Hedefin yetkili kapsamda olduğunu ve yetkim olduğunu onaylıyorum (authorized=true)</label></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.runRecon()">▶ Keşfi Çalıştır</button>
+                  <button class="btn bo" onclick="window.loadReconStatus(true)">↻ Durumu Yenile</button>
+                  <button class="btn bo" onclick="window.loadReconResults()">📜 Kayıtları Yenile</button>
+                </div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🔐</span> Güvenlik Sınırları ve Yetki</div>
+              <div class="pb">
+                <div class="infobox" style="margin-bottom:8px"><b>Salt okunur keşif:</b> DNS sorguları, TCP connect denemeleri, pasif banner okuma, tek HTTP HEAD/GET ve TLS el sıkışması. Gövde kaydedilmez; form/oturum/kimlik bilgisi yoktur.</div>
+                <div class="infobox" style="margin-bottom:8px"><b>Fail-closed kapılar:</b> Onay yoksa <code>consent_required</code>; hedef kapsam dışıysa <code>target_out_of_scope</code>; cloud metadata/link-local hedefler her zaman <code>target_blocked</code> döner.</div>
+                <div class="infobox"><b>Yasal not:</b> Yalnızca sahibi olduğunuz veya yazılı test izni bulunan hedeflerde kullanın. Gerçek üçüncü kişilere karşı izinsiz keşif yasa dışıdır.</div>
+              </div>
+            </div>
+          </div>
+          <div class="g2" style="margin-top:14px">
+            <div class="p">
+              <div class="pt"><span class="ico">🧾</span> Son API Yanıtı (Gerçek)</div>
+              <div class="pb"><pre id="recon-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz keşif çalıştırılmadı...</pre></div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🗂</span> Oturumdaki Keşif Kayıtları</div>
+              <div class="pb"><pre id="recon-results" class="out" style="min-height:220px;max-height:460px;overflow:auto">Yükleniyor...</pre></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SALDIRI TABANI (AttackBase) — yetkili hedefte zararsız doğrulama -->
+        <div class="page" id="p-attack">
+          <div class="p" style="margin-bottom:14px">
+            <div class="pt"><span class="ico">⚔</span> Saldırı Tabanı — Yetkili Hedefte Zararsız Doğrulama</div>
+            <div class="pb">
+              <div class="infobox" style="margin-bottom:10px">
+                Bu taban, yasal izin kapsamında <b>saldırgan görünümlü ama zararsız</b> doğrulamalar yapar:
+                yönetim yüzeyi erişilebilirliği (pasif banner), HTTP OPTIONS metot izinleri, güvenlik başlığı/çerez bayrağı denetimi,
+                kimliksiz erişim sınırı gözlemi ve zararsız işaretleyiciyle XSS yansıma kontrolü. Gerçek exploit, brute-force,
+                kimlik bilgisi toplama, phishing, oturum çalma, kalıcılık, veri sızdırma veya hizmet kesintisi <b>yoktur</b>.
+                Her çalıştırma <code>consent=true</code> + <code>authorized=true</code> + <code>AuthzScope</code>
+                <code>vuln</code> kapsamı ister ve audit log’a yazılır. Tamamlanan gerçek yanıtlar Derin Doğrulama rapor bölümüne işlenir.
+              </div>
+              <div id="attack-summary" class="dim" style="margin-bottom:8px;font-size:11px">Durum yükleniyor...</div>
+              <div id="attack-authorized-targets" class="dim" style="margin-bottom:8px;font-size:11px">—</div>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="p">
+              <div class="pt"><span class="ico">⚙</span> Doğrulama Adımı, Hedef ve Parametreler</div>
+              <div class="pb">
+                <div class="row">
+                  <div class="field" style="flex:1"><label>Doğrulama adımı</label><select id="attack-action"></select></div>
+                  <div class="field" style="flex:1"><label>Yetkili hedef (IP/hostname)</label><input type="text" id="attack-target" value="92.45.62.51" autocomplete="off"></div>
+                </div>
+                <div id="attack-action-info" class="out" style="min-height:60px;padding:8px;margin-bottom:8px">Yükleniyor...</div>
+                <div class="row">
+                  <div class="field"><label>Şema (HTTP)</label><select id="attack-scheme"><option value="http">http</option><option value="https">https</option></select></div>
+                  <div class="field"><label>Port (HTTP)</label><input type="number" id="attack-port" placeholder="80 / 443" min="1" max="65535"></div>
+                  <div class="field" style="flex:1"><label>Yol (HTTP)</label><input type="text" id="attack-path" value="/" autocomplete="off"></div>
+                  <div class="field"><label>Zaman aşımı (sn)</label><input type="number" id="attack-timeout" value="5" min="1" max="10" step="0.5"></div>
+                </div>
+                <div class="field"><label>Yönetim portları (admin surface; örn. 22,3389,445 — boşsa varsayılan 15 port)</label><input type="text" id="attack-ports" placeholder="22,3389,445" autocomplete="off"></div>
+                <div class="field"><label>XSS parametreleri (virgülle; boşsa varsayılan 9 parametre)</label><input type="text" id="attack-query-params" placeholder="q,s,search" autocomplete="off"></div>
+                <div class="field"><label><input type="checkbox" id="attack-consent"> Bu zararsız doğrulamayı çalıştırmaya onay veriyorum (consent=true)</label></div>
+                <div class="field"><label><input type="checkbox" id="attack-authorized"> Hedefin yetkili kapsamda olduğunu ve yetkim olduğunu onaylıyorum (authorized=true)</label></div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.runAttack()">▶ Doğrulamayı Çalıştır</button>
+                  <button class="btn bo" onclick="window.loadAttackStatus(true)">↻ Durumu Yenile</button>
+                  <button class="btn bo" onclick="window.loadAttackResults()">📜 Kayıtları Yenile</button>
+                </div>
+              </div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🔐</span> Güvenlik Sınırları ve Yetki</div>
+              <div class="pb">
+                <div class="infobox" style="margin-bottom:8px"><b>Zararsız doğrulama:</b> OPTIONS, tek GET, pasif banner ve zararsız <code>&lt;nxNNNN&gt;</code> işaretleyicisi. Script çalıştırılmaz, form gönderilmez, kimlik bilgisi/çerez gönderilmez, yanıt gövdesi kaydedilmez.</div>
+                <div class="infobox" style="margin-bottom:8px"><b>Yasak yetenekler:</b> Gerçek exploit, parola brute-force, kimlik toplama, phishing, oturum çalma, malware, kalıcılık, veri sızdırma ve yıkıcı işlemler bu tabanda yoktur; yalnızca <code>vuln</code> kapsamıyla çalışır.</div>
+                <div class="infobox"><b>Çıktı yorumu:</b> “Yansıma yok” veya başlık eksikliği tek başına güvenli hüküm değildir. Hata/ret yanıtları kanıt sayılmaz; yalnızca gerçek tamamlanmış yanıtlar rapora girer.</div>
+              </div>
+            </div>
+          </div>
+          <div class="g2" style="margin-top:14px">
+            <div class="p">
+              <div class="pt"><span class="ico">🧾</span> Son API Yanıtı (Gerçek)</div>
+              <div class="pb"><pre id="attack-result" class="out" style="min-height:220px;max-height:460px;overflow:auto">Henüz doğrulama çalıştırılmadı...</pre></div>
+            </div>
+            <div class="p">
+              <div class="pt"><span class="ico">🗂</span> Oturumdaki Doğrulama Kayıtları</div>
+              <div class="pb"><pre id="attack-results" class="out" style="min-height:220px;max-height:460px;overflow:auto">Yükleniyor...</pre></div>
+            </div>
+          </div>
+        </div>
+
         <!-- SALDIRI ZİNCİRİ TATBİKATI (sentetik, masa başı) -->
         <div class="page" id="p-drill">
           <div class="p" style="margin-bottom:14px">
@@ -4620,6 +4749,8 @@ function exSteps(){
 <script src="/js/destroy_list.js?v=1"></script>
 <script src="/js/proxy.js?v=1"></script>
 <script src="/js/drill.js?v=1"></script>
+<script src="/js/recon.js?v=1"></script>
+<script src="/js/attack.js?v=1"></script>
 <script src="/js/section_guide.js?v=1"></script>
       </body>
       </html>
