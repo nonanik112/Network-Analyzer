@@ -54,7 +54,8 @@ module NetworkAnalyzer
         mitre: ['T1046', 'T1133'],
         required_action: 'vuln', tab: 'remoteadmin', default_port: nil,
         params: { ports: 'virgül/aralık (en fazla 64 port); boşsa 15 yaygın yönetim portu', timeout: '0.5-3 sn (varsayılan 1.5)' },
-        safe_note: 'Parola denemesi, oturum açma, komut çalıştırma veya yapılandırma değişikliği yoktur; yalnızca TCP erişilebilirliği ve pasif banner okunur.'
+        safe_note: 'Parola denemesi, oturum açma, komut çalıştırma veya yapılandırma değişikliği yoktur; yalnızca TCP erişilebilirliği ve pasif banner okunur.',
+        false_positive_note: 'Güvenlik duvarı/ACL, oran sınırı veya NAT yönetim portunu maskeleyebilir; açık görünen port yönetim erişimi anlamına gelmez, kapalı görünen port engellendi anlamına gelmez.'
       },
       'http_methods_audit' => {
         id: 'http_methods_audit', name: 'HTTP Metot İzin Denetimi',
@@ -63,7 +64,8 @@ module NetworkAnalyzer
         mitre: ['T1595.002'],
         required_action: 'vuln', tab: 'xss', default_port: 80,
         params: { scheme: 'http | https', port: '1-65535 (varsayılan 80; https için 443)', path: 'yalnızca yol (varsayılan /)', timeout: '1-10 sn (varsayılan 5)' },
-        safe_note: 'Yalnızca OPTIONS isteği gönderilir; TRACE/CONNECT veya gövde içeren yazma metotları denenmez.'
+        safe_note: 'Yalnızca OPTIONS isteği gönderilir; TRACE/CONNECT veya gövde içeren yazma metotları denenmez.',
+        false_positive_note: 'Ters vekil/CDN OPTIONS isteğini farklı yanıtlayabilir veya Allow başlığını gizleyebilir; Allow listesindeki metot fiilen kabul ediliyor demek değildir.'
       },
       'security_header_audit' => {
         id: 'security_header_audit', name: 'Güvenlik Başlığı ve Çerez Bayrağı Denetimi',
@@ -72,7 +74,8 @@ module NetworkAnalyzer
         mitre: ['T1595.002', 'T1592.002'],
         required_action: 'vuln', tab: 'http', default_port: 80,
         params: { scheme: 'http | https', port: '1-65535', path: 'yalnızca yol (varsayılan /)', timeout: '1-10 sn (varsayılan 5)' },
-        safe_note: 'Salt okunur tek istek; form gönderilmez, kimlik doğrulanmaz, yanıt gövdesi kaydedilmez.'
+        safe_note: 'Salt okunur tek istek; form gönderilmez, kimlik doğrulanmaz, yanıt gövdesi kaydedilmez.',
+        false_positive_note: 'Başlıklar ters vekil/CDN tarafından eklenebilir veya uygulama yolu dışında kalan uç noktalarda farklılık gösterebilir; hata sayfası başlıkları da yanıltabilir.'
       },
       'auth_boundary_probe' => {
         id: 'auth_boundary_probe', name: 'Kimlik Sınırı Gözlemi',
@@ -81,7 +84,8 @@ module NetworkAnalyzer
         mitre: ['T1595.002'],
         required_action: 'vuln', tab: 'xss', default_port: 80,
         params: { scheme: 'http | https', port: '1-65535', path: 'yalnızca yol (varsayılan /)', timeout: '1-10 sn (varsayılan 5)' },
-        safe_note: 'Tek istek; parola/çerez/Authorization başlığı gönderilmez, giriş denemesi veya brute-force yapılmaz; gövde saklanmaz.'
+        safe_note: 'Tek istek; parola/çerez/Authorization başlığı gönderilmez, giriş denemesi veya brute-force yapılmaz; gövde saklanmaz.',
+        false_positive_note: '2xx yanıtı herkese açık sayfa veya önbellek/CDN yanıtı olabilir; 401/403 ise uç noktanın var olduğunu gösterebilir. Tek yol/tek istek yeterli kanıt değildir.'
       },
       'xss_reflection_check' => {
         id: 'xss_reflection_check', name: 'Zararsız XSS Yansıma Kontrolü',
@@ -90,7 +94,18 @@ module NetworkAnalyzer
         mitre: ['T1595.002', 'T1190'],
         required_action: 'vuln', tab: 'xss', default_port: 80,
         params: { scheme: 'http | https', port: '1-65535', path: 'yalnızca yol (varsayılan /)', query_params: 'virgülle ayrılmış parametre adları (en fazla 12)', timeout: '1-10 sn (varsayılan 8)' },
-        safe_note: 'Script, olay tetikleyici veya tarayıcı çalıştırma yoktur; form gönderilmez, oturum açılmaz, yalnızca işaretleyici yansıması gözlenir. “Yansıma yok” tek başına güvenli hüküm değildir.'
+        safe_note: 'Script, olay tetikleyici veya tarayıcı çalıştırma yoktur; form gönderilmez, oturum açılmaz, yalnızca işaretleyici yansıması gözlenir. “Yansıma yok” tek başına güvenli hüküm değildir.',
+        false_positive_note: 'Ham yansıma tek başına çalıştırılabilir XSS kanıtı değildir; istemci tarafı filtreleme/bağlam ve CSP etkisi manuel doğrulanmalıdır. “Yansıma yok” diğer parametre/yol veya JSON isteklerinde güvenlik garantisi değildir.'
+      },
+      'tls_configuration_audit' => {
+        id: 'tls_configuration_audit', name: 'TLS Yapılandırma Denetimi',
+        category: 'Aktif / TLS',
+        description: 'Hedefin TLS portuna tek el sıkışma yapar; uzlaşılan protokol/şifre paketini, sertifika konusu/düzenleyicisini, SAN, geçerlilik tarihleri, anahtar boyutu, hostname uyumu ve imza algoritmasını gerçek veriyle değerlendirir.',
+        mitre: ['T1595.002', 'T1596.003'],
+        required_action: 'vuln', tab: 'http', default_port: 443,
+        params: { port: '1-65535 (varsayılan 443)', timeout: '1-10 sn (varsayılan 5)' },
+        safe_note: 'Yalnızca TLS el sıkışması ve sertifika meta verisi okunur; uygulama verisi gönderilmez, protokol zorlanmaz, sertifika zinciri doğrulanmaz. Eski protokol taraması yapılmaz.',
+        false_positive_note: 'Ortadaki vekil/CDN sertifikası veya SNI olmadan alınan sertifika yanıltıcı olabilir. Yalnızca uzlaşılan tek protokol gözlendi; desteklenen diğer eski protokoller bu denetimle taranmaz. İstemci saati yanlışsa süre hesapları sapabilir.'
       }
     }.freeze
 
@@ -99,8 +114,8 @@ module NetworkAnalyzer
         detail: 'Hedefin AuthzScope kapsamında olduğunu ve yazılı test iznini doğrulayın; consent + authorized işaretleyin. Kapsam dışı hedef fail-closed reddedilir.' },
       { step: 2, title: 'Yönetim yüzeyi doğrulaması', actions: ['admin_surface_probe'], tab: 'remoteadmin',
         detail: 'Yönetim portlarında yalnızca TCP erişilebilirliği ve pasif banner okuyarak maruz kalan yüzeyi doğrulayın; kimlik denemesi yapmayın.' },
-      { step: 3, title: 'HTTP metot ve başlık doğrulaması', actions: ['http_methods_audit', 'security_header_audit'], tab: 'http',
-        detail: 'OPTIONS izinlerini ve güvenlik başlığı/çerez bayraklarını tek istekle belgeleyin.' },
+      { step: 3, title: 'HTTP metot, başlık ve TLS doğrulaması', actions: ['http_methods_audit', 'security_header_audit', 'tls_configuration_audit'], tab: 'http',
+        detail: 'OPTIONS izinlerini, güvenlik başlığı/çerez bayraklarını ve TLS el sıkışması/sertifika yapılandırmasını tek istekle belgeleyin.' },
       { step: 4, title: 'Kimlik sınırı ve yansıma kontrolü', actions: ['auth_boundary_probe', 'xss_reflection_check'], tab: 'xss',
         detail: 'Kimliksiz erişim sınırını gözleyin ve zararsız işaretleyiciyle yansıma kontrolü yapın; yazma/istismar denemesi yapmayın.' },
       { step: 5, title: 'Bulguları raporla ve sınırları koru', actions: [], tab: 'report',
@@ -182,6 +197,7 @@ module NetworkAnalyzer
         started_at = Time.now.utc.iso8601
         data = execute(action_key, host, normalize_params(params))
         status = %w[completed ok].include?(data[:status].to_s) ? 'completed' : 'error'
+        assessment = status == 'completed' ? evidence_assessment(action_key, host, data) : no_evidence_assessment
         result = data.merge(
           status: status,
           engine: 'attack_base',
@@ -200,7 +216,7 @@ module NetworkAnalyzer
           started_at: started_at,
           completed_at: Time.now.utc.iso8601,
           note: meta[:safe_note]
-        )
+        ).merge(assessment)
         audit_attempt(audit, action_key, host, result)
         result
       rescue StandardError => e
@@ -214,7 +230,8 @@ module NetworkAnalyzer
           id: a[:id], name: a[:name], category: a[:category],
           description: a[:description], mitre: a[:mitre],
           required_action: a[:required_action], tab: a[:tab],
-          default_port: a[:default_port], params: a[:params], safe_note: a[:safe_note]
+          default_port: a[:default_port], params: a[:params], safe_note: a[:safe_note],
+          false_positive_note: a[:false_positive_note]
         }
       end
 
@@ -255,14 +272,146 @@ module NetworkAnalyzer
         d = utf8(detail)
         { status: 'denied', reason: reason, error: utf8(reason), detail: d,
           target: utf8(target), simulated: false, safe_mode: true,
-          non_destructive: true, real_execution: false }
+          non_destructive: true, real_execution: false }.merge(no_evidence_assessment)
       end
 
       def error(reason, detail, target)
         d = utf8(detail)
         { status: 'error', reason: reason, error: reasons_or(reason, d),
           detail: d, target: utf8(target), simulated: false, safe_mode: true,
-          non_destructive: true, real_execution: false }
+          non_destructive: true, real_execution: false }.merge(no_evidence_assessment)
+      end
+
+      def no_evidence_assessment
+        {
+          confidence: 'none',
+          manual_verification_required: true,
+          false_positive_notes: ['Gerçek yanıt alınmadı; ret/hata kaydı bulgu veya yanlış pozitif değerlendirmesine girmez.'],
+          evidence_quality: { level: 'none', basis: 'no_response', limitations: ['Tamamlanmış gerçek yanıt yok.'] }
+        }
+      end
+
+      # Tamamlanan gerçek yanıt için güven düzeyi, manuel doğrulama ve yanlış
+      # pozitif ayrımı notları. Gözlenen yanıtın sınırlarını açıkça belirtir.
+      def evidence_assessment(action_key, host, data)
+        notes = []
+        limitations = []
+        manual = true
+        confidence = 'medium'
+        level = 'medium'
+        basis = 'real_response'
+
+        case action_key.to_s
+        when 'admin_surface_probe'
+          scanned = data[:scanned_ports].to_i
+          filtered = data[:filtered_count].to_i
+          opened = data[:open_count].to_i
+          if opened.zero? || (filtered.positive? && scanned.positive? && filtered >= scanned / 2)
+            confidence = 'low'; level = 'low'
+          elsif filtered.positive?
+            confidence = 'medium'; level = 'medium'
+          else
+            confidence = 'high'; level = 'high'
+          end
+          notes << 'Güvenlik duvarı/ACL veya oran sınırı portları closed/filtered gösterebilir; kapalı görünen port engellendi demek değildir.'
+          notes << 'Açık port yönetim erişimi veya zafiyet kanıtı değildir; banner yoksa servis kimliği doğrulanmamıştır.'
+          notes << 'NAT/ters vekil farklı bir servisi aynı portta gösterebilir.'
+          limitations << "#{filtered} port filtered/timeout döndü." if filtered.positive?
+          limitations << 'Pasif banner okundu; kimlik doğrulaması veya servis komutu gönderilmedi.'
+          limitations << 'Hiç açık yönetim portu görülmedi; hedef erişilebilir olmayabilir.' if opened.zero?
+          basis = 'tcp_connect_banner'
+        when 'http_methods_audit'
+          code = data[:http_status].to_i
+          allow = Array(data[:allow_methods])
+          if code.zero? || code >= 400 || allow.empty?
+            confidence = 'low'; level = 'low'
+          else
+            confidence = 'medium'; level = 'medium'
+          end
+          notes << 'Ters vekil/CDN OPTIONS isteğini farklı yanıtlayabilir veya Allow başlığını gizleyebilir.'
+          notes << 'Allow listesinde görünen metot fiilen kabul ediliyor/güvenli demek değildir; yazma metodu denenmedi.'
+          limitations << 'Yanıt gövdesi ve diğer metotlar denenmedi.'
+          limitations << 'Status/Allow gözlenmedi; OPTIONS desteklenmiyor veya engellenmiş olabilir.' if allow.empty? || code >= 400
+          basis = 'http_options'
+        when 'security_header_audit'
+          code = data[:http_status].to_i
+          headers = data[:headers].is_a?(Hash) ? data[:headers] : {}
+          if code.zero? || code >= 400 || headers.empty?
+            confidence = 'low'; level = 'low'
+          else
+            confidence = 'medium'; level = 'medium'
+          end
+          notes << 'Başlıklar ters vekil/CDN tarafından eklenebilir; tek yol/tek yanıt tüm uygulamayı temsil etmez.'
+          notes << 'Set-Cookie bayrakları yalnızca bu yanıtta gözlenen çerezler içindir; oturum çerezi olmayabilir.'
+          notes << 'HTTP üzerinden alınan yanıtta HSTS yokluğu beklenen davranıştır; HTTPS uç noktası ayrıca doğrulanmalıdır.'
+          limitations << 'Yanıt gövdesi saklanmadı; yalnızca whitelist başlıklar kaydedildi.'
+          limitations << "HTTP durum kodu #{code}; hata sayfası olabilir." if code >= 400
+          basis = 'http_get_headers'
+        when 'auth_boundary_probe'
+          code = data[:http_status].to_i
+          if code.zero? || code >= 400
+            confidence = 'low'; level = 'low'
+          else
+            confidence = 'medium'; level = 'medium'
+          end
+          notes << '2xx yanıtı herkese açık sayfa veya CDN önbelleği olabilir; kimlik doğrulama atlatıldığı anlamına gelmez.'
+          notes << '401/403 yanıtı yolun varlığını gösterebilir; 3xx yönlendirmesi login veya başka bir sayfaya olabilir, hedef takip edilmedi.'
+          notes << 'Tek yol ve tek istek yeterli kanıt değildir; farklı roller/yollar manuel doğrulanmalıdır.'
+          limitations << 'Parola, çerez veya Authorization başlığı gönderilmedi.'
+          limitations << "HTTP durum kodu #{code}; gövde saklanmadı." if code.positive?
+          basis = 'http_get_auth_boundary'
+        when 'xss_reflection_check'
+          findings = Array(data[:findings])
+          summary = data[:summary].is_a?(Hash) ? data[:summary] : {}
+          raw_hits = findings.count { |f| f[:state].to_s == 'reflected_raw' }
+          errors = summary[:errors].to_i
+          if errors.positive? && errors >= summary[:tested].to_i
+            confidence = 'low'; level = 'low'
+          elsif raw_hits.positive?
+            confidence = 'medium'; level = 'medium'
+          else
+            confidence = 'medium'; level = 'medium'
+          end
+          notes << 'Ham yansıma çalıştırılabilir XSS kanıtı değildir; bağlam, tarayıcı kodlaması ve CSP manuel doğrulanmalıdır.'
+          notes << '“Yansıma yok” diğer parametreler, JSON uç noktaları veya farklı içerik türleri için güvenlik garantisi değildir.'
+          notes << 'WAF/CDN istekleri engelleyip ölçümü bozabilir.'
+          limitations << 'Yalnızca verilen parametrelerde zararsız işaretleyici denendi; script/olay çalıştırılmadı.'
+          limitations << "#{errors} probe hata döndürdü." if errors.positive?
+          limitations << 'Yanıt gövdesi saklanmadı; yalnızca yansıma durumu kaydedildi.'
+          basis = 'marker_reflection'
+        when 'tls_configuration_audit'
+          findings = Array(data[:findings])
+          high = findings.any? { |f| f[:severity].to_s == 'high' }
+          proto = data[:protocol].to_s
+          weak_proto = proto.match?(/\A(?:SSLv\d*|TLSv1(?:\.0|\.1)?)\z/i)
+          if high || weak_proto || findings.any? { |f| f[:severity].to_s == 'medium' }
+            confidence = 'high'; level = 'high'
+          else
+            confidence = 'medium'; level = 'medium'
+          end
+          notes << 'Sertifika zinciri doğrulanmadı (VERIFY_NONE); yalnızca gözlenen sertifika ve uzlaşılan protokol değerlendirildi.'
+          notes << 'Ters vekil/CDN veya SNI olmaması sertifika/konu uyumunu ve protokolü etkileyebilir.'
+          notes << 'Yalnızca tek el sıkışma yapıldı; desteklenen eski protokoller/şifre paketleri taranmadı.'
+          notes << 'İstemci saati yanlışsa gün sayısı/süre dolumu yanıltıcı olabilir.'
+          limitations << 'Sertifika zinciri doğrulanmadı (chain_verified:false).'
+          limitations << 'Desteklenen protokol kümesi taranmadı; yalnızca uzlaşılan protokol görüldü.'
+          limitations << 'Uygulama verisi gönderilmedi; sunucu TLS yapılandırması diğer portlarda farklı olabilir.'
+          basis = 'tls_handshake_cert'
+        else
+          notes << 'Yanıt yorumu yanlış pozitif için manuel doğrulama gerektirir.'
+          limitations << 'Bilinmeyen doğrulama adımı.'
+        end
+
+        {
+          confidence: confidence,
+          manual_verification_required: manual,
+          false_positive_notes: notes.uniq.first(8),
+          evidence_quality: {
+            level: level,
+            basis: basis,
+            limitations: limitations.uniq.first(6)
+          }
+        }
       end
 
       def reasons_or(reason, detail)
@@ -324,6 +473,7 @@ module NetworkAnalyzer
         when 'security_header_audit' then security_header_audit(host, params)
         when 'auth_boundary_probe' then auth_boundary_probe(host, params)
         when 'xss_reflection_check' then xss_reflection_check(host, params)
+        when 'tls_configuration_audit' then tls_configuration_audit(host, params)
         else error('unknown_action', action_key, host)
         end
       end
@@ -495,6 +645,150 @@ module NetworkAnalyzer
       end
 
       # ── HTTP yardımcıları ─────────────────────────────────────────
+      # ── TLS yapılandırma denetimi (tek el sıkışma) ────────────────
+      def tls_configuration_audit(host, params)
+        port = clamp_port(params['port'], 443)
+        timeout = clamp_num(params['timeout'], 5.0, 1.0, 10.0)
+        sock = nil
+        ssl = nil
+        begin
+          sock = Socket.tcp(host, port, connect_timeout: timeout)
+          ctx = OpenSSL::SSL::SSLContext.new
+          ctx.verify_mode = OpenSSL::SSL::VERIFY_NONE
+          ssl = OpenSSL::SSL::SSLSocket.new(sock, ctx)
+          ssl.hostname = host if ssl.respond_to?(:hostname=) && !ip_literal?(host)
+          ssl.sync_close = false
+          Timeout.timeout(timeout * 2 + 1) { ssl.connect }
+          cert = ssl.peer_cert
+          protocol = ssl.ssl_version.to_s
+          cipher = ssl.cipher.is_a?(Array) ? ssl.cipher : [ssl.cipher].compact
+          cipher_name = cipher[0].to_s
+          cipher_bits = cipher[2].to_i
+          findings = []
+          cert_info = nil
+          if cert
+            not_before = cert.not_before
+            not_after = cert.not_after
+            now = Time.now.utc
+            days = ((not_after - now) / 86_400.0).floor
+            san = begin
+              ext = cert.extensions.find { |e| e.oid == 'subjectAltName' }
+              ext ? ext.value.to_s.split(/,\s*/).map { |v| utf8(v, 200) }.first(50) : []
+            rescue StandardError
+              []
+            end
+            key = cert.public_key
+            key_bits = key.respond_to?(:n) ? key.n.num_bits : nil
+            hostname_match = begin
+              OpenSSL::SSL.verify_certificate_identity(cert, host.to_s)
+            rescue StandardError
+              nil
+            end
+            self_signed = cert.subject.to_s == cert.issuer.to_s
+            seq = cert.serial.to_s
+            cert_info = {
+              subject: utf8(cert.subject.to_s, 300),
+              issuer: utf8(cert.issuer.to_s, 300),
+              serial: utf8(seq, 80),
+              not_before: utf8(not_before.utc.iso8601, 40),
+              not_after: utf8(not_after.utc.iso8601, 40),
+              days_remaining: days,
+              expired: now > not_after,
+              not_yet_valid: now < not_before,
+              san: san,
+              key_type: key.class.name.split('::').last,
+              key_bits: key_bits,
+              signature_algorithm: begin
+                cert.signature_algorithm.to_s
+              rescue StandardError
+                nil
+              end,
+              hostname_match: hostname_match,
+              self_signed: self_signed,
+              chain_verified: false
+            }
+            if now > not_after
+              findings << { id: :cert_expired, severity: 'high', title: 'Sertifika süresi dolmuş',
+                            detail: "Sertifika #{utf8(not_after.utc.iso8601, 40)} tarihinde sona ermiş." }
+            elsif days < 30
+              findings << { id: :cert_expiring_soon, severity: 'medium', title: 'Sertifika 30 gün içinde sona eriyor',
+                            detail: "Kalan süre #{days} gün." }
+            end
+            if now < not_before
+              findings << { id: :cert_not_yet_valid, severity: 'medium', title: 'Sertifika henüz geçerli değil',
+                            detail: "Geçerlilik başlangıcı #{utf8(not_before.utc.iso8601, 40)}." }
+            end
+            if self_signed
+              findings << { id: :self_signed_cert, severity: 'high', title: 'Kendinden imzalı sertifika',
+                            detail: 'Sertifika konusu ve düzenleyicisi aynı.' }
+            end
+            if hostname_match == false
+              findings << { id: :hostname_mismatch, severity: 'medium', title: 'Sertifika hedefle eşleşmiyor',
+                            detail: "Sertifika SAN/CN değerleri #{host} ile eşleşmedi." }
+            end
+            if key_bits && key_bits.to_i.positive? && key_bits.to_i < 2048 && key.is_a?(OpenSSL::PKey::RSA)
+              findings << { id: :weak_rsa_key, severity: 'high', title: 'Zayıf RSA anahtar boyutu',
+                            detail: "RSA anahtarı #{key_bits} bit (<2048)." }
+            end
+          end
+          if protocol.match?(/\A(?:SSLv\d*|TLSv1(?:\.0|\.1)?)\z/i)
+            findings << { id: :weak_protocol, severity: 'high', title: 'Eski/zayıf TLS protokolü uzlaşıldı',
+                          detail: "Uzlaşılan protokol: #{utf8(protocol, 40)}." }
+          end
+          if cipher_name.match?(/RC4|3DES|DES|NULL|MD5|EXPORT/i) || (cipher_bits.positive? && cipher_bits < 128)
+            findings << { id: :weak_cipher, severity: 'high', title: 'Zayıf şifre paketi',
+                          detail: "#{utf8(cipher_name, 80)} (#{cipher_bits} bit)." }
+          end
+          findings << { id: :chain_not_verified, severity: 'info', title: 'Sertifika zinciri doğrulanmadı',
+                        detail: 'Bu denetim VERIFY_NONE kullanır; zincir/hostname doğrulaması ayrı araçla yapılmalıdır.' }
+          {
+            status: 'completed',
+            host: host, port: port,
+            protocol: utf8(protocol, 40),
+            cipher: { name: utf8(cipher_name, 120), bits: cipher_bits, protocol: utf8(protocol, 40) },
+            certificate: cert_info,
+            handshake_ok: true,
+            app_data_sent: false,
+            hostname_verified: false,
+            chain_verified: false,
+            legacy_protocol_probe: false,
+            findings: findings,
+            summary: {
+              high: findings.count { |f| f[:severity] == 'high' },
+              medium: findings.count { |f| f[:severity] == 'medium' },
+              info: findings.count { |f| f[:severity] == 'info' }
+            },
+            compliance_decision: 'not_evaluated',
+            note: 'Yalnızca tek TLS el sıkışması; uygulama verisi gönderilmedi, eski protokoller zorlanmadı, sertifika zinciri doğrulanmadı.'
+          }
+        rescue OpenSSL::SSL::SSLError => e
+          error('tls_handshake_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
+        rescue Timeout::Error, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH,
+               SocketError, IO::TimeoutError, SystemCallError => e
+          error('tls_connection_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
+        ensure
+          begin
+            ssl&.close
+          rescue StandardError
+            nil
+          end
+          begin
+            sock&.close
+          rescue StandardError
+            nil
+          end
+        end
+      rescue StandardError => e
+        error('tls_audit_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
+      end
+
+      def ip_literal?(value)
+        IPAddr.new(value.to_s.strip)
+        true
+      rescue IPAddr::InvalidAddressError
+        false
+      end
+
       def http_context(host, params)
         scheme = (params['scheme'] || 'http').to_s.strip.downcase
         return error('invalid_scheme', 'scheme http veya https olmalı', host) unless %w[http https].include?(scheme)

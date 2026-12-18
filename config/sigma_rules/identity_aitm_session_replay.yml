@@ -1,0 +1,29 @@
+title: Identity AiTM Session Replay
+id: 7d2c4e10-5a6b-4f83-9c1d-3e8a2b7f9d11
+status: experimental
+level: critical
+description: >-
+  Kimlik sağlayıcı (IdP) denetim/oturum günlüklerinde oturum çerezi veya
+  belirtecinin yeni cihazdan tekrar kullanıldığını (AiTM/oturum tekrarı)
+  gösteren olayları tespit eder. Yerel Windows/Linux günlüklerinden doğrudan
+  eşleşmez; IdP günlüğü bu motora gerçek olarak aktarıldığında çalışır.
+logsource:
+  product: identity
+  service: idp_audit
+detection:
+  selection:
+    Message|contains:
+      - session_cookie_replay
+      - token_replay
+      - new_device_session
+      - aitm_session
+  condition: selection
+falsepositives:
+  - Kullanıcının yeni cihazdan meşru oturum açması
+  - Yük dengeleyici veya vekil değişimi kaynaklı cihaz parmak izi farkı
+tags:
+  - attack.credential_access
+  - attack.t1539
+  - attack.t1550.004
+  - identity
+  - session

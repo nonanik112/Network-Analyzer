@@ -24,16 +24,26 @@ st = AD.status(default_target: '92.45.62.51', authorized_targets: ['92.45.62.51'
 assert('status_ok', st[:status] == 'ok' && st[:simulated] == true && st[:synthetic] == true &&
        st[:defensive_only] == true && st[:no_real_attack] == true && st[:not_evidence] == true &&
        st[:consent_required] == true, st.slice(:status, :scenario_count).inspect)
-assert('status_counts', st[:scenario_count] == 4 && st[:control_count] == 18 &&
-       Array(st[:scenarios]).length == 4 && Array(st[:controls]).length == 18,
-       "sc=#{st[:scenario_count]} ctrl=#{st[:control_count]}")
+assert('status_counts', st[:scenario_count] == 6 && st[:control_count] == 20 &&
+       Array(st[:scenarios]).length == 6 && Array(st[:controls]).length == 20 &&
+       st[:mitre_technique_count] == 18 && Array(st[:mitre_techniques]).length == 18,
+       "sc=#{st[:scenario_count]} ctrl=#{st[:control_count]} mitre=#{st[:mitre_technique_count]}")
 assert('status_targets', st[:default_target] == '92.45.62.51' &&
        st[:authorized_targets] == ['92.45.62.51'])
-assert('catalog_all_vectors', %w[all aitm_cookie mfa_fatigue sim_swap].all? { |id| AD::SCENARIOS.key?(id) } &&
-       st[:scenarios].map { |s| s[:id] }.sort == %w[aitm_cookie all mfa_fatigue sim_swap])
+assert('catalog_all_vectors', %w[all aitm_cookie mfa_fatigue sim_swap helpdesk_takeover oauth_persistence].all? { |id| AD::SCENARIOS.key?(id) } &&
+       st[:scenarios].map { |s| s[:id] }.sort == %w[aitm_cookie all helpdesk_takeover mfa_fatigue oauth_persistence sim_swap])
 titles = st[:scenarios].map { |s| s[:title] }.join(' | ')
 assert('catalog_vector_titles', titles.include?('AiTM') && titles.include?('MFA') &&
-       titles.include?('SIM') && titles.include?('Karma'), titles)
+       titles.include?('SIM') && titles.include?('Karma') &&
+       titles.include?('Yardım Masası') && titles.include?('OAuth'), titles)
+assert('catalog_mitre_details_and_sigma_rules',
+       st[:mitre_techniques].all? { |t| t[:name].to_s.length > 0 && t[:tactic].to_s.length > 0 &&
+                                    t[:detection_hint].to_s.length > 0 && t[:sigma_rules].is_a?(Array) } &&
+       st[:mitre_techniques].count { |t| Array(t[:sigma_rules]).any? } >= 5 &&
+       st[:mitre_techniques].flat_map { |t| Array(t[:sigma_rules]) }.uniq.all? do |f|
+         File.file?(File.join(File.expand_path('..', __dir__), 'config', 'sigma_rules', f))
+       end,
+       st[:mitre_techniques].first.inspect)
 assert('catalog_controls_include_key', %w[fido2_passkeys session_binding repo_hardware_key
                                           dlp_egress sim_pin helpdesk_identity_verification]
        .all? { |k| AD::CONTROLS.key?(k) })
@@ -81,7 +91,7 @@ assert('start_ok',
        run[:simulated] == true && run[:synthetic] == true && run[:not_evidence] == true &&
        run[:no_real_attack] == true && run[:defensive_only] == true &&
        run[:consent_recorded] == true && run[:scope_authorized] == true &&
-       run[:controls].length == 18 && run[:controls].values.all? { |v| v == false },
+       run[:controls].length == 20 && run[:controls].values.all? { |v| v == false },
        run.slice(:status, :scenario, :target, :steps_total).inspect)
 assert('start_first_step_public',
        run[:next_step][:id] == 's1' && run[:next_step][:choices].length == 2 &&
@@ -156,8 +166,22 @@ assert('report_html',
        html[:html].include?('Sentetik Saldırı Zinciri Tatbikat Raporu') &&
        html[:html].include?('Uyarı:') && html[:html].include?('kanıt havuzuna eklenmez') &&
        html[:html].include?('Öncelikli Aksiyon Planı') && html[:html].include?('GEÇTİ') &&
-       html[:html].include?('FIDO2 / Passkey') && html[:filename] == "tatbikat-#{rid}.html",
+       html[:html].include?('FIDO2 / Passkey') && html[:html].include?('MITRE ATT&CK') &&
+       html[:html].include?('Tespit Önceliği') && html[:filename] == "tatbikat-#{rid}.html",
        html[:filename].to_s)
+assert('run_mitre_mapping_and_detection_priority',
+       done[:mitre_mapping].is_a?(Array) && !done[:mitre_mapping].empty? &&
+       done[:mitre_mapping].all? { |m| m[:synthetic] == true && m[:not_evidence] == true &&
+                                    %w[uncovered detected_not_blocked blocked not_exercised].include?(m[:coverage_status]) } &&
+       done[:mitre_summary][:technique_count] == done[:mitre_mapping].length &&
+       done[:mitre_summary][:synthetic] == true &&
+       done[:mitre_summary][:uncovered_techniques].length == done[:mitre_mapping].length &&
+       done[:detection_priority].is_a?(Array) && !done[:detection_priority].empty? &&
+       done[:detection_priority].all? { |p| p[:synthetic] == true && p[:not_evidence] == true &&
+                                          %w[rule_available manual_detection_required].include?(p[:sigma_status]) &&
+                                          p[:rationale].to_s.length > 10 } &&
+       done[:detection_priority].map { |p| p[:rank] } == (1..done[:detection_priority].length).to_a,
+       done[:mitre_summary].inspect)
 assert('report_invalid_format', AD.report(rid, format: 'pdf')[:reason] == 'invalid_format')
 assert('report_missing_run', AD.report('dr_yok', format: 'json')[:reason] == 'run_not_found')
 
@@ -247,6 +271,36 @@ AD.answer(run_id: hd[:id], step_id: 's1', choice: 'password_phish', consent: tru
 res = AD.answer(run_id: hd[:id], step_id: 's2', choice: 'helpdesk_social', consent: true, authorized: true)
 assert('helpdesk_blocked', res[:results].last[:outcome] == 'blocked' &&
        res[:results].last[:blocked_by_controls] == ['helpdesk_identity_verification'])
+
+_, r = blocked_first('helpdesk_takeover', { 'helpdesk_identity_verification' => true })
+assert('scenario_helpdesk_takeover_blocked', r[:status] == 'completed' &&
+       r[:chain_outcome] == 'blocked' && r[:results].last[:blocked_by_controls].include?('helpdesk_identity_verification') &&
+       r[:mitre_mapping].any? { |m| m[:coverage_status] == 'blocked' },
+       r.slice(:chain_outcome, :stopped_at).inspect)
+
+_, r = blocked_first('oauth_persistence', { 'oauth_restriction' => true })
+assert('scenario_oauth_persistence_blocked', r[:status] == 'completed' &&
+       r[:chain_outcome] == 'blocked' && r[:results].last[:blocked_by_controls].include?('oauth_restriction') &&
+       r[:detection_priority].first[:coverage_status] == 'blocked',
+       r.slice(:chain_outcome, :stopped_at).inspect)
+
+op = AD.start(scenario: 'oauth_persistence', target: '92.45.62.51', consent: true, authorized: true,
+              controls: {}, scope_check: ALLOW)
+op_steps = %w[consent_phishing token_data_access refresh_token_use oauth_exfil]
+op[:steps_total] == 4 or raise 'oauth_persistence adım sayısı 4 olmalı'
+op_steps.each_with_index do |ch, i|
+  cur = AD.get_run(op[:id])
+  res = AD.answer(run_id: op[:id], step_id: cur[:next_step][:id], choice: ch, consent: true, authorized: true)
+  if i == op_steps.length - 1
+    assert('scenario_oauth_persistence_completes_with_mitre',
+           res[:status] == 'completed' && res[:chain_outcome] == 'succeeded_undetected' &&
+           res[:mitre_mapping].map { |m| m[:id] }.include?('T1528') &&
+           res[:mitre_mapping].all? { |m| m[:coverage_status] == 'uncovered' } &&
+           res[:mitre_summary][:sigma_rule_count] >= 2 &&
+           res[:detection_priority].length == res[:mitre_mapping].length,
+           res[:mitre_summary].slice(:technique_count, :sigma_rule_count).inspect)
+  end
+end
 
 # ── Audit callback ─────────────────────────────────────────────────
 events = []

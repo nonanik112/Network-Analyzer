@@ -27,13 +27,16 @@ assert('status_ok', st[:status] == 'ok' && st[:engine] == 'recon_base' &&
        st[:consent_required] == true && st[:safe_mode] == true &&
        st[:non_destructive] == true && st[:scope_action] == 'scan',
        st.slice(:status, :engine, :simulated).inspect)
-assert('status_counts', st[:action_count] == 5 && RB::ACTIONS.length == 5 &&
-       Array(st[:actions]).length == 5 && Array(st[:workflow]).length == 5,
+assert('status_counts', st[:action_count] == 6 && RB::ACTIONS.length == 6 &&
+       Array(st[:actions]).length == 6 && Array(st[:workflow]).length == 5,
        "actions=#{st[:action_count]} workflow=#{Array(st[:workflow]).length}")
 assert('catalog_action_ids',
-       st[:actions].map { |a| a[:id] }.sort == %w[dns_records http_fingerprint port_discovery service_banner tls_fingerprint])
+       st[:actions].map { |a| a[:id] }.sort == %w[dns_records email_hygiene http_fingerprint port_discovery service_banner tls_fingerprint])
 assert('catalog_required_action', st[:actions].all? { |a| a[:required_action] == 'scan' })
-assert('catalog_mitre_and_notes', st[:actions].all? { |a| Array(a[:mitre]).any? && a[:safe_note].to_s.length > 10 })
+assert('catalog_mitre_and_notes', st[:actions].all? { |a| Array(a[:mitre]).any? && a[:safe_note].to_s.length > 10 &&
+                                                      a[:false_positive_note].to_s.length > 10 })
+assert('workflow_includes_email_hygiene',
+       st[:workflow].any? { |w| Array(w[:actions]).include?('email_hygiene') })
 assert('catalog_safety_blocks',
        st[:blocked_hosts].include?('metadata.google.internal') &&
        st[:blocked_ips].include?('169.254.169.254') && st[:blocked_ips].include?('100.100.100.200') &&
@@ -46,7 +49,7 @@ assert('status_note', st[:note].include?('consent=true') && st[:note].include?('
 
 pb = RB.playbook
 assert('playbook_ok', pb[:status] == 'ok' && pb[:engine] == 'recon_base' &&
-       pb[:simulated] == false && Array(pb[:actions]).length == 5 &&
+       pb[:simulated] == false && Array(pb[:actions]).length == 6 &&
        Array(pb[:workflow]).length == 5 && pb[:note].include?('ağa çıkmaz'))
 
 # ── Hedef doğrulama / engeller ─────────────────────────────────────
@@ -74,6 +77,11 @@ r = RB.run(action: 'port_discovery', target: '92.45.62.51', consent: false, auth
            scope_check: ALLOW, audit: aud)
 assert('consent_required', r[:status] == 'denied' && r[:reason] == 'consent_required' &&
        r[:simulated] == false && r[:real_execution] == false, r.inspect)
+assert('denied_has_no_evidence_assessment',
+       r[:confidence] == 'none' && r[:manual_verification_required] == true &&
+       Array(r[:false_positive_notes]).any? &&
+       r[:evidence_quality][:level] == 'none' && r[:evidence_quality][:basis] == 'no_response',
+       r.slice(:confidence, :evidence_quality).inspect)
 r = RB.run(action: 'port_discovery', target: '92.45.62.51', consent: true, authorized: false,
            scope_check: ALLOW, audit: aud)
 assert('authorized_required', r[:reason] == 'consent_required')
@@ -122,6 +130,31 @@ assert('invalid_scheme', r[:status] == 'error' && r[:reason] == 'invalid_scheme'
 r = RB.run(action: 'service_banner', target: '92.45.62.51', consent: true, authorized: true,
            params: { 'ports' => '99999-100000' }, scope_check: ALLOW)
 assert('invalid_banner_ports', r[:status] == 'error' && r[:reason] == 'invalid_ports')
+r = RB.run(action: 'email_hygiene', target: '92.45.62.51', consent: true, authorized: true,
+           scope_check: ALLOW)
+assert('email_hygiene_ip_rejected', r[:status] == 'error' && r[:reason] == 'domain_required' &&
+       r[:confidence] == 'none' && r[:real_execution] == false, r.slice(:status, :reason).inspect)
+
+# Kanıt kalitesi / yanlış pozitif ayrımı: tamamlanan gerçek yanıtların özeti
+eq = RB.send(:evidence_assessment, 'email_hygiene', 'example.test',
+              { query_errors: {}, dns_complete: true, summary: { high: 1, medium: 0, low: 1, info: 0 },
+                dkim: { selectors_found: [] } })
+assert('email_hygiene_evidence_assessment',
+       eq[:confidence] == 'medium' && eq[:manual_verification_required] == true &&
+       Array(eq[:false_positive_notes]).any? { |n| n.include?('DKIM') } &&
+       eq[:evidence_quality][:basis] == 'dns_txt_answers' &&
+       Array(eq[:evidence_quality][:limitations]).any?, eq.inspect)
+eq2 = RB.send(:evidence_assessment, 'email_hygiene', 'example.test',
+               { query_errors: { dmarc_txt: 'timeout' }, dns_complete: false, summary: { high: 0 },
+                 dkim: { selectors_found: [] } })
+assert('email_hygiene_partial_dns_low_confidence',
+       eq2[:confidence] == 'low' && eq2[:evidence_quality][:level] == 'low' &&
+       eq2[:manual_verification_required] == true, eq2[:confidence])
+eq3 = RB.send(:evidence_assessment, 'port_discovery', '92.45.62.51',
+               { scanned_ports: 10, filtered_count: 8, open_count: 0 })
+assert('port_discovery_filtered_low_confidence',
+       eq3[:confidence] == 'low' && eq3[:manual_verification_required] == true &&
+       eq3[:evidence_quality][:basis] == 'tcp_connect_results', eq3[:confidence])
 
 # ── Hata metinleri UTF-8'e güvenli dönüştürülmeli (Windows yerel kod sayfası) ──
 bad_msg = "bağlantı zaman aşımı: \xE7\xF0".dup.force_encoding('IBM857')

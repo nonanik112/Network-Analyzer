@@ -62,7 +62,8 @@ module NetworkAnalyzer
         mitre: ['T1590.002', 'T1596.001'],
         required_action: 'scan', tab: 'dns', default_port: nil,
         params: { timeout: '1-8 sn (varsayılan 3)' },
-        safe_note: 'Salt okunur DNS sorgusudur; hedefe paket gönderilmez, üçüncü taraf servise veri yüklenmez.'
+        safe_note: 'Salt okunur DNS sorgusudur; hedefe paket gönderilmez, üçüncü taraf servise veri yüklenmez.',
+        false_positive_note: 'Çözümleyici önbelleği, DNSSEC/doğrulayıcı farkı veya geçici DNS hatası kayıtları etkileyebilir; PTR yokluğu kötüye kullanım kanıtı değildir.'
       },
       'port_discovery' => {
         id: 'port_discovery', name: 'TCP Port Keşfi',
@@ -71,7 +72,8 @@ module NetworkAnalyzer
         mitre: ['T1046'],
         required_action: 'scan', tab: 'ports', default_port: nil,
         params: { ports: 'virgül/aralık (örn. 22,80,443,8000-8010); boşsa yaygın 26 port', timeout: '0.2-3 sn (varsayılan 1)' },
-        safe_note: 'En fazla 128 port ve 20 eşzamanlı bağlantı; yazma, kimlik denemesi veya exploit yoktur.'
+        safe_note: 'En fazla 128 port ve 20 eşzamanlı bağlantı; yazma, kimlik denemesi veya exploit yoktur.',
+        false_positive_note: 'Güvenlik duvarı/ACL, oran sınırı veya CDN portları filtered/closed gösterebilir; açık port servisin güvenli olduğunu kanıtlamaz.'
       },
       'service_banner' => {
         id: 'service_banner', name: 'Servis Banner Toplama',
@@ -80,7 +82,8 @@ module NetworkAnalyzer
         mitre: ['T1046', 'T1595.002'],
         required_action: 'scan', tab: 'discoveryplus', default_port: nil,
         params: { ports: 'virgül/aralık; boşsa 11 yaygın servis portu', timeout: '0.2-3 sn (varsayılan 1)' },
-        safe_note: 'Sadece pasif okuma yapılır; protokol komutu gönderilmez, kimlik bilgisi istenmez.'
+        safe_note: 'Sadece pasif okuma yapılır; protokol komutu gönderilmez, kimlik bilgisi istenmez.',
+        false_positive_note: 'WAF/ters vekil veya servis yapılandırması sahte/eksik banner üretebilir; banner olmaması servisin kapalı olduğunu göstermez.'
       },
       'http_fingerprint' => {
         id: 'http_fingerprint', name: 'HTTP Başlık Parmak İzi',
@@ -89,7 +92,8 @@ module NetworkAnalyzer
         mitre: ['T1595.002', 'T1592.002'],
         required_action: 'scan', tab: 'http', default_port: 80,
         params: { scheme: 'http | https', port: '1-65535 (varsayılan 80; https için 443)', path: 'yalnızca yol (varsayılan /)', timeout: '1-10 sn (varsayılan 5)' },
-        safe_note: 'Salt okunur istek; form/oturum/ kimlik denemesi yoktur. Yanıt gövdesi kaydedilmez.'
+        safe_note: 'Salt okunur istek; form/oturum/ kimlik denemesi yoktur. Yanıt gövdesi kaydedilmez.',
+        false_positive_note: 'Ters vekil/CDN/WAF başlıkları ve hata sayfaları gerçek sunucuyu maskeleyebilir; HEAD yanıtı GET veya farklı yol/porttan farklı olabilir.'
       },
       'tls_fingerprint' => {
         id: 'tls_fingerprint', name: 'TLS Sertifika Parmak İzi',
@@ -98,15 +102,29 @@ module NetworkAnalyzer
         mitre: ['T1596.003', 'T1595.002'],
         required_action: 'scan', tab: 'http', default_port: 443,
         params: { port: '1-65535 (varsayılan 443)', timeout: '1-10 sn (varsayılan 5)' },
-        safe_note: 'Yalnızca el sıkışma ve sertifika okuma; uygulama verisi gönderilmez. Sertifika zinciri doğrulanmaz.'
+        safe_note: 'Yalnızca el sıkışma ve sertifika okuma; uygulama verisi gönderilmez. Sertifika zinciri doğrulanmaz.',
+        false_positive_note: 'Ortadaki vekil/CDN sertifikası veya SNI olmadan alınan sertifika yanıltıcı olabilir; zincir/hostname doğrulaması ayrıca yapılmalıdır.'
+      },
+      'email_hygiene' => {
+        id: 'email_hygiene', name: 'E-posta Kimlik Doğrulama Hijyeni',
+        category: 'Pasif / DNS',
+        description: 'Hedef alan adının TXT kayıtlarından SPF, DMARC (_dmarc), yaygın DKIM seçicileri, MTA-STS ve TLS-RPT kayıtlarını gerçek DNS sorgularıyla değerlendirir.',
+        mitre: ['T1590.002', 'T1596.001'],
+        required_action: 'scan', tab: 'dns', default_port: nil,
+        params: { timeout: '1-8 sn (varsayılan 3)', selectors: 'virgülle DKIM seçicileri (boşsa yaygın 9 seçici, en fazla 12)' },
+        safe_note: 'Salt okunur DNS TXT sorgusudur; e-posta gönderme, SMTP oturumu veya kayıt yazma yoktur. Kayıt yokluğu saldırı kanıtı değildir.',
+        false_positive_note: 'DKIM özel seçici adı kullanıyor olabilir; görünmemesi DKIM yok demek değildir. Yönlendirilen e-postalarda SPF hizalaması farklı değerlendirilir.'
       }
     }.freeze
+
+    DKIM_SELECTORS = %w[default google selector1 selector2 k1 mail s1 s2 dkim].freeze
+    EMAIL_SEVERITY_WEIGHT = { 'high' => 18, 'medium' => 10, 'low' => 5, 'info' => 0 }.freeze
 
     WORKFLOW = [
       { step: 1, title: 'Kapsam, yetki ve iletişim doğrulaması', actions: [], tab: 'authz',
         detail: 'Hedefin AuthzScope kapsamında olduğunu, yazılı yetkiyi ve test penceresini doğrulayın; consent + authorized işaretleyin.' },
-      { step: 2, title: 'DNS ve isim yüzeyi', actions: ['dns_records'], tab: 'dns',
-        detail: 'A/AAAA/MX/NS/TXT/PTR kayıtlarıyla hedefin gerçek isim ve posta yüzeyini çıkarın.' },
+      { step: 2, title: 'DNS ve isim yüzeyi', actions: ['dns_records', 'email_hygiene'], tab: 'dns',
+        detail: 'A/AAAA/MX/NS/TXT/PTR kayıtlarıyla hedefin gerçek isim yüzeyini; SPF/DKIM/DMARC kayıtlarıyla e-posta hijyenini çıkarın.' },
       { step: 3, title: 'Açık port ve servis yüzeyi', actions: ['port_discovery', 'service_banner'], tab: 'ports',
         detail: 'Yaygın portlarda TCP connect ile açık portları bulun; yalnızca pasif banner okuyun.' },
       { step: 4, title: 'Web ve TLS parmak izi', actions: ['http_fingerprint', 'tls_fingerprint'], tab: 'http',
@@ -186,6 +204,7 @@ module NetworkAnalyzer
         started_at = Time.now.utc.iso8601
         data = execute(action_key, host, normalize_params(params))
         status = data[:status].to_s == 'completed' ? 'completed' : 'error'
+        assessment = status == 'completed' ? evidence_assessment(action_key, host, data) : no_evidence_assessment
         result = data.merge(
           status: status,
           engine: 'recon_base',
@@ -202,7 +221,7 @@ module NetworkAnalyzer
           started_at: started_at,
           completed_at: Time.now.utc.iso8601,
           note: meta[:safe_note]
-        )
+        ).merge(assessment)
         audit_attempt(audit, action_key, host, result)
         result
       rescue StandardError => e
@@ -216,7 +235,8 @@ module NetworkAnalyzer
           id: a[:id], name: a[:name], category: a[:category],
           description: a[:description], mitre: a[:mitre],
           required_action: a[:required_action], tab: a[:tab],
-          default_port: a[:default_port], params: a[:params], safe_note: a[:safe_note]
+          default_port: a[:default_port], params: a[:params], safe_note: a[:safe_note],
+          false_positive_note: a[:false_positive_note]
         }
       end
 
@@ -260,13 +280,148 @@ module NetworkAnalyzer
       def denied(reason, detail, target)
         d = utf8(detail)
         { status: 'denied', reason: reason, error: utf8(reason), detail: d,
-          target: utf8(target), simulated: false, real_execution: false }
+          target: utf8(target), simulated: false, real_execution: false }.merge(no_evidence_assessment)
       end
 
       def error(reason, detail, target)
         d = utf8(detail)
         { status: 'error', reason: reason, error: reasons_or(reason, d),
-          detail: d, target: utf8(target), simulated: false, real_execution: false }
+          detail: d, target: utf8(target), simulated: false, real_execution: false }.merge(no_evidence_assessment)
+      end
+
+      def no_evidence_assessment
+        {
+          confidence: 'none',
+          manual_verification_required: true,
+          false_positive_notes: ['Gerçek ağ yanıtı alınmadı; ret/hata kaydı bulgu veya yanlış pozitif değerlendirmesine girmez.'],
+          evidence_quality: { level: 'none', basis: 'no_response', limitations: ['Tamamlanmış gerçek yanıt yok.'] }
+        }
+      end
+
+      # Tamamlanan gerçek yanıt için kanıt kalitesi, güven düzeyi ve yanlış
+      # pozitif ayrımı notlarını üretir. Hiçbir alanı uydurmaz; gözlenen
+      # yanıtın sınırlarını açıkça belirtir.
+      def evidence_assessment(action_key, host, data)
+        notes = []
+        limitations = []
+        manual = false
+        confidence = 'medium'
+        level = 'medium'
+        basis = 'real_response'
+
+        case action_key.to_s
+        when 'dns_records'
+          records = data[:records].is_a?(Hash) ? data[:records] : {}
+          count = data[:record_count].to_i
+          errors = Array(data[:errors])
+          ip_target = data[:target_type].to_s == 'ip'
+          if count.zero? || !errors.empty?
+            confidence = errors.empty? ? 'medium' : 'low'
+            level = errors.empty? ? 'medium' : 'low'
+            manual = true
+          else
+            confidence = 'high'
+            level = 'high'
+          end
+          notes << 'PTR kaydı sağlayıcı tarafından atanmamış olabilir; PTR yokluğu kötüye kullanım kanıtı değildir.' if ip_target
+          notes << 'Önbellek/çözümleyici farkı veya geçici DNS hatası kayıtları etkileyebilir; sonucu farklı çözümleyiciyle doğrulayın.'
+          notes << 'Wildcard DNS, kayıt yokluğu sanılan alt alan adlarında yanıltıcı olabilir.' unless ip_target
+          limitations << "#{errors.length} DNS sorgusu hata döndürdü." unless errors.empty?
+          limitations << 'Kayıt sayısı sıfır; NXDOMAIN olduğu doğrulanmadı.' if count.zero?
+          basis = count.zero? ? 'dns_empty_response' : 'dns_answers'
+        when 'port_discovery'
+          scanned = data[:scanned_ports].to_i
+          filtered = data[:filtered_count].to_i
+          open_count = data[:open_count].to_i
+          if filtered >= [scanned, 1].max / 2 && scanned.positive?
+            confidence = 'low'; level = 'low'; manual = true
+          elsif open_count.zero? || filtered.positive?
+            confidence = 'medium'; level = 'medium'; manual = true
+          else
+            confidence = 'high'; level = 'high'
+          end
+          notes << 'Güvenlik duvarı ACL, oran sınırı veya CDN/load balancer nedeniyle portlar filtered/closed görünebilir.'
+          notes << 'Açık port, servisin güvenli veya zafiyetli olduğunu kanıtlamaz; servis doğrulaması ayrıca yapılmalıdır.'
+          notes << 'Geçici ağ kesintisi veya yüksek gecikme connect zaman aşımına yol açabilir.'
+          limitations << "#{filtered}/#{scanned} port filtered/timeout; sonuç kısmi olabilir." if filtered.positive?
+          limitations << 'Aynı anda çok sayıda connect girişimi IDS/IPS oran sınırı tetikleyebilir.'
+          basis = 'tcp_connect_results'
+        when 'service_banner'
+          services = Array(data[:open_services])
+          no_banner = services.any? { |s| !s[:banner_present] }
+          if services.empty? || no_banner
+            confidence = 'medium'; level = 'medium'; manual = true
+          else
+            confidence = 'high'; level = 'high'
+          end
+          notes << 'Banner yalnızca sunucunun kendiliğinden gönderdiği ilk baytlardır; WAF/proxy veya servis yapılandırması sahte/eksik banner üretebilir.'
+          notes << 'Banner olmaması servisin kapalı olduğunu göstermez; protokol el sıkışması gönderilmedi.'
+          limitations << "#{services.count { |s| !s[:banner_present] }} açık portta banner gelmedi." if no_banner
+          basis = 'passive_banner'
+        when 'http_fingerprint'
+          headers = data[:headers].is_a?(Hash) ? data[:headers] : {}
+          code = data[:status_code].to_i
+          if code >= 400 || code.zero? || headers.empty?
+            confidence = 'low'; level = 'low'; manual = true
+          else
+            confidence = 'medium'; level = 'medium'; manual = true
+          end
+          notes << 'Ters vekil/CDN/WAF başlıkları ve hata sayfaları gerçek sunucu yazılımını maskeleyebilir.'
+          notes << 'HEAD yanıtı GET ile farklı olabilir; 405/501 dışında yalnızca HEAD kullanıldı.'
+          notes << 'HTTP yanıtı HTTPS/başka port ile farklı davranabilir; yönlendirme hedefi ayrıca doğrulanmalıdır.'
+          notes << 'TLS bağlantısında sertifika zinciri doğrulanmadı (VERIFY_NONE).' if data[:tls]
+          limitations << 'Yanıt gövdesi saklanmadı; içerik davranışı değerlendirilmedi.'
+          limitations << 'Yalnızca whitelist başlıklar kaydedildi.' if headers.any?
+          basis = 'http_head_or_get'
+        when 'tls_fingerprint'
+          days = data[:days_remaining]
+          proto = data[:protocol].to_s
+          if data[:expired] == true || (days && days.to_i < 30) || proto.match?(/SSLv|TLSv1(?:\.0|\.1)\b/)
+            confidence = 'medium'; level = 'medium'; manual = true
+          else
+            confidence = 'medium'; level = 'medium'; manual = true
+          end
+          notes << 'Sertifika zinciri ve hostname doğrulaması yapılmadı; ortadaki vekil/CDN sertifikası veya SNI farkı sonucu etkileyebilir.'
+          notes << 'Süresi dolmuş görünen sertifika istemci saatinin yanlış olmasından veya eski kesilmiş oturumdan kaynaklanabilir.'
+          notes << 'Protokol/şifre paketi bu el sıkışmada uzlaşılan değerdir; desteklenen tüm eski protokoller taranmadı.'
+          limitations << 'Sertifika zinciri doğrulanmadı (chain_verified:false).'
+          limitations << 'Yalnızca tek el sıkışma yapıldı; diğer portlar/SNI değerleri kapsam dışı.'
+          basis = 'tls_handshake'
+        when 'email_hygiene'
+          errors = data[:query_errors].is_a?(Hash) ? data[:query_errors] : {}
+          summary = data[:summary].is_a?(Hash) ? data[:summary] : {}
+          dkim_found = Array(data.dig(:dkim, :selectors_found)).reject(&:empty?)
+          if !errors.empty? || data[:dns_complete] == false
+            confidence = 'low'; level = 'low'; manual = true
+          elsif dkim_found.empty? || summary[:high].to_i.positive?
+            confidence = 'medium'; level = 'medium'; manual = true
+          else
+            confidence = 'high'; level = 'high'; manual = true
+          end
+          notes << 'DKIM özel seçici adı kullanıyor olabilir; yaygın seçicilerde kayıt görünmemesi DKIM yok demek değildir.'
+          notes << 'Yönlendirilen e-postalarda SPF kimlik doğrulaması bozulabilir; DMARC hizalaması politika ile birlikte değerlendirilmelidir.'
+          notes << 'DMARC p=none yalnızca izleme politikasıdır; uygulama (enforce) sağlamaz.'
+          notes << 'Yerel çözümleyici önbelleği kısa süreli eski kayıt döndürebilir; sonucu ikinci çözümleyiciyle doğrulayın.'
+          notes << 'Bu bulgular DNS kayıtlarına dayanır; e-posta ağ geçidi politika ve istisnaları ayrıca doğrulanmalıdır.'
+          limitations << "#{errors.length} DNS TXT sorgusu hata döndürdü." unless errors.empty?
+          limitations << 'SPF/DMARC kayıt yokluğu NXDOMAIN veya yanlış alan adından kaynaklanabilir.' if summary[:high].to_i.positive?
+          limitations << 'DKIM yalnızca yaygın seçici adlarıyla denendi.' if dkim_found.empty?
+          basis = 'dns_txt_answers'
+        else
+          manual = true
+          notes << 'Yanıt yorumu yanlış pozitif için manuel doğrulama gerektirir.'
+        end
+
+        {
+          confidence: confidence,
+          manual_verification_required: manual,
+          false_positive_notes: notes.uniq.first(8),
+          evidence_quality: {
+            level: level,
+            basis: basis,
+            limitations: limitations.uniq.first(6)
+          }
+        }
       end
 
       def reasons_or(reason, detail)
@@ -329,6 +484,7 @@ module NetworkAnalyzer
         when 'service_banner' then service_banner(host, params)
         when 'http_fingerprint' then http_fingerprint(host, params)
         when 'tls_fingerprint' then tls_fingerprint(host, params)
+        when 'email_hygiene' then email_hygiene(host, params)
         else error('unknown_action', action_key, host)
         end
       end
@@ -590,6 +746,237 @@ module NetworkAnalyzer
         error('tls_handshake_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
       rescue StandardError => e
         error('tls_fingerprint_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
+      end
+
+      # ── E-posta hijyeni (SPF/DKIM/DMARC) ─────────────────────────
+      def email_hygiene(host, params)
+        return error('domain_required', 'e-posta hijyeni için IP değil alan adı girin', host) if ip_literal?(host)
+        domain = host.to_s.strip.downcase.sub(/\.\z/, '')
+        return error('invalid_domain', 'geçerli bir alan adı girin', host) unless valid_domain?(domain)
+
+        timeout = clamp_num(params['timeout'], 3.0, 1.0, 8.0)
+        selectors = normalize_dkim_selectors(params['selectors'])
+        txt = dns_txt(domain, timeout)
+        dmarc_q = dns_txt("_dmarc.#{domain}", timeout)
+        mta_q = dns_txt("_mta-sts.#{domain}", timeout)
+        tlsr_q = dns_txt("_smtp._tls.#{domain}", timeout)
+        dkim = {}
+        dkim_errors = []
+        selectors.each do |sel|
+          q = dns_txt("#{sel}._domainkey.#{domain}", timeout)
+          dkim_errors << sel unless q[:error].nil?
+          hit = q[:values].find { |v| v.downcase.include?('v=dkim1') || v.downcase.include?('p=') }
+          dkim[sel] = hit if hit
+        end
+        query_errors = {}
+        query_errors[:spf_txt] = txt[:error] if txt[:error]
+        query_errors[:dmarc_txt] = dmarc_q[:error] if dmarc_q[:error]
+        query_errors[:mta_sts_txt] = mta_q[:error] if mta_q[:error]
+        query_errors[:tls_rpt_txt] = tlsr_q[:error] if tlsr_q[:error]
+        query_errors[:dkim_txt] = dkim_errors unless dkim_errors.empty?
+
+        spf_records = txt[:values].select { |v| v.downcase.start_with?('v=spf1') }
+        dmarc_raw = dmarc_q[:values].find { |v| v.downcase.start_with?('v=dmarc1') }
+        mta_record = mta_q[:values].find { |v| v.downcase.start_with?('v=stsv1') }
+        tlsr_record = tlsr_q[:values].find { |v| v.downcase.start_with?('v=tlsrptv1') }
+        spf = parse_spf_record(spf_records.first)
+        dmarc = parse_dmarc_record(dmarc_raw)
+        findings = build_email_findings(spf_records, spf, dmarc_raw, dmarc, dkim, query_errors, mta_record, tlsr_record)
+        summary = summarize_email_findings(findings)
+        {
+          status: 'completed',
+          domain: domain,
+          target_type: 'domain',
+          spf: {
+            records: spf_records,
+            count: spf_records.length,
+            all_qualifier: spf[:all],
+            mechanisms: spf[:mechanisms],
+            includes: spf[:includes],
+            redirect: spf[:redirect],
+            dns_lookup_count: spf[:lookup_count],
+            note: 'İç içe include’lar açılmaz; >=10 eşiği RFC 7208 için uyarıdır.'
+          },
+          dmarc: {
+            raw: dmarc_raw,
+            tags: dmarc[:tags],
+            policy: dmarc[:policy],
+            subdomain_policy: dmarc[:subdomain_policy],
+            pct: dmarc[:pct],
+            rua: dmarc[:rua],
+            adkim: dmarc[:adkim],
+            aspf: dmarc[:aspf],
+            enforce: dmarc[:enforce]
+          },
+          dkim: {
+            selectors_tried: selectors,
+            selectors_found: dkim.keys,
+            records: dkim,
+            note: 'Yalnızca yaygın/verilen seçici adları denendi; bulunmaması DKIM yok demek değildir.'
+          },
+          mta_sts: { dns_record: mta_record },
+          tls_rpt: tlsr_record,
+          findings: findings,
+          summary: summary,
+          query_errors: query_errors,
+          dns_complete: query_errors.empty?,
+          compliance_decision: 'not_evaluated',
+          note: 'Bunlar gerçek DNS TXT olgularıdır; "uyumlu/güvenli" kararı değildir. Kayıt yokluğu gerçek gözlemdir.'
+        }
+      rescue StandardError => e
+        error('email_hygiene_failed', "#{e.class}: #{e.message.to_s[0, 160]}", host)
+      end
+
+      def dns_txt(name, timeout)
+        values = []
+        error = nil
+        Resolv::DNS.open do |dns|
+          dns.timeouts = timeout
+          begin
+            dns.getresources(name, Resolv::DNS::Resource::IN::TXT).each do |r|
+              values << Array(r.strings).join
+            end
+          rescue StandardError => e
+            error = "#{e.class}: #{utf8(e.message, 120)}"
+          end
+        end
+        { values: values.uniq, error: error }
+      rescue StandardError => e
+        { values: [], error: "#{e.class}: #{utf8(e.message, 120)}" }
+      end
+
+      def parse_spf_record(record)
+        out = { all: nil, mechanisms: [], lookup_count: 0, includes: [], redirect: nil }
+        return out if record.nil?
+        tokens = record.to_s.split(/\s+/)
+        tokens.shift # v=spf1
+        tokens.each do |tok|
+          base = tok.sub(/\A[+\-~?]/, '')
+          mech = base.split(/[:=]/, 2).first.to_s.downcase
+          out[:mechanisms] << mech unless mech.empty?
+          out[:all] = tok[/[+\-~?]all\b/i]&.downcase if mech == 'all'
+          out[:includes] << base.split(':', 2)[1] if mech == 'include' && base.include?(':')
+          out[:redirect] = base.split('=', 2)[1] if mech == 'redirect' && base.include?('=')
+          out[:lookup_count] += 1 if %w[include a mx ptr exists redirect].include?(mech)
+        end
+        out[:mechanisms].uniq!
+        out[:includes].compact!
+        out
+      end
+
+      def parse_dmarc_record(record)
+        tags = {}
+        return { record: nil, tags: tags, policy: nil, subdomain_policy: nil, pct: nil, rua: nil,
+                 adkim: nil, aspf: nil, enforce: false } if record.nil?
+        record.to_s.split(';').each do |part|
+          k, v = part.split('=', 2)
+          next if k.nil? || v.nil?
+          tags[k.strip.downcase] = v.strip
+        end
+        policy = tags['p'].to_s.downcase
+        pct_raw = tags['pct'].to_s.strip
+        pct = pct_raw.empty? ? 100 : pct_raw.to_i
+        {
+          record: record,
+          tags: tags,
+          policy: policy.empty? ? nil : policy,
+          subdomain_policy: tags['sp'].to_s.downcase.empty? ? nil : tags['sp'].to_s.downcase,
+          pct: pct,
+          rua: tags['rua'],
+          adkim: tags['adkim'].to_s.downcase.empty? ? nil : tags['adkim'].to_s.downcase,
+          aspf: tags['aspf'].to_s.downcase.empty? ? nil : tags['aspf'].to_s.downcase,
+          enforce: %w[quarantine reject].include?(policy) && pct.to_i == 100
+        }
+      end
+
+      def build_email_findings(spf_records, spf, dmarc_raw, dmarc, dkim, query_errors, mta_record, tlsr_record)
+        findings = []
+        add = lambda do |id, severity, title, detail|
+          findings << { id: id, severity: severity, title: title, detail: detail }
+        end
+        query_errors.each do |key, err|
+          add.call("dns_query_error_#{key}".to_sym, 'medium', 'DNS sorgusu hata döndürdü',
+                   "#{key}: #{err.to_s[0, 160]}. Kayıt yokluğu olarak yorumlanmadı.")
+        end
+
+        if spf_records.empty?
+          add.call(:spf_missing, 'high', 'SPF kaydı yok',
+                   'TXT içinde v=spf1 kaydı bulunamadı; alan adı adına gönderim yetkisi tanımlı değil.')
+        else
+          add.call(:spf_multiple, 'high', 'Birden fazla SPF kaydı',
+                   "#{spf_records.length} SPF kaydı var (RFC 7208 permerror).") if spf_records.length > 1
+          case spf[:all].to_s
+          when '-all', '' then nil
+          when '~all' then add.call(:spf_soft_fail, 'low', 'SPF ~all (yumuşak hata)', 'Yetkisiz göndericiler yalnızca işaretlenir; sıkı red uygulanmaz.')
+          when '?all' then add.call(:spf_neutral, 'medium', 'SPF ?all (nötr)', 'SPF nötr politika; filtreleme yapılmaz.')
+          when '+all' then add.call(:spf_allow_all, 'high', 'SPF +all (tüm göndericilere izin)', 'Tüm göndericiler yetkili sayılır; kimlik avına karşı etkisizdir.')
+          else add.call(:spf_no_all, 'medium', 'SPF all mekanizması yok', 'Kayıtta all niteliği bulunmuyor.')
+          end
+          add.call(:spf_lookup_limit, 'medium', 'SPF DNS lookup sınırı',
+                   "En az #{spf[:lookup_count]} lookup mekanizması var (RFC 7208 sınırı 10; iç içe include açılmadı).") if spf[:lookup_count].to_i >= 10
+          add.call(:spf_ptr_used, 'low', 'SPF ptr mekanizması', 'ptr mekanizması yavaş ve güvenilmez kabul edilir.') if Array(spf[:mechanisms]).include?('ptr')
+        end
+
+        if dmarc_raw.nil?
+          add.call(:dmarc_missing, 'high', 'DMARC kaydı yok', '_dmarc TXT içinde v=DMARC1 kaydı bulunamadı.')
+        else
+          policy = dmarc[:policy].to_s
+          if policy.empty?
+            add.call(:dmarc_no_policy, 'medium', 'DMARC p= etiketi yok', 'DMARC kaydında politika etiketi bulunmuyor.')
+          elsif policy == 'none'
+            add.call(:dmarc_policy_none, 'medium', 'DMARC p=none (yalnızca izleme)', 'DMARC politikası uygulanmıyor; yalnızca raporlama yapılır.')
+          elsif dmarc[:pct].to_i != 100
+            add.call(:dmarc_partial, 'medium', 'DMARC pct kısmi uygulama', "pct=#{dmarc[:pct]}; mesajların yalnızca bir kısmına politika uygulanır.")
+          end
+          add.call(:dmarc_subdomain_none, 'low', 'DMARC sp=none', 'Alt alan adları için politika uygulanmıyor.') if dmarc[:subdomain_policy].to_s == 'none'
+          add.call(:dmarc_no_rua, 'low', 'DMARC rua rapor adresi yok', 'Toplu DMARC raporları için rua adresi tanımlı değil.') if dmarc[:rua].to_s.strip.empty?
+        end
+
+        if Array(dkim.keys).empty?
+          add.call(:dkim_common_selectors_missing, 'medium', 'Yaygın DKIM seçicilerinde kayıt görünmedi',
+                   'Özel bir DKIM seçicisi kullanılıyor olabilir; bu tek başına DKIM yok kanıtı değildir.')
+        end
+
+        add.call(:mta_sts_missing, 'low', 'MTA-STS kaydı yok', '_mta-sts TXT kaydı bulunamadı.') if mta_record.nil?
+        add.call(:tls_rpt_missing, 'info', 'TLS-RPT kaydı yok', '_smtp._tls TXT kaydı bulunamadı.') if tlsr_record.nil?
+        findings
+      end
+
+      def summarize_email_findings(findings)
+        score = 100
+        findings.each { |f| score -= EMAIL_SEVERITY_WEIGHT[f[:severity].to_s].to_i }
+        score = [[score, 0].max, 100].min
+        grade = case score
+                when 90..100 then 'A'
+                when 80..89 then 'B'
+                when 70..79 then 'C'
+                when 60..69 then 'D'
+                when 50..59 then 'E'
+                else 'F'
+                end
+        {
+          score: score, grade: grade,
+          high: findings.count { |f| f[:severity] == 'high' },
+          medium: findings.count { |f| f[:severity] == 'medium' },
+          low: findings.count { |f| f[:severity] == 'low' },
+          info: findings.count { |f| f[:severity] == 'info' }
+        }
+      end
+
+      def valid_domain?(value)
+        d = value.to_s.strip.downcase
+        return false if d.empty? || d.length > 253
+        d.match?(/\A[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+\z/)
+      end
+
+      def normalize_dkim_selectors(value)
+        raw = value.is_a?(Array) ? value : value.to_s.split(/[,\s]+/)
+        list = raw.map do |s|
+          sel = s.to_s.strip.downcase
+          sel.match?(/\A[a-z0-9]([a-z0-9\-]*[a-z0-9])?\z/) && sel.length <= 63 ? sel : nil
+        end.compact.uniq
+        list = DKIM_SELECTORS if list.empty?
+        list.first(12)
       end
 
       # ── Yardımcılar ───────────────────────────────────────────────

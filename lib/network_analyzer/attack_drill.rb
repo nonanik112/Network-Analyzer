@@ -134,6 +134,135 @@ module NetworkAnalyzer
         priority: 'high', category: 'Kimlik ve MFA',
         summary: 'Mobil hatlarda SIM değişimi/port-out için operatör PIN’i ve ek doğrulama açıktır; kritik hesaplar SMS 2FA’ya bağlı değildir.',
         verification: 'Operatör hesap ayarlarından port-out PIN ve SIM kilidini doğrulayın; kurumsal hesaplarda SMS 2FA kullanılmadığını kontrol edin.'
+      },
+      'token_protection' => {
+        name: 'Token koruması / sürekli erişim değerlendirmesi (CAE)',
+        priority: 'high', category: 'Oturum Güvenliği',
+        summary: 'Erişim belirteçleri cihaza/iş yüküne bağlanır; kritik kaynaklara erişimde sürekli erişim değerlendirmesi ve kısa token ömrü uygulanır.',
+        verification: 'IdP koşullu erişim / token koruma politikalarını inceleyin ve test hesabıyla eski bir token’ın iptalden sonra reddedildiğini doğrulayın.'
+      },
+      'oauth_app_inventory' => {
+        name: 'OAuth uygulama envanteri ve periyodik izin gözden geçirmesi',
+        priority: 'high', category: 'Erişim Kontrolü',
+        summary: 'Kurumda izin verilen uygulamaların envanteri tutulur; yeni veya kullanılmayan üçüncü taraf izinleri düzenli incelenir ve iptal edilir.',
+        verification: 'IdP uygulama kayıtları ile kullanıcı izinlerini karşılaştırın; bilinmeyen/kullanılmayan uygulama izinlerinin kaldırıldığını doğrulayın.'
+      }
+    }.freeze
+
+    # MITRE ATT&CK teknik meta verisi. Yalnızca senaryolarda kullanılan
+    # sentetik tekniklerdir; tespit ipucu ve Sigma kural eşlemesi savunma
+    # mühendisliği için rehberdir, gerçek saldırı talimatı değildir.
+    MITRE_TECHNIQUES = {
+      'T1589' => {
+        id: 'T1589', name: 'Gather Victim Identity Information', tactic: 'Reconnaissance',
+        priority: 'medium',
+        description: 'Hedef çalışanların kimlik, rol ve iletişim bilgilerinin açık kaynaklardan toplanması.',
+        detection_hint: 'Kurumsal e-posta/istihbarat sızıntısı izleme, açık kaynak tarama uyarıları ve çalışan farkındalığı.',
+        sigma_rules: [], controls: ['user_training', 'edr_siem', 'email_gateway']
+      },
+      'T1566' => {
+        id: 'T1566', name: 'Phishing', tactic: 'Initial Access', priority: 'critical',
+        description: 'Kullanıcıyı kimlik bilgisi veya oturum vermesi için hedefleyen kimlik avı.',
+        detection_hint: 'E-posta ağ geçidi karantina/URL izolasyonu, dış gönderen uyarısı ve kullanıcı bildirimleri.',
+        sigma_rules: [], controls: ['email_gateway', 'user_training', 'dmarc']
+      },
+      'T1566.002' => {
+        id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', priority: 'critical',
+        description: 'Hedefli e-postada güvenilir görünen bağlantı üzerinden kimlik avı sayfasına yönlendirme.',
+        detection_hint: 'Bağlantı izolasyonu/URL yeniden yazma, benzersiz alan adı ve DMARC uygulaması; tıklama sonrası oturum anomalisi.',
+        sigma_rules: ['identity_aitm_session_replay.yml'], controls: ['email_gateway', 'dmarc', 'user_training', 'fido2_passkeys']
+      },
+      'T1598.004' => {
+        id: 'T1598.004', name: 'Phishing for Information: Spearphishing Voice', tactic: 'Reconnaissance',
+        priority: 'high',
+        description: 'Telefon/yardım masası görüşmesiyle kimlik doğrulama bilgisi veya MFA sıfırlama talebi.',
+        detection_hint: 'Yardım masası çağrı kayıtları, kimlik doğrulama adımlarının zorunlu tutulması ve MFA sıfırlama onay kayıtları.',
+        sigma_rules: ['identity_helpdesk_mfa_reset.yml'], controls: ['helpdesk_identity_verification', 'user_training', 'edr_siem']
+      },
+      'T1539' => {
+        id: 'T1539', name: 'Steal Web Session Cookie', tactic: 'Credential Access', priority: 'critical',
+        description: 'Oturum çerezi/oturum belirtecinin ele geçirilip başka cihazda kullanılması.',
+        detection_hint: 'Yeni cihaz/konumdan oturum çerezi tekrarı, token bağlama ihlalleri ve olağan dışı user-agent uyarıları.',
+        sigma_rules: ['identity_aitm_session_replay.yml'], controls: ['fido2_passkeys', 'session_binding', 'conditional_access', 'edr_siem']
+      },
+      'T1621' => {
+        id: 'T1621', name: 'Multi-Factor Authentication Request Generation', tactic: 'Credential Access',
+        priority: 'high',
+        description: 'Kullanıcıya çok sayıda MFA onay isteği göndererek yorgunlukla onay alınması.',
+        detection_hint: 'Kısa sürede çok sayıda MFA reddi/isteği, kullanıcı bazlı oran sınırı ve number matching.',
+        sigma_rules: ['identity_mfa_fatigue.yml'], controls: ['fido2_passkeys', 'number_matching', 'edr_siem', 'user_training']
+      },
+      'T1451' => {
+        id: 'T1451', name: 'SIM Card Swap', tactic: 'Initial Access', priority: 'high',
+        description: 'Mobil hattın operatör sosyal mühendisliğiyle devralınması.',
+        detection_hint: 'Operatör port-out bildirimleri, SIM değişim kayıtları ve yeni cihazdan SMS 2FA kullanımı.',
+        sigma_rules: [], controls: ['sim_pin', 'fido2_passkeys', 'edr_siem']
+      },
+      'T1111' => {
+        id: 'T1111', name: 'Multi-Factor Authentication Interception', tactic: 'Credential Access', priority: 'high',
+        description: 'SMS/OTP tabanlı ikinci faktörün ele geçirilen kanal üzerinden okunması.',
+        detection_hint: 'SMS 2FA kullanımının kritik hesaplarda kalmaması, yeni cihazdan OTP girişi ve operatör değişim olayları.',
+        sigma_rules: [], controls: ['fido2_passkeys', 'sim_pin', 'conditional_access', 'edr_siem']
+      },
+      'T1556.006' => {
+        id: 'T1556.006', name: 'Modify Authentication Process: Multi-Factor Authentication', tactic: 'Credential Access / Persistence', priority: 'critical',
+        description: 'Yardım masası veya yönetim arayüzü üzerinden MFA cihazının değiştirilmesi/sıfırlanması.',
+        detection_hint: 'MFA cihaz kaydı/sıfırlama denetim günlükleri, ikinci onay kaydı ve olağan dışı saatte yeni cihaz kaydı.',
+        sigma_rules: ['identity_helpdesk_mfa_reset.yml'], controls: ['helpdesk_identity_verification', 'conditional_access', 'edr_siem', 'incident_playbook']
+      },
+      'T1098.005' => {
+        id: 'T1098.005', name: 'Account Manipulation: Device Registration', tactic: 'Persistence', priority: 'high',
+        description: 'Hesaba saldırganın kontrolündeki yeni bir MFA cihazının kaydedilmesi.',
+        detection_hint: 'Yeni cihaz kaydı, kayıt sonrası hemen oturum açma ve MFA yöntem değişikliği korelasyonu.',
+        sigma_rules: ['identity_helpdesk_mfa_reset.yml'], controls: ['conditional_access', 'helpdesk_identity_verification', 'edr_siem', 'session_revocation']
+      },
+      'T1550.004' => {
+        id: 'T1550.004', name: 'Use Alternate Authentication Material: Web Session Cookie', tactic: 'Defense Evasion', priority: 'critical',
+        description: 'Çalınan oturum çerezini farklı cihaz/konumdan kullanma.',
+        detection_hint: 'Oturum çerezinin cihaz/parmak izi değişimi, coğrafi sıçrama ve token binding ihlali.',
+        sigma_rules: ['identity_aitm_session_replay.yml'], controls: ['session_binding', 'conditional_access', 'edr_siem', 'session_revocation']
+      },
+      'T1550.001' => {
+        id: 'T1550.001', name: 'Use Alternate Authentication Material: Application Access Token', tactic: 'Defense Evasion', priority: 'critical',
+        description: 'OAuth uygulama belirteci veya refresh token ile oturum açmadan erişim.',
+        detection_hint: 'Uygulama belirtecinin olağan dışı IP/cihazdan kullanımı, izin verilen uygulamaların yetki kapsamı ve token kullanım grafiği.',
+        sigma_rules: ['identity_oauth_consent_grant.yml'], controls: ['oauth_restriction', 'oauth_app_inventory', 'token_protection', 'edr_siem', 'session_revocation']
+      },
+      'T1528' => {
+        id: 'T1528', name: 'Steal Application Access Token', tactic: 'Credential Access', priority: 'high',
+        description: 'Üçüncü taraf uygulama izni/oauth consent akışıyla kalıcı erişim belirteci elde etme.',
+        detection_hint: 'Kullanıcı izin onayları (consent grant), yeni uygulama kaydı, yüksek yetkili kapsam isteği ve şüpheli redirect URI.',
+        sigma_rules: ['identity_oauth_consent_grant.yml'], controls: ['oauth_restriction', 'oauth_app_inventory', 'edr_siem', 'conditional_access']
+      },
+      'T1098.001' => {
+        id: 'T1098.001', name: 'Account Manipulation: Additional Cloud Credentials', tactic: 'Persistence', priority: 'high',
+        description: 'Kalıcılık için hesaba ek bulut kimlik bilgisi/uygulama sırrı veya ek izin ekleme.',
+        detection_hint: 'Uygulama sırrı/sertifika ekleme, yeni servis sorumlusu izni ve yönetici onayı dışındaki kimlik bilgisi değişiklikleri.',
+        sigma_rules: ['identity_oauth_consent_grant.yml'], controls: ['least_privilege', 'oauth_app_inventory', 'edr_siem', 'incident_playbook']
+      },
+      'T1078' => {
+        id: 'T1078', name: 'Valid Accounts', tactic: 'Initial Access / Defense Evasion', priority: 'high',
+        description: 'Ele geçirilmiş geçerli hesap kullanılarak sisteme erişim.',
+        detection_hint: 'Olağan dışı saat/konum/cihaz girişleri, yeni cihaz oturumu ve hesap davranışı sapması.',
+        sigma_rules: ['win_explicit_credential_logon.yml'], controls: ['conditional_access', 'fido2_passkeys', 'edr_siem', 'session_binding']
+      },
+      'T1213' => {
+        id: 'T1213', name: 'Data from Information Repositories', tactic: 'Collection', priority: 'medium',
+        description: 'Depo, bulut sürücüsü veya iş uygulamalarındaki verilere erişim.',
+        detection_hint: 'Toplu dosya/arama erişimi, olağan dışı saatte depo/bulut indirmeleri ve hassas dizin erişimleri.',
+        sigma_rules: [], controls: ['least_privilege', 'repo_hardware_key', 'dlp_egress', 'edr_siem']
+      },
+      'T1552.001' => {
+        id: 'T1552.001', name: 'Unsecured Credentials: Credentials In Files', tactic: 'Credential Access', priority: 'high',
+        description: 'Depoda/konfigürasyonda düz metin veya yeniden kullanılan kimlik bilgilerinin bulunması.',
+        detection_hint: 'Secret scanning, commit geçmişi taraması ve sızan anahtarların hızlı rotasyonu.',
+        sigma_rules: [], controls: ['secret_scanning', 'least_privilege', 'edr_siem']
+      },
+      'T1567' => {
+        id: 'T1567', name: 'Exfiltration Over Web Service', tactic: 'Exfiltration', priority: 'high',
+        description: 'Verinin harici bir web hizmeti veya depolama alanına aktarılması.',
+        detection_hint: 'DLP/çıkış hacmi anormallikleri, harici depolama alanlarına büyük yüklemeler ve demo filigranı izleme.',
+        sigma_rules: [], controls: ['dlp_egress', 'edr_siem', 'incident_playbook', 'immutable_backup']
       }
     }.freeze
 
@@ -525,6 +654,161 @@ module NetworkAnalyzer
             ]
           }
         ]
+      },
+      'helpdesk_takeover' => {
+        id: 'helpdesk_takeover', title: 'Yardım Masası Üzerinden Hesap Devralma',
+        description: 'Sesli sosyal mühendislik, MFA sıfırlama, yeni cihaz kaydı ve kalıcılık odaklı sentetik zincir.',
+        vectors: ['helpdesk_takeover'],
+        steps: [
+          {
+            id: 's1', title: 'Çalışan bilgisi toplama ve yardım masasını arama',
+            attacker_context: 'Saldırgan açık kaynaklardan çalışan bilgisini toplar ve kendini çalışan gibi tanıtarak yardım masasını arar.',
+            defender_view: 'Yardım masası kimlik doğrulama prosedürü, çağrı kaydı ve MFA sıfırlama ikinci onayı bu adımı keser.',
+            mitre: ['T1589', 'T1598.004'],
+            choices: [
+              {
+                id: 'vishing_callback', label: 'Yardım masasını arayıp MFA sıfırlama talebi',
+                detail: 'Sentetik senaryo: saldırgan çalışan gibi davranıp cihaz değişikliği için destek ister.',
+                blocked_by: ['helpdesk_identity_verification'],
+                detected_by: ['helpdesk_identity_verification', 'edr_siem', 'user_training'],
+                controls: ['helpdesk_identity_verification', 'user_training', 'edr_siem']
+              },
+              {
+                id: 'ticket_forgery', label: 'Sahte/acele bilet ile MFA cihazı ekletme',
+                detail: 'Sentetik senaryo: saldırgan güvenilir bir yönetici adına acil bilet oluşturup işlem ister.',
+                blocked_by: ['helpdesk_identity_verification'],
+                detected_by: ['edr_siem', 'incident_playbook'],
+                controls: ['helpdesk_identity_verification', 'edr_siem', 'incident_playbook']
+              }
+            ]
+          },
+          {
+            id: 's2', title: 'MFA cihazı sıfırlama / yeni cihaz kaydı',
+            attacker_context: 'Yardım masası talebi kabul edilirse saldırgan hesaba kendi MFA cihazını kaydeder.',
+            defender_view: 'İkinci onay, Conditional Access ve yeni cihaz kaydı alarmı belirleyicidir.',
+            mitre: ['T1556.006', 'T1098.005'],
+            choices: [
+              {
+                id: 'mfa_reset_new_device', label: 'MFA sıfırlama ve saldırgan cihazını kaydetme',
+                detail: 'Sentetik senaryo: eski MFA cihazı kaldırılır ve saldırganın cihazı hesaba eklenir.',
+                blocked_by: ['helpdesk_identity_verification', 'conditional_access'],
+                detected_by: ['edr_siem', 'conditional_access'],
+                controls: ['helpdesk_identity_verification', 'conditional_access', 'edr_siem', 'token_protection', 'incident_playbook']
+              }
+            ]
+          },
+          {
+            id: 's3', title: 'Yeni cihazdan oturum ve kalıcılık',
+            attacker_context: 'Saldırgan yeni cihazından hesaba girer ve oturumu/uygulama iznini kalıcı hale getirmeyi dener.',
+            defender_view: 'Oturum bağlama, token koruması, OAuth kısıtı ve hızlı iptal bu aşamada devreye girer.',
+            mitre: ['T1078', 'T1550.004', 'T1528'],
+            choices: [
+              {
+                id: 'new_device_session', label: 'Yeni cihazdan oturum açıp mevcut oturumu kullanma',
+                detail: 'Sentetik senaryo: saldırgan yeni cihazdan hesaba girer ve oturum belirtecini kullanır.',
+                blocked_by: ['conditional_access', 'session_binding'],
+                detected_by: ['conditional_access', 'edr_siem'],
+                controls: ['conditional_access', 'session_binding', 'token_protection', 'session_revocation', 'edr_siem']
+              },
+              {
+                id: 'persist_oauth', label: 'Kalıcılık için OAuth uygulamasına izin verme',
+                detail: 'Sentetik senaryo: saldırgan yeniden giriş gerektirmeyen uygulama izni oluşturmayı dener.',
+                blocked_by: ['oauth_restriction'],
+                detected_by: ['edr_siem', 'oauth_app_inventory'],
+                controls: ['oauth_restriction', 'oauth_app_inventory', 'edr_siem', 'session_revocation']
+              }
+            ]
+          },
+          {
+            id: 's4', title: 'Depo/demo erişimi ve sızıntı',
+            attacker_context: 'Saldırgan ele geçirilen hesapla proje dosyalarına erişip demo sürümünü dışarı çıkarmayı dener.',
+            defender_view: 'En az yetki, depo donanım anahtarı, DLP ve olay müdahale planı son savunma hattıdır.',
+            mitre: ['T1213', 'T1567'],
+            choices: [
+              {
+                id: 'repo_exfil', label: 'Hesap üzerinden depo/demo dosyalarına erişim ve kopyalama',
+                detail: 'Sentetik senaryo: saldırgan proje dosyalarını inceleyip demo derlemesini dışarı kopyalar.',
+                blocked_by: ['repo_hardware_key', 'least_privilege'],
+                detected_by: ['edr_siem', 'dlp_egress', 'incident_playbook'],
+                controls: ['repo_hardware_key', 'least_privilege', 'dlp_egress', 'edr_siem', 'incident_playbook', 'immutable_backup']
+              }
+            ]
+          }
+        ]
+      },
+      'oauth_persistence' => {
+        id: 'oauth_persistence', title: 'OAuth İzin Kötüye Kullanımı ve Kalıcı Erişim',
+        description: 'Kullanıcı izin onayıyla kalıcı uygulama belirteci elde etme, posta/dosya erişimi ve ek kimlik bilgisi ekleme odaklı sentetik zincir.',
+        vectors: ['oauth_persistence'],
+        steps: [
+          {
+            id: 's1', title: 'Kullanıcıya üçüncü taraf uygulama izni onaylatma',
+            attacker_context: 'Saldırgan kullanıcıyı meşru görünen bir uygulamaya izin vermesi için ikna eder.',
+            defender_view: 'Kullanıcı izinlerini kısıtlama, yönetici onayı ve şüpheli consent olayı korelasyonu bu adımı hedefler.',
+            mitre: ['T1566.002', 'T1528'],
+            choices: [
+              {
+                id: 'consent_phishing', label: 'Bağlantı üzerinden uygulama izin ekranını onaylatma',
+                detail: 'Sentetik senaryo: kullanıcı, yüksek kapsamlı izin isteyen bir uygulamayı onaylar.',
+                blocked_by: ['oauth_restriction'],
+                detected_by: ['edr_siem', 'oauth_app_inventory', 'user_training'],
+                controls: ['oauth_restriction', 'oauth_app_inventory', 'user_training', 'edr_siem', 'email_gateway']
+              }
+            ]
+          },
+          {
+            id: 's2', title: 'Uygulama belirteciyle posta/dosya erişimi',
+            attacker_context: 'Saldırgan izin verilen uygulamanın belirteciyle kullanıcının posta ve dosyalarına erişmeyi dener.',
+            defender_view: 'Token koruması, en az yetki, DLP ve EDR/SIEM korelasyonu belirleyicidir.',
+            mitre: ['T1528', 'T1213'],
+            choices: [
+              {
+                id: 'token_data_access', label: 'Uygulama belirteciyle posta/dosya okuma',
+                detail: 'Sentetik senaryo: uygulama API’si üzerinden kullanıcı verilerine erişilir.',
+                blocked_by: ['token_protection', 'least_privilege'],
+                detected_by: ['edr_siem', 'dlp_egress'],
+                controls: ['token_protection', 'least_privilege', 'dlp_egress', 'edr_siem', 'oauth_app_inventory']
+              }
+            ]
+          },
+          {
+            id: 's3', title: 'Refresh token ve ek kimlik bilgisiyle kalıcılık',
+            attacker_context: 'Saldırgan refresh token ile erişimi sürdürmeye ve ek uygulama kimlik bilgisi eklemeye çalışır.',
+            defender_view: 'Token koruması, hızlı oturum iptali ve uygulama envanteri gözden geçirmesi bu adımı keser.',
+            mitre: ['T1550.001', 'T1098.001'],
+            choices: [
+              {
+                id: 'refresh_token_use', label: 'Refresh token ile yeni erişim belirteci alma',
+                detail: 'Sentetik senaryo: saldırgan uygulama iznini kullanarak yeni belirteç alır.',
+                blocked_by: ['token_protection', 'session_revocation'],
+                detected_by: ['conditional_access', 'edr_siem'],
+                controls: ['token_protection', 'session_revocation', 'conditional_access', 'edr_siem', 'oauth_app_inventory']
+              },
+              {
+                id: 'add_cloud_credential', label: 'Uygulamaya ek sır/sertifika ekleyerek kalıcılık',
+                detail: 'Sentetik senaryo: saldırgan ele geçirdiği uygulamaya ek kimlik bilgisi ekler.',
+                blocked_by: ['least_privilege', 'oauth_app_inventory'],
+                detected_by: ['edr_siem', 'incident_playbook'],
+                controls: ['least_privilege', 'oauth_app_inventory', 'edr_siem', 'incident_playbook']
+              }
+            ]
+          },
+          {
+            id: 's4', title: 'Veri toplama ve dışarı çıkarma',
+            attacker_context: 'Saldırgan kalıcı erişimle veri toplayıp dışarı aktarmayı dener.',
+            defender_view: 'DLP, EDR/SIEM korelasyonu, olay müdahale planı ve değiştirilemez yedekler son hattır.',
+            mitre: ['T1213', 'T1567'],
+            choices: [
+              {
+                id: 'oauth_exfil', label: 'Uygulama erişimiyle toplanan veriyi dışarı aktarma',
+                detail: 'Sentetik senaryo: toplanan dosyalar harici bir hizmete yüklenir.',
+                blocked_by: ['dlp_egress'],
+                detected_by: ['edr_siem', 'dlp_egress', 'incident_playbook'],
+                controls: ['dlp_egress', 'edr_siem', 'incident_playbook', 'immutable_backup', 'oauth_app_inventory']
+              }
+            ]
+          }
+        ]
       }
     }.freeze
 
@@ -550,17 +834,22 @@ module NetworkAnalyzer
           authorized_targets: Array(authorized_targets).map { |t| safe_text(t, 253) }.reject(&:empty?),
           scenario_count: SCENARIOS.length,
           control_count: CONTROLS.length,
+          mitre_technique_count: MITRE_TECHNIQUES.length,
           scenarios: catalog_scenarios,
           controls: catalog_controls,
+          mitre_techniques: catalog_mitre_techniques,
           safety_note: SAFETY_NOTE
         )
       end
 
       def catalog_scenarios
         SCENARIOS.map do |id, s|
+          tech_ids = s[:steps].flat_map { |st| Array(st[:mitre]) }.uniq
           {
             id: id, title: s[:title], description: s[:description],
-            vectors: s[:vectors], steps_total: s[:steps].length
+            vectors: s[:vectors], steps_total: s[:steps].length,
+            mitre: tech_ids,
+            mitre_details: tech_ids.map { |tid| technique_public(tid) }
           }
         end
       end
@@ -572,6 +861,10 @@ module NetworkAnalyzer
             summary: c[:summary], verification: c[:verification]
           }
         end
+      end
+
+      def catalog_mitre_techniques
+        MITRE_TECHNIQUES.values.map { |t| technique_public(t[:id]) }
       end
 
       def start(scenario: DEFAULT_SCENARIO, target: nil, consent: nil, authorized: nil,
@@ -636,6 +929,8 @@ module NetworkAnalyzer
           blocking_controls: [], detecting_controls: [],
           missing_controls: [], present_controls: [],
           action_plan: [],
+          mitre_mapping: [], detection_priority: [],
+          mitre_summary: { technique_count: 0, technique_ids: [], tactics: [], by_tactic: {} },
           next_step: nil,
           safety_note: SAFETY_NOTE
         }
@@ -787,6 +1082,34 @@ module NetworkAnalyzer
             'Nasıl doğrulanır' => a[:verification]
           }
         end
+        coverage_tr = {
+          'uncovered' => 'Tespit edilmeden geçti',
+          'detected_not_blocked' => 'Tespit edildi, engellenmedi',
+          'blocked' => 'Engellendi',
+          'not_exercised' => 'Henüz uygulanmadı'
+        }
+        mitre_rows = Array(run[:mitre_mapping]).map do |m|
+          {
+            'Teknik' => m[:id],
+            'Ad' => m[:name],
+            'Taktik' => m[:tactic],
+            'Tatbikat kapsamı' => coverage_tr[m[:coverage_status].to_s] || m[:coverage_status].to_s,
+            'Sigma kuralı' => Array(m[:sigma_rules]).empty? ? '— (manuel tespit)' : Array(m[:sigma_rules]).join(', '),
+            'Tespit ipucu' => m[:detection_hint]
+          }
+        end
+        priority_rows = Array(run[:detection_priority]).map do |p|
+          {
+            'Sıra' => p[:rank],
+            'Öncelik' => priority_label(p[:priority]),
+            'Teknik' => "#{p[:technique_id]} — #{p[:technique_name]}",
+            'Durum' => coverage_tr[p[:coverage_status].to_s] || p[:outcome].to_s,
+            'Sigma kuralı' => Array(p[:sigma_rules]).empty? ? 'Manuel tespit gerekli' : Array(p[:sigma_rules]).join(', '),
+            'Eksik kontroller' => Array(p[:missing_control_names]).join(', '),
+            'Tespit ipucu' => p[:detection_hint],
+            'Gerekçe' => p[:rationale]
+          }
+        end
         present_rows = Array(run[:present_controls]).map do |id|
           c = CONTROLS[id] || {}
           "<li><b>#{h.call(control_name(id))}</b> — #{h.call(c[:summary])}</li>"
@@ -820,14 +1143,19 @@ module NetworkAnalyzer
         html << "<p class=\"muted\">#{h.call(SAFETY_NOTE)}</p>"
         html << "<h2>1. Saldırı Zinciri Adımları (Sentetik)</h2>"
         html << html_table(rows, 'Henüz adım yok.')
-        html << "<h2>2. Öncelikli Aksiyon Planı</h2>"
+        html << "<h2>2. MITRE ATT&CK Eşlemesi (Sentetik)</h2>"
+        html << html_table(mitre_rows, 'Henüz MITRE tekniği yok.')
+        html << "<p class=\"muted\">Eşleme yalnızca bu sentetik tatbikat adımlarının teknik kapsamını gösterir; gerçek tespit kanıtı değildir.</p>"
+        html << "<h2>3. Tespit Önceliği</h2>"
+        html << (priority_rows.empty? ? '<p>Henüz uygulanan adım yok; tespit önceliği hesaplanmadı.</p>' : html_table(priority_rows))
+        html << "<h2>4. Öncelikli Aksiyon Planı</h2>"
         html << (plan_rows.empty? ? '<p>Seçilen yoldaki tüm önerilen kontroller mevcut olarak işaretli.</p>' : html_table(plan_rows))
-        html << "<h2>3. Mevcut / İşleyen Kontroller</h2>"
+        html << "<h2>5. Mevcut / İşleyen Kontroller</h2>"
         html << (present_rows.empty? ? '<p>Mevcut olarak işaretlenen önerilen kontrol yok.</p>' : "<ul>#{present_rows.join}</ul>")
         unless blocking_rows.empty?
           html << "<h3>Zinciri Durduran Kontroller</h3><ul>#{blocking_rows.join}</ul>"
         end
-        html << "<h2>4. Gerçek Doğrulama Notu</h2>"
+        html << "<h2>6. Gerçek Doğrulama Notu</h2>"
         html << "<p>Bu rapor kontrol durumunu beyanınıza göre simüle eder. Aşağıdaki güvenli doğrulamaları " \
                 "yetkili hedeflerinizde ayrıca çalıştırın: NetAnalyzer <b>2FA/MFA</b> sekmesi (kendi TOTP hijyeniniz), " \
                 "<b>OSINT/DNS hijyen</b> (SPF/DKIM/DMARC), <b>HTTP/Web Posture</b> (çerez/başlık ayarları), " \
@@ -883,9 +1211,21 @@ module NetworkAnalyzer
           attacker_context: step[:attacker_context],
           defender_view: step[:defender_view],
           mitre: step[:mitre],
+          mitre_details: Array(step[:mitre]).map { |tid| technique_public(tid) },
           choices: step[:choices].map do |c|
             { id: c[:id], label: c[:label], detail: c[:detail] }
           end
+        }
+      end
+
+      def technique_public(tid)
+        t = MITRE_TECHNIQUES[tid.to_s] || {}
+        {
+          id: tid.to_s, name: t[:name] || 'Bilinmeyen teknik', tactic: t[:tactic] || 'Belirsiz',
+          priority: t[:priority] || 'medium', description: t[:description].to_s,
+          detection_hint: t[:detection_hint].to_s,
+          sigma_rules: Array(t[:sigma_rules]).map(&:to_s),
+          controls: Array(t[:controls]).map(&:to_s)
         }
       end
 
@@ -911,7 +1251,9 @@ module NetworkAnalyzer
         {
           step_id: step[:id], title: step[:title], choice: choice[:id],
           choice_label: choice[:label], detail: choice[:detail],
-          mitre: step[:mitre], outcome: outcome,
+          mitre: step[:mitre],
+          mitre_details: Array(step[:mitre]).map { |tid| technique_public(tid) },
+          outcome: outcome,
           blocked: blocked, detected: detected,
           blocked_by_controls: blocking,
           detected_by_controls: detecting,
@@ -970,6 +1312,11 @@ module NetworkAnalyzer
                             end
         end
 
+        results = run[:results]
+        run[:mitre_mapping] = build_mitre_mapping(results, scen)
+        run[:mitre_summary] = build_mitre_summary(run[:mitre_mapping], results)
+        run[:detection_priority] = build_detection_priority(results, run[:mitre_mapping])
+
         if run[:status] == 'in_progress'
           idx = run[:step_index].to_i
           step = scen[:steps][idx]
@@ -978,6 +1325,124 @@ module NetworkAnalyzer
         else
           run[:current_step_id] = nil
           run[:next_step] = nil
+        end
+      end
+
+      def build_mitre_mapping(results, scen)
+        planned_ids = scen[:steps].flat_map { |st| Array(st[:mitre]) }.uniq
+        step_ids_by_tech = {}
+        scen[:steps].each do |st|
+          Array(st[:mitre]).each { |tid| (step_ids_by_tech[tid.to_s] ||= []) << st[:id] }
+        end
+        planned_ids.map do |tid|
+          meta = technique_public(tid)
+          related = results.select { |r| Array(r[:mitre]).map(&:to_s).include?(tid.to_s) }
+          outcomes = related.map { |r| r[:outcome].to_s }.uniq
+          coverage = if outcomes.include?('succeeded')
+                       'uncovered'
+                     elsif outcomes.include?('detected')
+                       'detected_not_blocked'
+                     elsif outcomes.include?('blocked')
+                       'blocked'
+                     else
+                       'not_exercised'
+                     end
+          meta.merge(
+            step_ids: step_ids_by_tech[tid.to_s] || [],
+            exercised_step_ids: related.map { |r| r[:step_id] },
+            outcomes: outcomes,
+            coverage_status: coverage,
+            observed: !related.empty?,
+            synthetic: true, not_evidence: true
+          )
+        end
+      end
+
+      def build_mitre_summary(mapping, results)
+        tactics = mapping.map { |m| m[:tactic] }.uniq
+        by_tactic = {}
+        mapping.each { |m| by_tactic[m[:tactic].to_s] = by_tactic[m[:tactic].to_s].to_i + 1 }
+        sigma_rules = mapping.flat_map { |m| Array(m[:sigma_rules]) }.uniq
+        {
+          technique_count: mapping.length,
+          technique_ids: mapping.map { |m| m[:id] },
+          exercised_technique_count: mapping.count { |m| m[:observed] },
+          tactics: tactics,
+          by_tactic: by_tactic,
+          sigma_rule_count: sigma_rules.length,
+          sigma_rules: sigma_rules,
+          uncovered_techniques: mapping.select { |m| m[:coverage_status] == 'uncovered' }.map { |m| m[:id] },
+          blocked_techniques: mapping.select { |m| m[:coverage_status] == 'blocked' }.map { |m| m[:id] },
+          answered_steps: results.length,
+          synthetic: true, not_evidence: true,
+          note: 'MITRE ATT&CK eşlemesi sentetik tatbikat adımlarına aittir; gerçek tespit kanıtı değildir.'
+        }
+      end
+
+      def build_detection_priority(results, mapping)
+        by_id = mapping.each_with_object({}) { |m, out| out[m[:id]] = m }
+        ids = results.flat_map { |r| Array(r[:mitre]).map(&:to_s) }.uniq
+        rows = ids.map do |tid|
+          meta = by_id[tid] || technique_public(tid)
+          related = results.select { |r| Array(r[:mitre]).map(&:to_s).include?(tid) }
+          outcomes = related.map { |r| r[:outcome].to_s }.uniq
+          outcome = if outcomes.include?('succeeded')
+                      'succeeded'
+                    elsif outcomes.include?('detected')
+                      'detected'
+                    elsif outcomes.include?('blocked')
+                      'blocked'
+                    else
+                      'not_exercised'
+                    end
+          missing = related.flat_map { |r| Array(r[:missing_controls]) }.uniq
+          detecting = related.flat_map { |r| Array(r[:detected_by_controls]) }.uniq
+          blocking = related.flat_map { |r| Array(r[:blocked_by_controls]) }.uniq
+          priority = case outcome
+                     when 'succeeded'
+                       meta[:priority].to_s == 'critical' ? 'critical' : 'high'
+                     when 'detected'
+                       meta[:priority].to_s == 'critical' ? 'high' : 'medium'
+                     when 'blocked'
+                       'low'
+                     else
+                       meta[:priority].to_s.empty? ? 'medium' : meta[:priority].to_s
+                     end
+          sigma_rules = Array(meta[:sigma_rules])
+          {
+            rank: 0,
+            priority: priority,
+            technique_id: tid,
+            technique_name: meta[:name],
+            tactic: meta[:tactic],
+            outcome: outcome,
+            coverage_status: outcome == 'succeeded' ? 'uncovered' : (outcome == 'detected' ? 'detected_not_blocked' : (outcome == 'blocked' ? 'blocked' : 'not_exercised')),
+            detection_hint: meta[:detection_hint],
+            sigma_rules: sigma_rules,
+            sigma_status: sigma_rules.empty? ? 'manual_detection_required' : 'rule_available',
+            missing_controls: missing,
+            missing_control_names: missing.map { |cid| control_name(cid) },
+            detected_by_controls: detecting,
+            blocked_by_controls: blocking,
+            step_ids: related.map { |r| r[:step_id] }.uniq,
+            rationale: detection_rationale(outcome, priority),
+            synthetic: true, not_evidence: true
+          }
+        end
+        rows.sort_by { |r| [PRIORITY_ORDER[r[:priority]].to_i, r[:technique_id]] }
+            .each_with_index { |r, i| r[:rank] = i + 1 }
+      end
+
+      def detection_rationale(outcome, priority)
+        case outcome
+        when 'succeeded'
+          "Sentetik adım tespit edilmeden geçti; #{priority_label(priority)} öncelikli tespit kuralı/aksiyonu gerekir."
+        when 'detected'
+          'Sentetik adım tespit edildi ancak engellenmedi; alarm doğrulaması ve müdahale otomasyonu güçlendirilmeli.'
+        when 'blocked'
+          'Sentetik adım mevcut kontrolle engellendi; tespit kuralı izleme amaçlı korunmalı.'
+        else
+          'Adım henüz uygulanmadı; tespit kuralı planlama amaçlı listelenir.'
         end
       end
 

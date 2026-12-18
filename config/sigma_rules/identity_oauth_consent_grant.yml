@@ -1,0 +1,32 @@
+title: Identity OAuth Application Consent Grant
+id: e5b9a724-8f31-4d0c-a6e2-4b7c1f9d0e44
+status: experimental
+level: high
+description: >-
+  Kullanıcı veya yönetici tarafından üçüncü taraf OAuth uygulamasına izin
+  verilmesi (consent grant) olaylarını tespit eder. Yüksek kapsamlı izinler,
+  yeni uygulama kayıtları ve ek uygulama kimlik bilgileri kalıcılık göstergesi
+  olabilir; uygulama envanteriyle doğrulanmalıdır.
+logsource:
+  product: identity
+  service: idp_audit
+detection:
+  selection:
+    Message|contains:
+      - oauth_consent_grant
+      - consent_grant
+      - application_permission_grant
+      - oauth_app_permission
+      - add_service_principal
+  condition: selection
+falsepositives:
+  - Onaylı kurumsal uygulama entegrasyonu veya lisans ataması
+  - Yönetici onayıyla yapılan planlı OAuth izin değişikliği
+tags:
+  - attack.persistence
+  - attack.credential_access
+  - attack.t1528
+  - attack.t1098.001
+  - attack.t1550.001
+  - identity
+  - oauth

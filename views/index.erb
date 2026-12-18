@@ -4542,7 +4542,7 @@ function exSteps(){
             <div class="pb">
               <div class="infobox" style="margin-bottom:10px">
                 Bu taban <b>yalnızca yetkili ve onaylı hedefe</b> karşı gerçek, sınırlı ve salt-okunur keşif adımları çalıştırır:
-                DNS kayıtları, TCP port keşfi, pasif servis banner’ı, HTTP başlık parmak izi ve TLS sertifika parmak izi.
+                DNS kayıtları, e-posta kimlik doğrulama hijyeni (SPF/DMARC/DKIM), TCP port keşfi, pasif servis banner'ı, HTTP başlık parmak izi ve TLS sertifika parmak izi.
                 Sahte/sabit sonuç üretmez; yanıt yoksa açık hata döner. Kimlik denemesi, parola toplama, yazma, exploit veya
                 yıkıcı işlem yapmaz. Her çalıştırma <code>consent=true</code> + <code>authorized=true</code> +
                 <code>AuthzScope</code> <code>scan</code> kapsamı ister ve audit log’a yazılır. Tamamlanan gerçek yanıtlar
@@ -4568,6 +4568,7 @@ function exSteps(){
                   <div class="field"><label>Zaman aşımı (sn)</label><input type="number" id="recon-timeout" value="3" min="0.2" max="10" step="0.5"></div>
                 </div>
                 <div class="field"><label>Port listesi (port keşfi / banner; örn. 22,80,443,8000-8010 — boşsa varsayılan)</label><input type="text" id="recon-ports" placeholder="22,80,443,8000-8010" autocomplete="off"></div>
+                <div class="field"><label>DKIM seçicileri (e-posta hijyeni; virgülle, boşsa yaygın 9 seçici)</label><input type="text" id="recon-dkim-selectors" placeholder="default,google,s1" autocomplete="off"></div>
                 <div class="field"><label><input type="checkbox" id="recon-consent"> Bu keşif adımını çalıştırmaya onay veriyorum (consent=true)</label></div>
                 <div class="field"><label><input type="checkbox" id="recon-authorized"> Hedefin yetkili kapsamda olduğunu ve yetkim olduğunu onaylıyorum (authorized=true)</label></div>
                 <div class="row">
@@ -4580,7 +4581,7 @@ function exSteps(){
             <div class="p">
               <div class="pt"><span class="ico">🔐</span> Güvenlik Sınırları ve Yetki</div>
               <div class="pb">
-                <div class="infobox" style="margin-bottom:8px"><b>Salt okunur keşif:</b> DNS sorguları, TCP connect denemeleri, pasif banner okuma, tek HTTP HEAD/GET ve TLS el sıkışması. Gövde kaydedilmez; form/oturum/kimlik bilgisi yoktur.</div>
+                <div class="infobox" style="margin-bottom:8px"><b>Salt okunur keşif:</b> DNS sorguları, TCP connect denemeleri, pasif banner okuma, tek HTTP HEAD/GET ve TLS el sıkışması. Gövde kaydedilmez; form/oturum/kimlik bilgisi yoktur. Her sonuç güven düzeyi, manuel doğrulama ve yanlış pozitif notlarıyla raporlanır; kayıt yokluğu tek başına saldırı kanıtı değildir.</div>
                 <div class="infobox" style="margin-bottom:8px"><b>Fail-closed kapılar:</b> Onay yoksa <code>consent_required</code>; hedef kapsam dışıysa <code>target_out_of_scope</code>; cloud metadata/link-local hedefler her zaman <code>target_blocked</code> döner.</div>
                 <div class="infobox"><b>Yasal not:</b> Yalnızca sahibi olduğunuz veya yazılı test izni bulunan hedeflerde kullanın. Gerçek üçüncü kişilere karşı izinsiz keşif yasa dışıdır.</div>
               </div>
@@ -4605,8 +4606,8 @@ function exSteps(){
             <div class="pb">
               <div class="infobox" style="margin-bottom:10px">
                 Bu taban, yasal izin kapsamında <b>saldırgan görünümlü ama zararsız</b> doğrulamalar yapar:
-                yönetim yüzeyi erişilebilirliği (pasif banner), HTTP OPTIONS metot izinleri, güvenlik başlığı/çerez bayrağı denetimi,
-                kimliksiz erişim sınırı gözlemi ve zararsız işaretleyiciyle XSS yansıma kontrolü. Gerçek exploit, brute-force,
+                yönetim yüzeyi erişilebilirliği (pasif banner), HTTP OPTIONS metot izinleri, güvenlik başlığı/çerez bayrağı denetimi, TLS yapılandırma denetimi,
+                kimliksiz erişim sınırı gözlemi ve zararsız işaretleyiciyle XSS yansıma kontrolü. Her sonuç güven düzeyi, manuel doğrulama ve yanlış pozitif notlarıyla birlikte raporlanır. Gerçek exploit, brute-force,
                 kimlik bilgisi toplama, phishing, oturum çalma, kalıcılık, veri sızdırma veya hizmet kesintisi <b>yoktur</b>.
                 Her çalıştırma <code>consent=true</code> + <code>authorized=true</code> + <code>AuthzScope</code>
                 <code>vuln</code> kapsamı ister ve audit log’a yazılır. Tamamlanan gerçek yanıtlar Derin Doğrulama rapor bölümüne işlenir.

@@ -60,7 +60,8 @@
       '<div class="dim" style="margin-top:4px">MITRE ATT&CK: ' + esc((a.mitre || []).join(', ')) +
       ' · Kapsam eylemi: ' + esc(a.required_action) + '</div>' +
       (paramText ? '<ul style="margin:6px 0 0 18px;padding:0">' + paramText + '</ul>' : '') +
-      '<div class="infobox" style="margin-top:6px">' + esc(a.safe_note) + '</div>';
+      '<div class="infobox" style="margin-top:6px">' + esc(a.safe_note) + '</div>' +
+      (a.false_positive_note ? '<div class="infobox" style="margin-top:6px"><b>Yanlış pozitif notu:</b> ' + esc(a.false_positive_note) + '</div>' : '');
   }
 
   function renderStatus(d) {
@@ -98,6 +99,11 @@
     if (action === 'admin_surface_probe') {
       var ports = (($('attack-ports') || {}).value || '').trim();
       if (ports) params.ports = ports;
+      return params;
+    }
+    if (action === 'tls_configuration_audit') {
+      var tlsPort = (($('attack-port') || {}).value || '').trim();
+      if (tlsPort) params.port = tlsPort;
       return params;
     }
     if (action === 'http_methods_audit' || action === 'security_header_audit' ||

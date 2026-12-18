@@ -1,0 +1,27 @@
+title: Identity MFA Fatigue Push Bombing
+id: a3f1b820-6c4d-4e27-8b95-1d7f0c3e5a22
+status: experimental
+level: high
+description: >-
+  Kimlik sağlayıcı günlüklerinde kısa sürede çok sayıda MFA onay isteği/reddi
+  (MFA fatigue / push bombing) görüldüğünde tespit üretir. Eşik ve korelasyon
+  SIEM tarafında kullanıcı bazlı uygulanır; bu kural tek olayda belirteç arar.
+logsource:
+  product: identity
+  service: idp_audit
+detection:
+  selection:
+    Message|contains:
+      - mfa_denied
+      - mfa_fatigue
+      - push_denied
+      - authentication_request_denied
+  condition: selection
+falsepositives:
+  - Kullanıcının art arda yanlışlıkla reddetmesi
+  - Uygulama testi veya kesintili MFA sağlayıcısı
+tags:
+  - attack.credential_access
+  - attack.t1621
+  - identity
+  - mfa

@@ -5,7 +5,7 @@ Amaç: **gerçek** kataloglara karşı **gerçek** tespit kayıtlarını ölçme
 ## Kaynaklar
 
 ### Katalog (plan / kural)
-- `config/sigma_rules/*.yml` — #4’teki gerçek Sigma kural dosyaları.
+- `config/sigma_rules/*.yml` — gerçek Sigma kural dosyaları (10 kural: Windows 4625/4648/4663/4720/7045, Linux SSH ve kimlik/MFA/OAuth/yardım masası IdP kuralları).
 - `config/exercise_scenarios.json` — operatörün kaydettiği gerçek senaryo adımları (`expected_detection` alanı).
 
 Hiçbiri yoksa `coverage` → `status:"unavailable"`, `reason:"catalog_empty"`.

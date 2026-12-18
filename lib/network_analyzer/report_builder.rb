@@ -1313,30 +1313,47 @@ module NetworkAnalyzer
       unless recon.empty?
         rows = recon.map do |r|
           [r[:action_name] || r[:action], r[:target], r[:status],
-           truncate(recon_brief(r), 180), Array(r[:mitre]).join(', '), r[:recorded_at] || r[:completed_at]]
+           truncate(recon_brief(r), 180), Array(r[:mitre]).join(', '), r[:confidence].to_s,
+           r[:manual_verification_required] ? 'evet' : 'hayır', r[:recorded_at] || r[:completed_at]]
         end
         html << %(<h3>Bilgi Toplama Tabanı (ReconBase)</h3>) +
-                table(['Adım', 'Hedef', 'Durum', 'Gerçek gözlem özeti', 'MITRE ATT&CK', 'Zaman'], rows,
+                table(['Adım', 'Hedef', 'Durum', 'Gerçek gözlem özeti', 'MITRE ATT&CK', 'Güven', 'Manuel doğrulama', 'Zaman'], rows,
                       empty: 'Bilgi toplama kaydı yok.') +
                 %(<p class="muted">Yalnızca yetkili hedefte consent + authorized + AuthzScope scan kapısıyla \
 çalışan salt-okunur adımların tamamlanmış gerçek yanıtları bu bölüme girer; hata/ret kayıtları yazılmaz.</p>)
+        html << base_assessment_table(recon, 'Bilgi toplama kanıt kalitesi ve yanlış pozitif ayrımı')
         html << %(<h3>Bilgi toplama ham kayıtları</h3>) + base_evidence_details(recon)
       end
 
       unless attack.empty?
         rows = attack.map do |r|
           [r[:action_name] || r[:action], r[:target], r[:status],
-           truncate(attack_brief(r), 180), Array(r[:mitre]).join(', '), r[:recorded_at] || r[:completed_at]]
+           truncate(attack_brief(r), 180), Array(r[:mitre]).join(', '), r[:confidence].to_s,
+           r[:manual_verification_required] ? 'evet' : 'hayır', r[:recorded_at] || r[:completed_at]]
         end
         html << %(<h3>Saldırı Tabanı (AttackBase) — Zararsız Doğrulama</h3>) +
-                table(['Adım', 'Hedef', 'Durum', 'Gerçek yanıt özeti', 'MITRE ATT&CK', 'Zaman'], rows,
+                table(['Adım', 'Hedef', 'Durum', 'Gerçek yanıt özeti', 'MITRE ATT&CK', 'Güven', 'Manuel doğrulama', 'Zaman'], rows,
                       empty: 'Saldırı doğrulama kaydı yok.') +
                 %(<p class="muted">Yalnızca yetkili hedefte consent + authorized + AuthzScope vuln kapısıyla \
 çalışan zararsız doğrulamaların tamamlanmış gerçek yanıtları bu bölüme girer; exploit, brute-force, \
 phishing, kalıcılık ve veri sızdırma yoktur.</p>)
+        html << base_assessment_table(attack, 'Saldırı doğrulama kanıt kalitesi ve yanlış pozitif ayrımı')
         html << %(<h3>Saldırı doğrulama ham kayıtları</h3>) + base_evidence_details(attack)
       end
       html
+    end
+
+    def base_assessment_table(entries, title)
+      rows = entries.map do |r|
+        eq = r[:evidence_quality].is_a?(Hash) ? r[:evidence_quality] : {}
+        [r[:action_name] || r[:action], r[:target], r[:confidence].to_s,
+         r[:manual_verification_required] ? 'evet' : 'hayır', eq[:level].to_s, eq[:basis].to_s,
+         Array(r[:false_positive_notes]).join(' '),
+         Array(eq[:limitations]).join(' ')]
+      end
+      %(<h4>#{h(title)}</h4>) +
+        table(['Adım', 'Hedef', 'Güven', 'Manuel doğrulama', 'Kanıt düzeyi', 'Kanıt temeli',
+               'Yanlış pozitif notları', 'Sınırlamalar'], rows, empty: 'Değerlendirme kaydı yok.')
     end
 
     def recon_brief(r)
@@ -1354,6 +1371,12 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
         "HTTP #{r[:status_code]} · server=#{r[:server] || '—'} · HTTPS yönlendirme=#{r[:redirects_to_https] ? 'evet' : 'hayır'} · #{r[:response_ms]} ms"
       when 'tls_fingerprint'
         "konu=#{r[:subject]} · düzenleyici=#{r[:issuer]} · kalan=#{r[:days_remaining]} gün · #{r[:protocol]} / #{r[:cipher]}"
+      when 'email_hygiene'
+        spf = r[:spf].is_a?(Hash) ? r[:spf] : {}
+        dmarc = r[:dmarc].is_a?(Hash) ? r[:dmarc] : {}
+        dkim = r[:dkim].is_a?(Hash) ? r[:dkim] : {}
+        s = r[:summary].is_a?(Hash) ? r[:summary] : {}
+        "SPF=#{spf[:count].to_i} (#{spf[:all_qualifier] || '-'}) · DMARC=#{dmarc[:policy] || 'yok'} (pct=#{dmarc[:pct] || '-'}) · DKIM seçici=#{Array(dkim[:selectors_found]).join(',')} · bulgu yüksek=#{s[:high].to_i}/orta=#{s[:medium].to_i} (karar değerlendirilmedi)"
       else
         r[:note].to_s
       end
@@ -1373,6 +1396,11 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
       when 'xss_reflection_check'
         s = r[:summary].is_a?(Hash) ? r[:summary] : {}
         "hüküm=#{r[:verdict]} · test=#{s[:tested]} · ham=#{s[:reflected_raw]} · kodlu=#{s[:reflected_encoded]} · script çalıştırılmadı"
+      when 'tls_configuration_audit'
+        cert = r[:certificate].is_a?(Hash) ? r[:certificate] : {}
+        c = r[:cipher].is_a?(Hash) ? r[:cipher] : {}
+        s = r[:summary].is_a?(Hash) ? r[:summary] : {}
+        "TLS=#{r[:protocol]} / #{c[:name]} (#{c[:bits]} bit) · sertifika=#{cert[:subject]} · kalan=#{cert[:days_remaining]} gün · bulgu yüksek=#{s[:high].to_i}/orta=#{s[:medium].to_i} · zincir doğrulanmadı"
       else
         r[:note].to_s
       end

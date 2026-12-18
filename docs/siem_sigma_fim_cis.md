@@ -35,7 +35,12 @@ Kurallar `config/sigma_rules/*.yml` içinde gerçek YAML dosyalarıdır. Destekl
 
 Koşul ayrıştırıcısı **kendi recursive-descent parser**’dır; `eval`/arbitrary code çalıştırılmaz. `POST /api/siem/sigma/validate` yalnızca kural şemasını doğrular; tespit iddia etmez.
 
-İçe gelen 4 kural örneği (Windows 4625 / 4720 / 7045 ve Linux `failed password`) tespit **mantığıdır**; hiçbir olay üretmez.
+İçe gelen 10 gerçek kural dosyası (Windows 4625 / 4648 / 4663 / 4720 / 7045, Linux `failed password`
+ve IdP denetim günlükleri için `identity_*` kuralları) tespit **mantığıdır**; hiçbir olay üretmez.
+`identity_*` kuralları `product: identity` / `service: idp_audit` bekler; yerel Windows/Linux toplama
+kaynağından doğrudan eşleşmez, IdP günlüğü gerçek olarak aktarıldığında çalışır. Her kural
+`POST /api/siem/sigma/validate` ve `SiemEngine.validate_rule` ile doğrulanır; sentetik tatbikat
+senaryoları `AttackDrill` MITRE eşlemesinde bu kural adlarına referans verir.
 
 ## FIM
 

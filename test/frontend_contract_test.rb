@@ -102,8 +102,11 @@ assert('recon_js_hooks',
        recon_js.include?('/api/recon/run') && recon_js.include?('consent') && recon_js.include?('authorized'))
 assert('recon_panel_controls',
        %w[recon-action recon-target recon-action-info recon-scheme recon-port recon-path recon-timeout
-          recon-ports recon-consent recon-authorized recon-summary recon-authorized-targets
+          recon-ports recon-dkim-selectors recon-consent recon-authorized recon-summary recon-authorized-targets
           recon-result recon-results].all? { |id| index.include?(%(id="#{id}")) })
+assert('recon_ui_new_fields',
+       recon_js.include?('false_positive_note') && recon_js.include?('recon-dkim-selectors') &&
+       index.include?('e-posta hijyeni') && index.include?('DKIM'))
 assert('attack_js_hooks',
        attack_js.include?('window.loadAttackStatus') && attack_js.include?('window.loadAttackResults') &&
        attack_js.include?('window.runAttack') && attack_js.include?('/api/attack/status') &&
@@ -112,6 +115,9 @@ assert('attack_panel_controls',
        %w[attack-action attack-target attack-action-info attack-scheme attack-port attack-path attack-timeout
           attack-ports attack-query-params attack-consent attack-authorized attack-summary
           attack-authorized-targets attack-result attack-results].all? { |id| index.include?(%(id="#{id}")) })
+assert('attack_ui_new_fields',
+       attack_js.include?('false_positive_note') && attack_js.include?('tls_configuration_audit') &&
+       index.include?('TLS yap') && index.include?('güven düzeyi'))
 assert('guide_js_hooks', guide_js.include?('window.loadSectionGuide') && guide_js.include?('/api/guide/sections') &&
        guide_js.include?('data-guide-tab') && guide_js.include?('window.goTab'))
 assert('nav_new_tabs',
@@ -279,7 +285,14 @@ assert('docs_new_files',
        File.file?(File.join(ROOT, 'docs/reverse_proxy.md')) &&
        File.file?(File.join(ROOT, 'docs/attack_drill.md')) &&
        File.file?(File.join(ROOT, 'docs/recon_base.md')) &&
-       File.file?(File.join(ROOT, 'docs/attack_base.md')))
+       File.file?(File.join(ROOT, 'docs/attack_base.md')) &&
+       File.file?(File.join(ROOT, 'docs/roe_template.md')) &&
+       File.file?(File.join(ROOT, 'docs/isolated_lab_harness.md')))
+assert('sigma_rules_expected_files',
+       %w[identity_aitm_session_replay.yml identity_mfa_fatigue.yml identity_helpdesk_mfa_reset.yml
+          identity_oauth_consent_grant.yml win_explicit_credential_logon.yml win_sensitive_object_access.yml
+          win_failed_logon.yml win_service_install.yml win_user_created.yml linux_auth_failure.yml]
+       .all? { |f| File.file?(File.join(ROOT, 'config/sigma_rules', f)) })
 assert('docs_destroylist_content',
        read_utf8('docs/destroylist.md').include?('CC0 1.0') &&
        read_utf8('docs/destroylist.md').include?('untrusted') &&
@@ -297,7 +310,11 @@ assert('docs_attack_drill_content',
        read_utf8('docs/attack_drill.md').include?('92.45.62.51') &&
        read_utf8('docs/attack_drill.md').include?('not_evidence') &&
        read_utf8('docs/attack_drill.md').include?('53 bölümlük') &&
-       read_utf8('docs/attack_drill.md').include?('/api/drill/start'))
+       read_utf8('docs/attack_drill.md').include?('/api/drill/start') &&
+       read_utf8('docs/attack_drill.md').include?('helpdesk_takeover') &&
+       read_utf8('docs/attack_drill.md').include?('oauth_persistence') &&
+       read_utf8('docs/attack_drill.md').include?('MITRE ATT&CK') &&
+       read_utf8('docs/attack_drill.md').include?('detection_priority'))
 assert('docs_recon_base_content',
        read_utf8('docs/recon_base.md').include?('salt-okunur') &&
        read_utf8('docs/recon_base.md').include?('92.45.62.51') &&
@@ -305,7 +322,10 @@ assert('docs_recon_base_content',
        read_utf8('docs/recon_base.md').include?('AuthzScope') &&
        read_utf8('docs/recon_base.md').include?('53 bölümlük') &&
        read_utf8('docs/recon_base.md').include?('/api/recon/run') &&
-       read_utf8('docs/recon_base.md').include?('target_blocked'))
+       read_utf8('docs/recon_base.md').include?('target_blocked') &&
+       read_utf8('docs/recon_base.md').include?('email_hygiene') &&
+       read_utf8('docs/recon_base.md').include?('SPF') &&
+       read_utf8('docs/recon_base.md').include?('evidence_quality'))
 assert('docs_attack_base_content',
        read_utf8('docs/attack_base.md').include?('zararsız') &&
        read_utf8('docs/attack_base.md').include?('92.45.62.51') &&
@@ -313,7 +333,22 @@ assert('docs_attack_base_content',
        read_utf8('docs/attack_base.md').include?('AuthzScope') &&
        read_utf8('docs/attack_base.md').include?('53 bölümlük') &&
        read_utf8('docs/attack_base.md').include?('/api/attack/run') &&
-       read_utf8('docs/attack_base.md').include?('brute-force'))
+       read_utf8('docs/attack_base.md').include?('brute-force') &&
+       read_utf8('docs/attack_base.md').include?('tls_configuration_audit') &&
+       read_utf8('docs/attack_base.md').include?('TLS Yapılandırma Denetimi') &&
+       read_utf8('docs/attack_base.md').include?('evidence_quality'))
+assert('docs_roe_and_lab_content',
+       read_utf8('docs/roe_template.md').include?('TCK 243-244') &&
+       read_utf8('docs/roe_template.md').include?('KVKK') &&
+       read_utf8('docs/roe_template.md').include?('92.45.62.51') &&
+       read_utf8('docs/roe_template.md').include?('yazılı yetki') &&
+       read_utf8('docs/isolated_lab_harness.md').include?('izole') &&
+       read_utf8('docs/isolated_lab_harness.md').include?('ROE') &&
+       read_utf8('docs/isolated_lab_harness.md').include?('AttackDrill') &&
+       read_utf8('docs/isolated_lab_harness.md').downcase.include?('harici araçlar'))
+assert('docs_siem_sigma_new_rules_note',
+       read_utf8('docs/siem_sigma_fim_cis.md').include?('identity_') &&
+       read_utf8('docs/siem_sigma_fim_cis.md').include?('4648'))
 assert('readme_new_features', readme.include?('Şifreli Kimlik Kasası') &&
        readme.include?('Dosyası İçe Aktarma') &&
        readme.include?('Shannon AI Pentester Entegrasyonu') &&

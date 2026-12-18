@@ -25,19 +25,32 @@ kapsamındaki bir hedefin isim, port, servis, HTTP ve TLS yüzeyini **kanıta da
 - **53 bölümlük rapor korunur.** ReconBase sonuçları ayrı bölüm açmaz; mevcut `deep`
   bölümünün içinde "Bilgi Toplama Tabanı (ReconBase)" alt başlığıyla sunulur.
 
-## Keşif adımları (5)
+## Keşif adımları (6)
 
 | Adım ID | Adı | MITRE ATT&CK | Kapsam | Sınırlar |
 |---|---|---|---|---|
 | `dns_records` | DNS Kayıt Numaralandırma | T1590.002, T1596.001 | `scan` | Domain için A/AAAA/CNAME/MX/NS/TXT; IP için PTR; salt okunur |
+| `email_hygiene` | E-posta Kimlik Doğrulama Hijyeni | T1590.002, T1596.001 | `scan` | Yalnızca TXT sorguları: SPF, `_dmarc`, yaygın/verilen DKIM seçicileri (en fazla 12), `_mta-sts`, `_smtp._tls`; e-posta gönderimi/SMTP yok; karar değil gözlem |
 | `port_discovery` | TCP Port Keşfi | T1046 | `scan` | En fazla 128 port, 20 eşzamanlı bağlantı; yalnızca TCP connect |
 | `service_banner` | Servis Banner Toplama | T1046, T1595.002 | `scan` | Yalnızca sunucunun kendiliğinden gönderdiği ilk 256 bayt (en fazla 200 karakter) |
 | `http_fingerprint` | HTTP Başlık Parmak İzi | T1595.002, T1592.002 | `scan` | Tek HEAD (405/501'de tek GET); yalnızca whitelist başlıklar; gövde saklanmaz |
 | `tls_fingerprint` | TLS Sertifika Parmak İzi | T1596.003, T1595.002 | `scan` | El sıkışma + sertifika okuma; zincir/hostname doğrulaması yapılmaz, uygulama verisi gönderilmez |
 
 Adımlar `GET /api/recon/status` yanıtında `actions`, `workflow`, `blocked_ips` ve
-`forbidden_capabilities` ile listelenir. İş akışı: kapsam/onay → DNS → port/banner → HTTP/TLS →
-bulguları Saldırı Tabanı ile zararsız biçimde doğrulama.
+`forbidden_capabilities` ile listelenir. İş akışı: kapsam/onay → DNS/e-posta hijyeni → port/banner →
+HTTP/TLS → bulguları Saldırı Tabanı ile zararsız biçimde doğrulama.
+
+### Kanıt kalitesi ve yanlış pozitif ayrımı
+
+Tamamlanan her gerçek yanıt `confidence` (`high`/`medium`/`low`), `manual_verification_required`,
+`false_positive_notes` (yanlış pozitif nedenleri) ve `evidence_quality` (`level`, `basis`,
+`limitations`) alanlarıyla birlikte döner ve raporun Derin Doğrulama bölümündeki "kanıt kalitesi ve
+yanlış pozitif ayrımı" tablosunda gösterilir. Hata/ret yanıtları `confidence:"none"` ile
+işaretlenir, kanıt sayılmaz ve rapora girmez. E-posta hijyeni `compliance_decision:"not_evaluated"`
+döner; DKIM seçici bulunmaması veya kayıt yokluğu tek başına kötüye kullanım kanıtı değildir.
+
+`params` alanları adıma göre `timeout`, `ports`, `scheme`, `port`, `path` ve `selectors`
+(e-posta hijyeni için virgülle DKIM seçicileri) taşır.
 
 ## API
 
@@ -49,7 +62,8 @@ bulguları Saldırı Tabanı ile zararsız biçimde doğrulama.
 | `POST /api/recon/run` | `action`, `target`, `params`, `consent`, `authorized` ile gerçek keşif çalıştırır |
 
 `POST /api/recon/run` gövdesi: `action` zorunlu; `target` yetkili IP/hostname (varsayılan
-`92.45.62.51`); `params` adıma göre `timeout`, `ports`, `scheme`, `port`, `path` alanlarını taşır.
+`92.45.62.51`); `params` adıma göre `timeout`, `ports`, `scheme`, `port`, `path`, `selectors`
+alanlarını taşır.
 
 ### Örnek
 

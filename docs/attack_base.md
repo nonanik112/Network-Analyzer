@@ -27,7 +27,7 @@ kimliksiz erişim sınırı ve zararsız XSS yansıma kontrolü.
 - **53 bölümlük rapor korunur.** AttackBase sonuçları ayrı bölüm açmaz; mevcut `deep`
   bölümünün içinde "Saldırı Tabanı (AttackBase) — Zararsız Doğrulama" alt başlığıyla sunulur.
 
-## Doğrulama adımları (5)
+## Doğrulama adımları (6)
 
 | Adım ID | Adı | MITRE ATT&CK | Kapsam | Sınırlar |
 |---|---|---|---|---|
@@ -36,10 +36,18 @@ kimliksiz erişim sınırı ve zararsız XSS yansıma kontrolü.
 | `security_header_audit` | Güvenlik Başlığı ve Çerez Bayrağı Denetimi | T1595.002, T1592.002 | `vuln` | Tek GET; başlık/çerez bayrakları değerlendirilir; gövde saklanmaz |
 | `auth_boundary_probe` | Kimlik Sınırı Gözlemi | T1595.002 | `vuln` | Tek kimliksiz GET; 2xx / 401-403-407 / login yönlendirmesi sınıflandırılır |
 | `xss_reflection_check` | Zararsız XSS Yansıma Kontrolü | T1595.002, T1190 | `vuln` | Zararsız `<nxNNNN>` işaretleyicisi; en fazla 12 parametre; payload çalıştırılmaz |
+| `tls_configuration_audit` | TLS Yapılandırma Denetimi | T1595.002, T1596.003 | `vuln` | Tek TLS el sıkışması; uzlaşılan protokol/şifre, sertifika konu/düzenleyici/SAN/tarih/anahtar boyutu, hostname eşleşmesi; zincir doğrulanmaz, eski protokol taraması yapılmaz |
 
-"Hüküm" alanları yalnızca gözlenen gerçek yanıta dayanır. "Yansıma yok" veya güvenlik başlığı
-eksikliği tek başına istismar edilebilirlik kanıtı değildir; tüm yansıma istekleri başarısız olursa
-sonuç `status: error` döner ve kanıt sayılmaz.
+"Yansıma yok" veya güvenlik başlığı eksikliği tek başına istismar edilebilirlik kanıtı değildir;
+tüm yansıma istekleri başarısız olursa sonuç `status: error` döner ve kanıt sayılmaz.
+
+### Kanıt kalitesi ve yanlış pozitif ayrımı
+
+Tamamlanan her gerçek yanıt `confidence`, `manual_verification_required`, `false_positive_notes` ve
+`evidence_quality` (`level`, `basis`, `limitations`) alanlarıyla döner; katalogdaki her adım ayrıca
+`false_positive_note` açıklamasını taşır ve raporun Derin Doğrulama bölümünde gösterilir. TLS
+denetiminde sertifika zinciri doğrulanmaz; ortadaki vekil/CDN veya yanlış istemci saati bulguları
+etkileyebilir. Hata/ret yanıtları `confidence:"none"` ile işaretlenir ve rapora girmez.
 
 ## API
 
@@ -66,7 +74,8 @@ curl -X POST http://127.0.0.1:4567/api/attack/run \
 
 Hata durumları: `consent_required`, `unknown_action`, `invalid_target`, `target_blocked`,
 `target_out_of_scope`, `invalid_scheme`, `admin_surface_failed`, `http_options_failed`,
-`http_header_audit_failed`, `auth_boundary_failed`, `xss_reflection_failed`, `attack_base_error`.
+`http_header_audit_failed`, `auth_boundary_failed`, `xss_reflection_failed`,
+`tls_handshake_failed`, `tls_connection_failed`, `tls_audit_failed`, `attack_base_error`.
 
 ## Arayüz
 

@@ -26,14 +26,18 @@ assert('status_ok', st[:status] == 'ok' && st[:engine] == 'attack_base' &&
        st[:simulated] == false && st[:real_execution] == true && st[:consent_required] == true &&
        st[:safe_mode] == true && st[:non_destructive] == true && st[:scope_action] == 'vuln',
        st.slice(:status, :engine, :simulated).inspect)
-assert('status_counts', st[:action_count] == 5 && AB::ACTIONS.length == 5 &&
-       Array(st[:actions]).length == 5 && Array(st[:workflow]).length == 5,
+assert('status_counts', st[:action_count] == 6 && AB::ACTIONS.length == 6 &&
+       Array(st[:actions]).length == 6 && Array(st[:workflow]).length == 5,
        "actions=#{st[:action_count]} workflow=#{Array(st[:workflow]).length}")
 assert('catalog_action_ids',
        st[:actions].map { |a| a[:id] }.sort ==
-         %w[admin_surface_probe auth_boundary_probe http_methods_audit security_header_audit xss_reflection_check])
+         %w[admin_surface_probe auth_boundary_probe http_methods_audit security_header_audit
+            tls_configuration_audit xss_reflection_check])
 assert('catalog_required_action', st[:actions].all? { |a| a[:required_action] == 'vuln' })
-assert('catalog_mitre_and_notes', st[:actions].all? { |a| Array(a[:mitre]).any? && a[:safe_note].to_s.length > 10 })
+assert('catalog_mitre_and_notes', st[:actions].all? { |a| Array(a[:mitre]).any? && a[:safe_note].to_s.length > 10 &&
+                                                      a[:false_positive_note].to_s.length > 10 })
+assert('workflow_includes_tls_audit',
+       st[:workflow].any? { |w| Array(w[:actions]).include?('tls_configuration_audit') })
 assert('catalog_safety_blocks',
        st[:blocked_hosts].include?('metadata.google.internal') &&
        st[:blocked_ips].include?('169.254.169.254') && st[:blocked_ips].include?('100.100.100.200') &&
@@ -48,7 +52,7 @@ assert('status_note', st[:note].include?('consent=true') && st[:note].include?('
 pb = AB.playbook
 assert('playbook_ok', pb[:status] == 'ok' && pb[:engine] == 'attack_base' &&
        pb[:simulated] == false && pb[:safe_mode] == true && pb[:non_destructive] == true &&
-       Array(pb[:actions]).length == 5 && Array(pb[:workflow]).length == 5 &&
+       Array(pb[:actions]).length == 6 && Array(pb[:workflow]).length == 5 &&
        pb[:note].include?('ağa çıkmaz'))
 
 # ── Hedef doğrulama / engeller ─────────────────────────────────────
@@ -77,6 +81,11 @@ r = AB.run(action: 'http_methods_audit', target: '92.45.62.51', consent: false, 
 assert('consent_required', r[:status] == 'denied' && r[:reason] == 'consent_required' &&
        r[:simulated] == false && r[:safe_mode] == true && r[:non_destructive] == true &&
        r[:real_execution] == false, r.inspect)
+assert('denied_has_no_evidence_assessment',
+       r[:confidence] == 'none' && r[:manual_verification_required] == true &&
+       Array(r[:false_positive_notes]).any? &&
+       r[:evidence_quality][:level] == 'none' && r[:evidence_quality][:basis] == 'no_response',
+       r.slice(:confidence, :evidence_quality).inspect)
 r = AB.run(action: 'http_methods_audit', target: '92.45.62.51', consent: true, authorized: false,
            scope_check: ALLOW, audit: aud)
 assert('authorized_required', r[:reason] == 'consent_required')
@@ -128,6 +137,28 @@ assert('auth_boundary_invalid_scheme', r[:status] == 'error' && r[:reason] == 'i
 r = AB.run(action: 'xss_reflection_check', target: '92.45.62.51', consent: true, authorized: true,
            params: { 'scheme' => 'ftp' }, scope_check: ALLOW)
 assert('xss_reflection_invalid_scheme', r[:status] == 'error' && r[:reason] == 'invalid_scheme')
+r = AB.run(action: 'auth_boundary_probe', target: '169.254.169.254', consent: true, authorized: true,
+           scope_check: ALLOW)
+assert('tls_gate_metadata_blocked_style',
+       r[:status] == 'denied' && r[:reason] == 'target_blocked' && r[:confidence] == 'none' &&
+       r[:real_execution] == false, r.slice(:status, :reason).inspect)
+
+# TLS yapılandırma denetimi kanıt değerlendirmesi (ağsız, gerçek yanıt özeti üzerinden)
+tls_eq = AB.send(:evidence_assessment, 'tls_configuration_audit', 'example.test',
+                 { protocol: 'TLSv1.3', findings: [{ id: :chain_not_verified, severity: 'info' }] })
+assert('tls_audit_evidence_assessment',
+       tls_eq[:confidence] == 'medium' && tls_eq[:manual_verification_required] == true &&
+       Array(tls_eq[:false_positive_notes]).any? { |n| n.include?('zinciri') } &&
+       tls_eq[:evidence_quality][:basis] == 'tls_handshake_cert' &&
+       Array(tls_eq[:evidence_quality][:limitations]).any?,
+       tls_eq.inspect)
+tls_weak = AB.send(:evidence_assessment, 'tls_configuration_audit', 'example.test',
+                   { protocol: 'TLSv1', findings: [{ id: :weak_protocol, severity: 'high' }] })
+assert('tls_audit_weak_protocol_high_confidence',
+       tls_weak[:confidence] == 'high' && tls_weak[:evidence_quality][:level] == 'high' &&
+       tls_weak[:manual_verification_required] == true, tls_weak[:confidence])
+assert('tls_audit_ip_literal_helper',
+       AB.send(:ip_literal?, '92.45.62.51') && !AB.send(:ip_literal?, 'example.test'))
 
 # ── Hata metinleri UTF-8'e güvenli dönüştürülmeli (Windows yerel kod sayfası) ──
 bad_msg = "bağlantı zaman aşımı: \xE7\xF0".dup.force_encoding('IBM857')
@@ -143,7 +174,7 @@ banned = %w[exploit brute_force credential_harvest credential_stuffing phishing 
 assert('no_banned_actions', banned.none? { |a| AB::ACTIONS.key?(a) })
 assert('public_action_fields_safe',
        %w[admin_surface_probe http_methods_audit security_header_audit auth_boundary_probe
-          xss_reflection_check].all? do |id|
+          xss_reflection_check tls_configuration_audit].all? do |id|
          a = AB::ACTIONS[id]
          a[:safe_note].to_s.match?(/yok|değil|yapılmaz|denenmez|gönderilmez|saklanmaz|çalıştırılmaz/i)
        end)

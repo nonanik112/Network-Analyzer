@@ -1,0 +1,30 @@
+title: Identity Helpdesk MFA Reset and Device Registration
+id: c8e4d913-2b7f-4a60-9f3c-6a1e8d5b4c33
+status: experimental
+level: critical
+description: >-
+  Yardım masası veya yönetim arayüzü üzerinden MFA yönteminin sıfırlanması ve
+  yeni MFA cihazı kaydını gösteren IdP denetim olaylarını tespit eder.
+  İkinci onay/çağrı doğrulaması olmadan yapılan değişiklikler önceliklidir.
+logsource:
+  product: identity
+  service: idp_audit
+detection:
+  selection:
+    Message|contains:
+      - mfa_reset
+      - mfa_device_reset
+      - authentication_method_reset
+      - helpdesk_mfa_reset
+      - mfa_device_registered
+  condition: selection
+falsepositives:
+  - Kullanıcının kayıp cihaz için onaylı MFA sıfırlama talebi
+  - Planlı cihaz yenileme veya IT geçiş çalışması
+tags:
+  - attack.credential_access
+  - attack.persistence
+  - attack.t1556.006
+  - attack.t1098.005
+  - identity
+  - helpdesk

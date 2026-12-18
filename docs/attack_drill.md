@@ -28,14 +28,37 @@ edeceğini güvenli biçimde yaşamak ve eksik tedbirler için öncelikli aksiyo
 | `aitm_cookie` | AiTM Kimlik Avı + Oturum Çerezi | Kimlik avı bağlantısı → gerçek zamanlı vekil sayfa → çerez/OAuth tekrarı → kaynak kodu erişimi → sızıntı |
 | `mfa_fatigue` | MFA Push Yorgunluğu / OTP Ele Geçirme | Parola avı → push bombardımanı veya yardım masası → OTP yakalama/aktarım → hesap/depo erişimi |
 | `sim_swap` | SIM Swap / Operatör Ele Geçirme | Port-out/SIM değişimi → SMS 2FA kullanımı → yeni cihaz oturumu → depo/bulut sızıntısı |
+| `helpdesk_takeover` | Yardım Masası Üzerinden Hesap Devralma | Çalışan bilgisi toplama → yardım masası araması/sahte bilet → MFA sıfırlama ve yeni cihaz kaydı → yeni oturum/OAuth kalıcılığı → depo/sızıntı |
+| `oauth_persistence` | OAuth İzin Kötüye Kullanımı ve Kalıcı Erişim | Uygulama izin ekranı onayı → uygulama belirteciyle posta/dosya erişimi → refresh token/ek uygulama kimlik bilgisi → veri toplama ve sızıntı |
 
 ### Savunma kontrolleri
 
-18 kontrol tanımlıdır (`attack_drill.rb` → `CONTROLS`): FIDO2/passkey, number matching, yardım masası kimlik
+20 kontrol tanımlıdır (`attack_drill.rb` → `CONTROLS`): FIDO2/passkey, number matching, yardım masası kimlik
 doğrulama, Conditional Access, oturum bağlama (token binding/DPoP), hızlı oturum iptali, OAuth izin kısıtlaması,
 e-posta güvenlik ağ geçidi, SPF/DKIM/DMARC, kullanıcı farkındalığı, EDR/SIEM korelasyonu, olay müdahale planı,
-kod deposu donanım anahtarı/dal koruması, en az yetki, secret scanning, DLP/çıkış izleme, değiştirilemez yedekler
-ve operatör SIM kilidi/port-out PIN.
+kod deposu donanım anahtarı/dal koruması, en az yetki, secret scanning, DLP/çıkış izleme, değiştirilemez yedekler,
+operatör SIM kilidi/port-out PIN, token koruması/sürekli erişim değerlendirmesi (CAE) ve OAuth uygulama
+envanteri/periyodik izin gözden geçirmesi.
+
+### MITRE ATT&CK eşlemesi ve tespit önceliği
+
+Her senaryo adımı kullandığı teknikleri (`mitre`) taşır. `MITRE_TECHNIQUES` katalogu her teknik için ad, taktik,
+önem, açıklama, tespit ipucu, ilişkili Sigma kuralı (ör. `identity_mfa_fatigue.yml`,
+`identity_aitm_session_replay.yml`, `identity_helpdesk_mfa_reset.yml`, `identity_oauth_consent_grant.yml`,
+`win_explicit_credential_logon.yml`) ve önerilen kontrolleri içerir. `GET /api/drill/status` yanıtı
+`mitre_technique_count`, `mitre_techniques` ve senaryo bazlı `mitre`/`mitre_details` alanlarını döner.
+
+Çalışma yanıtları ve `GET /api/drill/run/:id` şu sentetik alanları içerir:
+
+- `mitre_mapping`: senaryodaki her teknik için `coverage_status` (`uncovered`, `detected_not_blocked`,
+  `blocked`, `not_exercised`), `step_ids`, `sigma_rules` ve `detection_hint`.
+- `mitre_summary`: teknik sayısı, taktik dağılımı, Sigma kuralı sayısı, kapsanmayan/engellenen teknikler.
+- `detection_priority`: uygulanan adımlardan türetilen, öncelik sırasına göre (`critical` → `high` → `medium`
+  → `low`) teknik listesi; her satırda `sigma_status` (`rule_available` veya `manual_detection_required`),
+  eksik kontroller, gerekçe. Bu liste yalnızca tatbikat adımlarına aittir; gerçek tespit kanıtı değildir.
+
+HTML tatbikat raporu 1) adımlar, 2) MITRE ATT&CK eşlemesi, 3) tespit önceliği, 4) öncelikli aksiyon planı,
+5) mevcut/işleyen kontroller, 6) gerçek doğrulama notu bölümlerini içerir.
 
 Her adım seçiminin:
 - `blocked_by`: işaretliyse adımı **engelleyen** kontroller,
