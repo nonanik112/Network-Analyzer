@@ -17,8 +17,12 @@ res = SP.build
 assert('preflight_status_ok', res['status'] == 'ok', "status=#{res['status']}")
 assert('preflight_not_simulated', res['simulated'] == false && res['local_only'] == true)
 assert('preflight_has_sections',
-       %w[status generated_at ready platform gems capture pdf external_tools checks next_steps].all? { |k| res.key?(k) },
+       %w[status generated_at ready platform gems capture pdf external_tools checks warnings next_steps].all? { |k| res.key?(k) },
        res.keys.inspect)
+assert('preflight_warnings_shape',
+       res['warnings'].is_a?(Array) &&
+       res['warnings'].all? { |w| %w[id os label detail fix].all? { |k| w.key?(k) } && w['os'] == (res['platform'] || {})['os'] },
+       res['warnings'].inspect)
 assert('preflight_json_safe', (JSON.generate(res) rescue nil) != nil)
 
 plat = res['platform'] || {}
@@ -84,6 +88,30 @@ assert('preflight_utf8_binary_safe',
        fixed2.encoding == Encoding::UTF_8 && fixed2.valid_encoding? &&
        (JSON.generate({ 'detail' => fixed2 }) rescue nil) != nil,
        fixed2.inspect)
+
+# İşletim sistemine özel canlı yakalama uyarıları
+win_warn = SP.capture_warnings('windows', { 'tshark' => nil, 'tcpdump' => nil, 'pktmon' => 'C:/Windows/System32/pktmon.exe' }, false, false)
+assert('warnings_windows_npcap_tshark_pktmon',
+       win_warn.any? { |w| w.include?('Windows') && w.include?('Wireshark/tshark') && w.include?('Npcap') } &&
+       win_warn.any? { |w| w.include?('pktmon') && w.include?('yönetici') },
+       win_warn.inspect)
+win_no_npcap = SP.capture_warnings('windows', { 'tshark' => 'C:/tshark.exe', 'tcpdump' => nil, 'pktmon' => nil }, false, true)
+assert('warnings_windows_tshark_without_npcap',
+       win_no_npcap.any? { |w| w.include?('tshark') && w.include?('Npcap') }, win_no_npcap.inspect)
+mac_warn = SP.capture_warnings('macos', { 'tshark' => nil, 'tcpdump' => nil, 'pktmon' => nil }, nil, false)
+assert('warnings_macos_capture',
+       mac_warn.any? { |w| w.include?('macOS') && w.include?('tshark/tcpdump') }, mac_warn.inspect)
+mac_root = SP.capture_warnings('macos', { 'tshark' => nil, 'tcpdump' => '/usr/sbin/tcpdump', 'pktmon' => nil }, nil, false)
+assert('warnings_macos_root',
+       mac_root.any? { |w| w.include?('root/sudo') || w.include?('BPF') }, mac_root.inspect)
+linux_warn = SP.capture_warnings('linux', { 'tshark' => nil, 'tcpdump' => nil, 'pktmon' => nil }, nil, false)
+assert('warnings_linux_capture',
+       linux_warn.any? { |w| w.include?('Linux') && w.include?('tshark/tcpdump') }, linux_warn.inspect)
+linux_cap = SP.capture_warnings('linux', { 'tshark' => '/usr/bin/tshark', 'tcpdump' => nil, 'pktmon' => nil }, nil, false)
+assert('warnings_linux_capabilities',
+       linux_cap.any? { |w| w.include?('root/sudo') || w.include?('CAP_NET_RAW') }, linux_cap.inspect)
+assert('warnings_empty_when_ready',
+       SP.capture_warnings('linux', { 'tshark' => '/usr/bin/tshark', 'tcpdump' => nil, 'pktmon' => nil }, nil, true).empty?)
 
 # Hata yolu: PdfExporter yok/başarısız olsa bile build çökmez
 assert('preflight_never_raises_on_helpers',

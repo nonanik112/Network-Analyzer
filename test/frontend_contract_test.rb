@@ -356,7 +356,13 @@ assert('preflight_ui_panel',
 assert('preflight_ui_js',
        installer_js.include?("getJSON('/api/system/preflight')") &&
        installer_js.include?('window.loadSystemPreflight') &&
-       installer_js.include?("addEventListener('click'") && installer_js.include?('preflight-check'))
+       installer_js.include?("addEventListener('click'") && installer_js.include?('preflight-check') &&
+       installer_js.include?('d.warnings') && installer_js.include?('uyarıları'))
+assert('preflight_os_capture_warnings',
+       read_utf8('lib/network_analyzer/system_preflight.rb').include?('def capture_warnings') &&
+       read_utf8('test/system_preflight_test.rb').include?('warnings_windows_npcap_tshark_pktmon') &&
+       read_utf8('test/system_preflight_test.rb').include?('warnings_macos_capture') &&
+       read_utf8('test/system_preflight_test.rb').include?('warnings_linux_capture'))
 assert('preflight_api_route',
        dashboard_src.include?("get '/api/system/preflight'") &&
        dashboard_src.include?('SystemPreflight.build'))

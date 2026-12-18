@@ -201,6 +201,18 @@
     html += '<div style="color:var(--td);margin-bottom:1px">' + esc(plat.label || '') +
       ' · Ruby ' + esc(plat.ruby_version || '') +
       ' · Paket yöneticileri: ' + esc((plat.package_managers || []).join(', ') || 'yok') + '</div>';
+    var warnings = d.warnings || [];
+    if (warnings.length) {
+      html += '<div style="margin:6px 0;padding:6px 8px;border:1px solid rgba(255,180,0,.35);border-radius:5px;background:rgba(255,180,0,.06)">';
+      html += '<div style="color:var(--w);margin-bottom:3px">⚠ ' + esc((plat.os || '').toUpperCase()) + ' uyarıları (' + warnings.length + ')</div>';
+      warnings.forEach(function (w) {
+        html += '<div style="color:var(--td);margin-top:2px">• ' + esc((w.label || w.id || '') + ': ' + (w.detail || '')) + '</div>';
+        if (w.fix) {
+          html += '<div style="color:var(--w);margin-top:1px">→ ' + esc(w.fix) + '</div>';
+        }
+      });
+      html += '</div>';
+    }
     checks.forEach(function (c) {
       var color = preflightColor(c.status);
       html += '<div style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">';

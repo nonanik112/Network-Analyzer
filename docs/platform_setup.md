@@ -41,7 +41,19 @@ API örneği:
 curl http://127.0.0.1:4567/api/system/preflight
 ```
 
-Yanıt `status:"ok"`, `ready`, `checks[]`, `next_steps[]` ve `simulated:false`, `local_only:true` alanlarını içerir. Eksik bir bileşen asla "hazır" olarak işaretlenmez.
+Yanıt `status:"ok"`, `ready`, `checks[]`, `warnings[]`, `next_steps[]` ve `simulated:false`, `local_only:true` alanlarını içerir. Eksik bir bileşen asla "hazır" olarak işaretlenmez.
+
+### İşletim sistemine özel canlı yakalama uyarıları
+
+Kontrol, açıldığı işletim sistemine göre ilgili uyarıyı `warnings[]` içinde ve panelin üstündeki sarı uyarı kutusunda gösterir:
+
+| İşletim Sistemi | Uyarı örneği |
+|---|---|
+| **Windows** | `Canlı paket yakalama için Wireshark/tshark + Npcap sürücüsü gerekir. Kurulum: winget install -e --id WiresharkFoundation.Wireshark`; `tshark` var ama Npcap yoksa ayrıca Npcap uyarısı; `pktmon` yönetici yetkisi ister |
+| **macOS** | `Canlı paket yakalama için tshark/tcpdump gerekir (brew install --cask wireshark veya sistem tcpdump).`; root/sudo yoksa `tcpdump/tshark için root/sudo veya BPF izni gerekir` |
+| **Linux** | `Canlı paket yakalama için tshark/tcpdump gerekir.` + dağıtıma uygun komut; root değilse `root/sudo veya CAP_NET_RAW/CAP_NET_ADMIN gerekir` |
+
+Bu uyarılar yalnızca canlı yakalama içindir; çevrimdışı PCAP/PCAPNG analizi her işletim sisteminde araçsız çalışmaya devam eder.
 
 ## 3. Hangi özellik ne gerektirir?
 

@@ -227,7 +227,7 @@ Sekmenin üstündeki **🧪 Sistem Hazırlık Kontrolü** paneli, sahaya çıkma
 | Harici araçlar | 36 araçlık katalogdan bu makinede (WSL hariç) kaçı gerçekten kurulu; eksikler Kurulum listesinde tek tek görünür |
 | Yönetici / root yetkisi | Bilgi amaçlı; canlı yakalama ve bazı paket yöneticileri için gerekebilir |
 
-Her satırdaki eksik/uyarı için önerilen komut **📋 Kopyala** ile panoya alınabilir. Yanıt `status:"ok"`, `ready`, `checks[]`, `next_steps[]` ve `simulated:false`, `local_only:true` alanlarını içerir. Ayrıntılı platform matrisi: [`docs/platform_setup.md`](docs/platform_setup.md).
+Her satırdaki eksik/uyarı için önerilen komut **📋 Kopyala** ile panoya alınabilir. Yanıt `status:"ok"`, `ready`, `checks[]`, `warnings[]`, `next_steps[]` ve `simulated:false`, `local_only:true` alanlarını içerir. Panel, açıldığı işletim sistemine özel uyarıları sarı kutuda gösterir: Windows'ta **Wireshark/tshark + Npcap** (veya yönetici `pktmon`), macOS/Linux'ta **tshark/tcpdump** ve gerekli kök/`CAP_NET_RAW` izinleri. Ayrıntılı platform matrisi: [`docs/platform_setup.md`](docs/platform_setup.md).
 
 ### Nasıl çalışır?
 0. Katalog üstünde **arama kutusu** (araç adı, paket yöneticisi veya komut içinde arar), **Sadece eksikler / Sadece kurulu** filtreleri ve **🔄 Yenile** düğmesi vardır. Her komutun yanındaki **📋 Kopyala** düğmesi komutu panoya kopyalar; araç satırında `KURULU`, `WINGET/CHOCO/WSL/APT`, `YÖNETİCİ` ve `TEK TIK` rozetleri görünür.

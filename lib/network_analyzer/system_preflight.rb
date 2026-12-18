@@ -32,6 +32,15 @@ module NetworkAnalyzer
         tools_info = external_tools
         checks = build_checks(platform_info, gems_info, capture_info, pdf_info, tools_info)
         next_steps = checks.filter_map { |c| c['fix'] }.uniq
+        warnings = checks.select { |c| c['status'] == 'warn' }.map do |c|
+          {
+            'id' => c['id'],
+            'os' => platform_info['os'],
+            'label' => c['label'],
+            'detail' => c['detail'],
+            'fix' => c['fix']
+          }
+        end
 
         {
           'status' => 'ok',
@@ -45,6 +54,7 @@ module NetworkAnalyzer
           'pdf' => pdf_info,
           'external_tools' => tools_info,
           'checks' => checks,
+          'warnings' => warnings,
           'next_steps' => next_steps
         }
       rescue StandardError => e
@@ -55,6 +65,7 @@ module NetworkAnalyzer
           'reason' => 'preflight_failed',
           'message' => utf8(e.message, 200),
           'checks' => [],
+          'warnings' => [],
           'next_steps' => []
         }
       end
@@ -102,7 +113,9 @@ module NetworkAnalyzer
           'pktmon' => WINDOWS ? ExecutableFinder.find('pktmon') : nil
         }
         npcap = WINDOWS ? npcap_present? : nil
-        backend = if tools['tshark']
+        os = os_key
+        warnings = capture_warnings(os, tools, npcap, elevated)
+        backend = if tools['tshark'] && (os != 'windows' || npcap)
                     'tshark'
                   elsif tools['tcpdump']
                     'tcpdump'
@@ -110,27 +123,71 @@ module NetworkAnalyzer
                     'pktmon'
                   end
         ready = !backend.nil?
-        note = if ready && backend == 'tshark'
-                 'tshark bulundu; canlı yakalama için Npcap sürücüsü de gerekir.'
-               elsif ready && backend == 'tcpdump'
-                 'tcpdump bulundu; canlı yakalama için yönetici/root veya gerekli capability gerekebilir.'
-               elsif ready
-                 'Windows pktmon yönetici yetkisiyle hazır.'
-               elsif tools['pktmon']
-                 'pktmon bulundu ancak canlı yakalama için yönetici yetkisi gerekiyor.'
-               else
-                 'Canlı paket yakalama hazır değil. Çevrimdışı PCAP/PCAPNG analizi yine de araçsız çalışır.'
-               end
+        base_note = if ready && backend == 'tshark'
+                      'tshark bulundu ve canlı yakalama için hazır.'
+                    elsif ready && backend == 'tcpdump'
+                      'tcpdump bulundu ve canlı yakalama için hazır.'
+                    elsif ready
+                      'Windows pktmon yönetici yetkisiyle hazır.'
+                    else
+                      'Canlı paket yakalama hazır değil.'
+                    end
+        note = ([base_note] + warnings + ['Çevrimdışı PCAP/PCAPNG analizi araçsız çalışır.']).reject(&:empty?).uniq.join(' ')
+        install_command = if ready
+                            nil
+                          elsif os == 'windows' && tools['tshark'] && !npcap
+                            'Npcap kurun: https://npcap.com (veya winget install -e --id WiresharkFoundation.Wireshark)'
+                          else
+                            capture_install_command(os)
+                          end
         {
           'status' => ready ? 'available' : 'unavailable',
+          'os' => os,
           'backend' => backend,
           'tools' => tools.transform_values { |v| v ? utf8(v, 260) : nil },
           'npcap' => npcap,
           'elevated' => elevated,
+          'warnings' => warnings,
           'optional_gems' => OPTIONAL_CAPTURE_GEMS.map { |g| { 'name' => g, 'installed' => gem_installed?(g) } },
-          'install_command' => ready ? nil : capture_install_command,
+          'install_command' => install_command,
           'note' => note
         }
+      end
+
+      # İşletim sistemine özel canlı yakalama uyarıları. Her platformda
+      # yalnızca o platformun gerçek gereksinimleri (Npcap/tshark, tcpdump,
+      # pktmon, yönetici/root) hatırlatılır.
+      def capture_warnings(os, tools, npcap, elevated)
+        warnings = []
+        tshark = tools['tshark']
+        tcpdump = tools['tcpdump']
+        pktmon = tools['pktmon']
+        case os
+        when 'windows'
+          if tshark && !npcap
+            warnings << 'Windows: tshark bulundu ancak Npcap sürücüsü algılanamadı; canlı paket yakalama için Npcap gerekir (https://npcap.com).'
+          elsif tshark.nil? && tcpdump.nil?
+            warnings << 'Windows: Canlı paket yakalama için Wireshark/tshark + Npcap sürücüsü gerekir. Kurulum: winget install -e --id WiresharkFoundation.Wireshark'
+          end
+          if pktmon && !elevated
+            warnings << 'Windows: pktmon yalnızca yönetici (Administrator) yetkisiyle canlı yakalama yapabilir.'
+          elsif (tshark || tcpdump) && !elevated
+            warnings << 'Windows: tshark/tcpdump ile canlı yakalama için yönetici (Administrator) yetkisi gerekebilir.'
+          end
+        when 'macos'
+          if tshark.nil? && tcpdump.nil?
+            warnings << 'macOS: Canlı paket yakalama için tshark/tcpdump gerekir (brew install --cask wireshark veya sistem tcpdump).'
+          elsif !elevated
+            warnings << 'macOS: tcpdump/tshark ile canlı yakalama için root/sudo veya BPF izni gerekir.'
+          end
+        else
+          if tshark.nil? && tcpdump.nil?
+            warnings << "Linux: Canlı paket yakalama için tshark/tcpdump gerekir. Kurulum: #{capture_install_command('linux')}"
+          elsif !elevated
+            warnings << 'Linux: tcpdump/tshark ile canlı yakalama için root/sudo veya CAP_NET_RAW/CAP_NET_ADMIN gerekir.'
+          end
+        end
+        warnings
       end
 
       def pdf_status(platform = nil)
@@ -328,9 +385,10 @@ module NetworkAnalyzer
         false
       end
 
-      def capture_install_command
+      def capture_install_command(os = nil)
+        os ||= os_key
         pms = package_managers
-        case os_key
+        case os
         when 'windows'
           'winget install -e --id WiresharkFoundation.Wireshark'
         when 'macos'
