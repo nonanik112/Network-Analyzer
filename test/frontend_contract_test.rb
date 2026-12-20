@@ -431,6 +431,150 @@ assert('readme_preflight_launchers',
 assert('run_unit_tests_preflight', read_utf8('test/run_unit_tests.rb').include?('system_preflight_test.rb'))
 assert('rakefile_preflight', read_utf8('Rakefile').include?('test_preflight'))
 
+# ── Savunma modülleri: phishing / yük testi / pasif MITM / önleme planı ──
+defense_js = read_utf8('public/js/defense_suite.js')
+assert('defense_panels',
+       %w[defense-findings-panel defense-phishing-panel defense-mitm-panel
+          defense-compliance-actions defense-load-panel defense-flood-load-panel
+          defense-global-emergency-stop].all? { |id| index.include?("id=\"#{id}\"") })
+assert('defense_phishing_controls',
+       %w[phishing-template phishing-recipients phishing-base-url phishing-consent
+          phishing-authorized phishing-create-btn phishing-send-btn phishing-cancel-btn
+          phishing-campaign-id phishing-status phishing-campaigns phishing-result].all? { |id| index.include?("id=\"#{id}\"") })
+assert('defense_load_controls',
+       %w[load-url load-stages load-stage-duration load-metrics-url load-consent load-authorized
+          load-preflight-btn load-start-btn load-stop-btn load-emergency-btn load-status
+          load-chart load-summary load-result].all? { |id| index.include?("id=\"#{id}\"") })
+assert('defense_mitm_controls',
+       %w[mitm-target mitm-endpoints mitm-interval mitm-consent mitm-authorized
+          mitm-audit-btn mitm-start-btn mitm-stop-btn mitm-status mitm-audits mitm-result].all? { |id| index.include?("id=\"#{id}\"") })
+assert('defense_prevention_controls',
+       %w[prevention-refresh-btn prevention-summary prevention-table prevention-raw
+          compliance-action-refresh-btn compliance-action-table].all? { |id| index.include?("id=\"#{id}\"") })
+assert('defense_script_and_file',
+       index.include?('/js/defense_suite.js') && File.file?(File.join(ROOT, 'public/js/defense_suite.js')))
+assert('defense_js_hooks',
+       %w[window.loadPreventionPlan window.loadPhishingStatus window.loadPhishingCampaigns
+          window.createPhishingCampaign window.sendPhishingCampaign window.cancelPhishingCampaign
+          window.loadLoadHarnessStatus window.loadHarnessPreflight window.startLoadHarness
+          window.stopLoadHarness window.loadHarnessEmergencyStop window.loadMitmStatus
+          window.loadMitmAudits window.runMitmAudit window.startMitmMonitor window.stopMitmMonitor]
+         .all? { |h| defense_js.include?(h) })
+assert('defense_js_endpoints',
+       %w[/api/prevention/plan /api/phishing/campaigns /api/phishing/status
+          /api/loadtest/status /api/loadtest/preflight /api/loadtest/start /api/loadtest/runs
+          /api/loadtest/emergency-stop /api/mitm/audits /api/mitm/status /api/mitm/audit
+          /api/mitm/monitor/start /api/mitm/monitor/stop].all? { |r| defense_js.include?(r) })
+assert('defense_security_js_hooks',
+       security_js.include?("key === 'compliance'") && security_js.include?("key === 'findings'") &&
+       security_js.include?("key === 'stress'") && security_js.include?("key === 'flood'") &&
+       security_js.include?('loadPhishingStatus') && security_js.include?('loadMitmStatus') &&
+       security_js.include?('loadPreventionPlan') && security_js.include?('loadLoadHarnessStatus'))
+assert('defense_api_routes',
+       %w[/api/phishing/status /api/phishing/templates /api/phishing/campaigns
+          /phishing/education/:token /api/loadtest/status /api/loadtest/runs
+          /api/loadtest/preflight /api/loadtest/start /api/loadtest/run/:id
+          /api/loadtest/stop/:id /api/loadtest/emergency-stop /api/mitm/status
+          /api/mitm/audits /api/mitm/monitor/status /api/mitm/audit
+          /api/mitm/monitor/start /api/mitm/monitor/stop /api/prevention/plan]
+         .all? { |r| dashboard_src.include?(r) })
+assert('defense_routes_gated',
+       dashboard_src[/post '\/api\/phishing\/campaigns'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/phishing\/campaigns\/:id\/send'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/loadtest\/preflight'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/loadtest\/start'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/loadtest\/start'.*?EvidenceStore\.recordable_result\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/mitm\/audit'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/mitm\/monitor\/start'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/mitm\/audit'.*?EvidenceStore\.recordable_result\?/m].to_s.length > 10 &&
+       dashboard_src.include?('STATE[:load_harness_runs]') && dashboard_src.include?('STATE[:mitm_audits]'))
+assert('defense_emergency_stop_priority',
+       dashboard_src[/post '\/api\/loadtest\/emergency-stop'.*?LoadHarness\.emergency_stop/m].to_s.length > 10 &&
+       defense_js.include?('/api/loadtest/emergency-stop'))
+assert('defense_phishing_no_credential_collection',
+       read_utf8('lib/network_analyzer/phishing_awareness.rb').include?('no_credentials_collected: true') &&
+       read_utf8('lib/network_analyzer/phishing_awareness.rb').include?('Bu bir güvenlik tatbikatıydı') &&
+       !read_utf8('lib/network_analyzer/phishing_awareness.rb').include?('<form'))
+assert('defense_load_harness_safety',
+       read_utf8('lib/network_analyzer/load_harness.rb').include?('sınırsız DDoS değildir') &&
+       read_utf8('lib/network_analyzer/load_harness.rb').include?('MAX_CONCURRENCY = 200') &&
+       read_utf8('lib/network_analyzer/load_harness.rb').include?('MAX_RPS = 500') &&
+       read_utf8('lib/network_analyzer/load_harness.rb').include?('protection_detected'))
+assert('defense_mitm_passive_only',
+       read_utf8('lib/network_analyzer/passive_mitm_audit.rb').include?('passive_only: true') &&
+       (read_utf8('lib/network_analyzer/passive_mitm_audit.rb').include?('no_traffic_modification') ||
+        read_utf8('lib/network_analyzer/passive_mitm_audit.rb').include?('Trafik değiştirilmez')))
+assert('defense_config_files',
+       %w[config/load_test_allowlist.json config/metrics_allowlist.json
+          config/phishing_allowlist.json config/mitm_expectations.json].all? { |f| File.file?(File.join(ROOT, f)) } &&
+       read_utf8('config/authorized_scope.json').include?('"phishing"') &&
+       read_utf8('config/authorized_scope.json').include?('"loadtest"') &&
+       read_utf8('config/authorized_scope.json').include?('"mitm"'))
+assert('authz_local_machine_actions',
+       read_utf8('lib/network_analyzer/authz_scope.rb').include?('LOCAL_MACHINE_ACTIONS') &&
+       read_utf8('lib/network_analyzer/authz_scope.rb').include?('%w[compliance mitm loadtest]') &&
+       read_utf8('lib/network_analyzer/authz_scope.rb').include?('local_machine_target?'))
+assert('guide_defense_sections',
+       guide.include?('Farkındalık Amaçlı Phishing Tatbikatı') &&
+       guide.include?('Kontrollü Yük Testi') &&
+       guide.include?('Pasif MITM Tespiti') &&
+       guide.include?('Konsolide Önleme Planı') &&
+       guide.include?('docs/phishing_awareness.md') && guide.include?('docs/load_harness.md') &&
+       guide.include?('docs/mitm_audit.md') && guide.include?('docs/prevention_plan.md'))
+assert('guide_defense_api_examples',
+       %w[/api/phishing/status /api/phishing/campaigns /api/loadtest/status /api/loadtest/start
+          /api/loadtest/emergency-stop /api/mitm/audit /api/mitm/monitor/start
+          /api/prevention/plan].all? { |r| guide.include?(r) })
+assert('readme_defense_features',
+       readme.include?('Farkındalık Amaçlı Phishing Tatbikatı') &&
+       readme.include?('Kontrollü Yük Testi') && readme.include?('Pasif MITM Tespiti') &&
+       readme.include?('Konsolide Önleme Planı') &&
+       readme.include?('docs/phishing_awareness.md') && readme.include?('docs/load_harness.md') &&
+       readme.include?('docs/mitm_audit.md') && readme.include?('docs/prevention_plan.md'))
+assert('docs_defense_files',
+       %w[docs/phishing_awareness.md docs/load_harness.md docs/mitm_audit.md docs/prevention_plan.md]
+         .all? { |f| File.file?(File.join(ROOT, f)) })
+assert('docs_phishing_content',
+       (read_utf8('docs/phishing_awareness.md').include?('no_credentials_collected') ||
+        read_utf8('docs/phishing_awareness.md').include?('form')) &&
+       read_utf8('docs/phishing_awareness.md').include?('departman') &&
+       read_utf8('docs/phishing_awareness.md').include?('/phishing/education/:token') &&
+       read_utf8('docs/phishing_awareness.md').include?('consent=true') &&
+       read_utf8('docs/phishing_awareness.md').include?('KVKK') &&
+       read_utf8('docs/phishing_awareness.md').include?('TCK 243-244'))
+assert('docs_load_harness_content',
+       read_utf8('docs/load_harness.md').downcase.include?('sınırsız ddos') &&
+       read_utf8('docs/load_harness.md').include?('MAX_CONCURRENCY=200') &&
+       read_utf8('docs/load_harness.md').include?('/api/loadtest/start') &&
+       read_utf8('docs/load_harness.md').include?('/api/loadtest/emergency-stop') &&
+       read_utf8('docs/load_harness.md').include?('node_exporter') &&
+       read_utf8('docs/load_harness.md').include?('WAF, CAPTCHA') &&
+       read_utf8('docs/load_harness.md').include?('consent=true'))
+assert('docs_mitm_content',
+       read_utf8('docs/mitm_audit.md').include?('pasif') &&
+       read_utf8('docs/mitm_audit.md').include?('ARP') &&
+       read_utf8('docs/mitm_audit.md').include?('HSTS') &&
+       read_utf8('docs/mitm_audit.md').include?('Trafiği değiştirmez') &&
+       read_utf8('docs/mitm_audit.md').include?('/api/mitm/audit') &&
+       read_utf8('docs/mitm_audit.md').include?('consent=true'))
+assert('docs_prevention_content',
+       read_utf8('docs/prevention_plan.md').include?('48 saat') &&
+       read_utf8('docs/prevention_plan.md').include?('72 saat') &&
+       read_utf8('docs/prevention_plan.md').include?('owner') &&
+       read_utf8('docs/prevention_plan.md').include?('due_date') &&
+       read_utf8('docs/prevention_plan.md').include?('/api/prevention/plan') &&
+       read_utf8('docs/prevention_plan.md').include?('53'))
+assert('run_unit_tests_defense_modules',
+       %w[phishing_awareness_test.rb load_harness_test.rb passive_mitm_audit_test.rb
+          prevention_plan_test.rb].all? { |f| read_utf8('test/run_unit_tests.rb').include?(f) })
+assert('rakefile_defense_tasks',
+       %w[test_phishing_awareness test_load_harness test_passive_mitm_audit test_prevention_plan]
+         .all? { |t| read_utf8('Rakefile').include?(t) })
+assert('ci_defense_syntax',
+       %w[phishing_awareness.rb load_harness.rb passive_mitm_audit.rb prevention_plan.rb]
+         .all? { |f| ci.include?(f) })
+assert('report_sections_still_53_defense', NetworkAnalyzer::ReportBuilder::SECTIONS.size == 53)
+
 # CI listesindeki test dosyaları mevcut mu?
 run_file = read_utf8('test/run_unit_tests.rb')
 listed = run_file.scan(%r{test/[a-z0-9_]+_test\.rb}).uniq

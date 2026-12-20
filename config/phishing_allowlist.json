@@ -1,0 +1,11 @@
+{
+  "allowed_domains": [
+    "farkindalik.test"
+  ],
+  "own_test_domain": "farkindalik.test",
+  "from_address": "farkindalik@farkindalik.test",
+  "allowed_recipients": [],
+  "max_recipients_per_campaign": 50,
+  "max_sends_per_minute": 20,
+  "note": "Yalnızca kurum içi/test kapsamındaki alıcılar. .test alan adı gerçek e-posta gönderilemeyen ayrılmış test alan adıdır. Gerçek SMTP için kendi test alan adınızı yapılandırın."
+}

@@ -19,6 +19,10 @@ tests = %w[
   test/mfa_audit_test.rb
   test/reverse_proxy_test.rb
   test/attack_drill_test.rb
+  test/phishing_awareness_test.rb
+  test/load_harness_test.rb
+  test/passive_mitm_audit_test.rb
+  test/prevention_plan_test.rb
   test/system_preflight_test.rb
   test/frontend_contract_test.rb
 ]

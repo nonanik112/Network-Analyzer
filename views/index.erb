@@ -1348,6 +1348,18 @@
 
         <!-- FINDINGS / VULNERABILITIES -->
         <div class="page" id="p-findings">
+          <div class="p" style="margin-bottom:14px" id="defense-findings-panel">
+            <div class="pt"><span class="ico">🛡</span> Konsolide Önleme Planı (gerçek bulgulardan)</div>
+            <div class="pb">
+              <div class="infobox">Bu plan yalnızca gerçek Vuln, Malware/IOC, phishing, kontrollü yük testi, pasif MITM ve mevcut bulgu kayıtlarından üretilir. Her öneri kaynak modül ve zaman damgası taşır; <b>owner</b> ve <b>due_date</b> alanları bilinçli olarak boş bırakılır. Sahte öneri/bulgu üretilmez.</div>
+              <div class="row">
+                <button class="btn bc" onclick="window.loadPreventionPlan()" id="prevention-refresh-btn">Önleme Planını Yenile</button>
+              </div>
+              <div class="field"><label>Özet</label><pre id="prevention-summary" class="out" style="min-height:60px">Yükleniyor...</pre></div>
+              <div class="field"><label>Aksiyon Listesi (owner / due date boş)</label><div id="prevention-table" class="out" style="min-height:120px;max-height:360px;overflow:auto">--</div></div>
+              <div class="field"><label>Ham Veri</label><pre id="prevention-raw" class="out" style="min-height:100px;max-height:240px;overflow:auto">--</pre></div>
+            </div>
+          </div>
           <div class="g2">
             <div class="p">
               <div class="pt"><span class="ico">🔎</span> Findings (gerçek motor çıktıları)</div>
@@ -1404,6 +1416,59 @@
 
         <!-- COMPLIANCE / PATCH AUDIT -->
         <div class="page" id="p-compliance">
+          <div class="g2" style="margin-bottom:14px">
+            <div class="p" id="defense-phishing-panel">
+              <div class="pt"><span class="ico">📧</span> Farkındalık Tatbikatı (Phishing) — form/veri toplama yok</div>
+              <div class="pb">
+                <div class="infobox">Yalnızca yönetici tarafından yüklenen iç/test kapsamındaki alıcılara, nötr şablonlarla gönderim yapılır. Her e-posta için tekil opak token üretilir; bağlantı yalnızca "Bu bir güvenlik tatbikatıydı" eğitim sayfasını açar. Form, parola alanı ve veri toplama yoktur; sonuçlar yalnızca departman düzeyinde toplu raporlanır. SMTP kendi test alan adınızdan olmalıdır.</div>
+                <div class="field"><label>Şablon</label><select id="phishing-template"></select></div>
+                <div class="field"><label>Alıcılar (satır başına e-posta; allowlist içi)</label><textarea id="phishing-recipients" rows="3" placeholder="ornek@farkindalik.test"></textarea></div>
+                <div class="field"><label>Eğitim sayfası taban adresi</label><input type="text" id="phishing-base-url" value="http://127.0.0.1:4599"></div>
+                <div class="row">
+                  <label><input type="checkbox" id="phishing-consent"> Onay (consent)</label>
+                  <label><input type="checkbox" id="phishing-authorized"> Yetki (authorized)</label>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.createPhishingCampaign()" id="phishing-create-btn">Kampanya Oluştur</button>
+                  <button class="btn bw" onclick="window.sendPhishingCampaign()" id="phishing-send-btn">Gönder</button>
+                  <button class="btn bo" onclick="window.cancelPhishingCampaign()" id="phishing-cancel-btn">İptal</button>
+                </div>
+                <div class="field"><label>Kampanya ID</label><input type="text" id="phishing-campaign-id" placeholder="oluşturunca buraya yazılır"></div>
+                <div class="field"><label>Durum</label><pre id="phishing-status" class="out" style="min-height:50px">Yükleniyor...</pre></div>
+                <div class="field"><label>Kampanyalar (departman toplamı; bireysel sonuç yok)</label><div id="phishing-campaigns" class="out" style="min-height:100px;max-height:220px;overflow:auto">--</div></div>
+                <div class="field"><label>Son Yanıt</label><pre id="phishing-result" class="out" style="min-height:70px;max-height:180px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+            <div class="p" id="defense-mitm-panel">
+              <div class="pt"><span class="ico">🔎</span> Pasif MITM Denetimi (salt-okunur)</div>
+              <div class="pb">
+                <div class="infobox">Bu modül pasif/salt-okunurdur: trafiği değiştirmez, yönlendirmez, ARP zehirlemez. ARP tablosunda aynı IP için birden fazla MAC, HSTS başlığı, sertifika zinciri/self-signed/süre, gerçek gateway ve DNS ile beklenen değerler karşılaştırılır. Beklenti tanımlı değilse sahte uyumsuzluk üretilmez.</div>
+                <div class="field"><label>Yerel hedef</label><input type="text" id="mitm-target" value="127.0.0.1"></div>
+                <div class="field"><label>HTTPS endpoint'leri (satır başına, opsiyonel)</label><textarea id="mitm-endpoints" rows="2" placeholder="https://..."></textarea></div>
+                <div class="field"><label>Periyot (sn)</label><input type="number" id="mitm-interval" value="60" min="15" max="3600"></div>
+                <div class="row">
+                  <label><input type="checkbox" id="mitm-consent"> Onay (consent)</label>
+                  <label><input type="checkbox" id="mitm-authorized"> Yetki (authorized)</label>
+                </div>
+                <div class="row">
+                  <button class="btn bc" onclick="window.runMitmAudit()" id="mitm-audit-btn">Tek Seferlik Denetim</button>
+                  <button class="btn bw" onclick="window.startMitmMonitor()" id="mitm-start-btn">Periyodik İzleme Başlat</button>
+                  <button class="btn bo" onclick="window.stopMitmMonitor()" id="mitm-stop-btn">İzlemeyi Durdur</button>
+                </div>
+                <div class="field"><label>Durum</label><pre id="mitm-status" class="out" style="min-height:50px">Yükleniyor...</pre></div>
+                <div class="field"><label>Son Denetimler</label><div id="mitm-audits" class="out" style="min-height:100px;max-height:220px;overflow:auto">--</div></div>
+                <div class="field"><label>Son Yanıt</label><pre id="mitm-result" class="out" style="min-height:70px;max-height:180px;overflow:auto">--</pre></div>
+              </div>
+            </div>
+          </div>
+          <div class="p" style="margin-bottom:14px" id="defense-compliance-actions">
+            <div class="pt"><span class="ico">✅</span> Compliance Aksiyon Listesi (owner / due_date boş)</div>
+            <div class="pb">
+              <div class="infobox">Bu liste, gerçek bulgu tiplerine önceden tanımlı öneri/SLA eşlemesiyle üretilir ve önem derecesine göre sıralanır. Her aksiyon kaynak modül + zaman damgası taşır; <b>owner</b> ve <b>due_date</b> alanları boş bırakılır ve manuel atama gerektirir.</div>
+              <div class="row"><button class="btn bc" onclick="window.loadPreventionPlan()" id="compliance-action-refresh-btn">Aksiyon Listesini Yenile</button></div>
+              <div id="compliance-action-table" class="out" style="min-height:120px;max-height:420px;overflow:auto">--</div>
+            </div>
+          </div>
           <div class="g2">
             <div class="p">
               <div class="pt"><span class="ico">✅</span> Compliance / Patch Audit (yerel, salt-okunur)</div>
@@ -1827,6 +1892,17 @@
 
         <!-- FLOOD/DDoS -->
         <div class="page" id="p-flood">
+          <div class="p" style="margin-bottom:14px" id="defense-flood-load-panel">
+            <div class="pt"><span class="ico">🛑</span> Kontrollü Yük Testi / Acil Durdurma</div>
+            <div class="pb">
+              <div class="infobox">Yük testi kontrollü ve allowlist sınırlıdır; sınırsız DDoS değildir. <b>Acil Durdurma</b> tüm çalışan yük testlerini her an öncelikli olarak durdurur. Ayrıntılı ramp, grafik ve WAF/CAPTCHA işaretleme kontrolleri <b>Stress</b> sekmesindeki "Kontrollü Yük Testi" panelindedir.</div>
+              <div class="row">
+                <button class="btn br" onclick="window.loadHarnessEmergencyStop()" id="flood-load-emergency-btn">ACİL DURDUR (Yük Testi)</button>
+                <button class="btn bc" onclick="window.goTab && window.goTab('stress')">Stress / Ramp Paneline Git</button>
+              </div>
+              <pre id="flood-load-status" class="out" style="min-height:50px;margin-top:8px">Hazır</pre>
+            </div>
+          </div>
           <div class="g2">
             <div class="p">
               <div class="pt"><span class="ico">💥</span> DDoS Test</div>
@@ -2153,6 +2229,36 @@
 
         <!-- STRESS -->
         <div class="page" id="p-stress">
+          <div class="p" style="margin-bottom:14px" id="defense-load-panel">
+            <div class="pt"><span class="ico">⚡</span> Kontrollü Yük Testi (Ramp) — sınırsız DDoS değildir</div>
+            <div class="pb">
+              <div class="infobox">Yalnızca allowlist'teki yetkili hedeflere, <b>consent + authorized + AuthzScope('loadtest')</b> ile gerçek HTTP GET istekleri gönderilir. Eşzamanlılık, RPS, aşama sayısı ve süre sert üst sınırlarla kırpılır. WAF/CAPTCHA/challenge yanıtı algılanırsa aşama işaretlenir ve test güvenli biçimde durur. Acil durdurma her an önceliklidir.</div>
+              <div class="g2">
+                <div class="field"><label>Hedef URL (allowlist)</label><input type="text" id="load-url" placeholder="http://127.0.0.1:4599/"></div>
+                <div class="field"><label>Aşamalar (örn. 100,1000,5000 — sert sınır uygulanır)</label><input type="text" id="load-stages" value="10,25,50" placeholder="100,1000,5000"></div>
+              </div>
+              <div class="g2">
+                <div class="field"><label>Aşama süresi (sn)</label><input type="number" id="load-stage-duration" value="10" min="1" max="60"></div>
+                <div class="field"><label>Prometheus/Grafana URL (opsiyonel, allowlist)</label><input type="text" id="load-metrics-url" placeholder="http://127.0.0.1:9090"></div>
+              </div>
+              <div class="row">
+                <label><input type="checkbox" id="load-consent"> Onay (consent)</label>
+                <label><input type="checkbox" id="load-authorized"> Yetki (authorized)</label>
+              </div>
+              <div class="row">
+                <button class="btn bc" onclick="window.loadHarnessPreflight()" id="load-preflight-btn">Ön Kontrol</button>
+                <button class="btn bw" onclick="window.startLoadHarness()" id="load-start-btn">Yük Testini Başlat</button>
+                <button class="btn bo" onclick="window.stopLoadHarness()" id="load-stop-btn">Çalışanı Durdur</button>
+                <button class="btn br" onclick="window.loadHarnessEmergencyStop()" id="load-emergency-btn">ACİL DURDUR</button>
+              </div>
+              <div class="field"><label>Durum</label><pre id="load-status" class="out" style="min-height:60px">Yükleniyor...</pre></div>
+              <div class="g2">
+                <div class="field"><label>Gecikme (ms) ve bağlantı hata oranı (%) — gerçek zamanlı</label><canvas id="load-chart" width="640" height="220" style="width:100%;height:220px;background:var(--bg3);border-radius:8px"></canvas></div>
+                <div class="field"><label>HTTP durum dağılımı / CPU-bellek / metrikler</label><div id="load-summary" class="out" style="min-height:160px;max-height:220px;overflow:auto">--</div></div>
+              </div>
+              <div class="field"><label>Sonuç / Aşamalar</label><pre id="load-result" class="out" style="min-height:140px;max-height:320px;overflow:auto">--</pre></div>
+            </div>
+          </div>
           <div class="tool-layout">
             <div>
               <div class="g2">
@@ -4744,6 +4850,7 @@ function exSteps(){
         </div>
 
       </main>
+        <button id="defense-global-emergency-stop" class="btn br" onclick="window.loadHarnessEmergencyStop && window.loadHarnessEmergencyStop()" title="Tüm çalışan yük testlerini öncelikli olarak durdurur" style="position:fixed;right:18px;bottom:18px;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.35)">ACİL DURDUR</button>
        <script src="/js/worldmap.js"></script>
 <script src="/js/osintmap.js"></script>
 <script src="/js/app.js?v=4"></script>
@@ -4766,5 +4873,6 @@ function exSteps(){
 <script src="/js/recon.js?v=1"></script>
 <script src="/js/attack.js?v=1"></script>
 <script src="/js/section_guide.js?v=1"></script>
+<script src="/js/defense_suite.js?v=1"></script>
       </body>
       </html>

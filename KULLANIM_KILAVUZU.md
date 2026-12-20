@@ -312,6 +312,10 @@ Aşağıdaki bölümler kod tabanında **mevcuttur ve gerçek motorlara bağlıd
 | MITRE ATT&CK / CVE | Security/Vuln alt panelleri | ⚠️ Feed'e bağlı | Resmi çevrimdışı feed yoksa `unavailable`; uydurma TTP/CVE yok |
 | Canlı paket yakalama | Wireshark sekmesi · `/api/capture/start` | ⚠️ Bu makinede yok | `tshark`/Npcap veya yönetici `pktmon` gerekir; yoksa `503` fail-closed |
 | Credentialed remote / WinRM | — | ⚠️ Kısmi | Yerel denetim çalışır; WinRM transport yoksa `winrm_transport_not_installed` |
+| Farkındalık Amaçlı Phishing Tatbikatı | Compliance alt paneli · `/api/phishing/*` | ✅ Gerçek (SMTP koşullu) | Yalnızca farkındalık; form/veri toplama yok, departman toplamı; alıcılar `config/phishing_allowlist.json`; kendi test alan adı SMTP; `consent`+`authorized`+`AuthzScope 'phishing'`; SMTP yoksa `unavailable`. Detay: `docs/phishing_awareness.md` |
+| Kontrollü Yük Testi / Stres Harness'ı | Stress + Flood alt panelleri · `/api/loadtest/*` | ✅ Gerçek (allowlist) | Sert üst sınırlı kademeli HTTP GET; gerçek zamanlı gecikme/durum/bağlantı hatası; WAF/CAPTCHA işaretleme; opsiyonel Prometheus/Grafana korelasyonu; öncelikli acil durdurma; sınırsız DDoS değildir. Detay: `docs/load_harness.md` |
+| Pasif MITM Tespiti | Compliance alt paneli · `/api/mitm/*` | ✅ Gerçek (pasif) | Salt-okunur ARP duplikasyonu, gateway/DNS beklenti karşılaştırması, HSTS ve sertifika denetimi; periyodik izleme; trafik değiştirilmez/yönlendirilmez. Detay: `docs/mitm_audit.md` |
+| Konsolide Önleme Planı | Findings + Compliance panelleri · `/api/prevention/plan` | ✅ Gerçek | Gerçek Vuln/Malware/IOC/phishing/yük/MITM bulguları → önceden tanımlı öneri/SLA; önem sırasına göre; kaynak modül + zaman damgası; `owner`/`due_date` boş; sahte öneri yok. Detay: `docs/prevention_plan.md` |
 
 ---
 
@@ -436,7 +440,50 @@ curl -X POST http://127.0.0.1:4567/api/drill/answer \
   -H 'Content-Type: application/json' \
   -d '{"run_id":"<run_id>","step_id":"s1","choice":"email_lure","consent":true,"authorized":true}'
 curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
+
+# Farkındalık amaçlı phishing tatbikatı (form/veri toplama yok, departman toplamı)
+curl http://127.0.0.1:4567/api/phishing/status
+curl http://127.0.0.1:4567/api/phishing/templates
+curl -X POST http://127.0.0.1:4567/api/phishing/campaigns \
+  -H 'Content-Type: application/json' \
+  -d '{"template":"link_check","recipients_text":"ali@farkindalik.test, Muhasebe\nayse@farkindalik.test, IK","base_url":"http://127.0.0.1:4567","consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/phishing/campaigns/<campaign_id>/send \
+  -H 'Content-Type: application/json' -d '{"consent":true,"authorized":true}'
+curl http://127.0.0.1:4567/api/phishing/campaigns
+
+# Kontrollü yük testi (allowlist + sert sınırlar; acil durdurma her an öncelikli)
+curl http://127.0.0.1:4567/api/loadtest/status
+curl -X POST http://127.0.0.1:4567/api/loadtest/preflight \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"http://127.0.0.1:4567/","stages":"10,25,50","stage_duration_sec":5,"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/loadtest/start \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"http://127.0.0.1:4567/","stages":"10,25,50","stage_duration_sec":5,"consent":true,"authorized":true}'
+curl http://127.0.0.1:4567/api/loadtest/run/<run_id>
+curl -X POST http://127.0.0.1:4567/api/loadtest/emergency-stop -H 'Content-Type: application/json' -d '{}'
+
+# Pasif/salt-okunur MITM denetimi (trafik değiştirilmez/yönlendirilmez)
+curl http://127.0.0.1:4567/api/mitm/status
+curl -X POST http://127.0.0.1:4567/api/mitm/audit \
+  -H 'Content-Type: application/json' \
+  -d '{"target":"127.0.0.1","endpoints":["https://127.0.0.1:4567/"],"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/mitm/monitor/start \
+  -H 'Content-Type: application/json' \
+  -d '{"target":"127.0.0.1","interval":60,"consent":true,"authorized":true}'
+curl -X POST http://127.0.0.1:4567/api/mitm/monitor/stop -H 'Content-Type: application/json' -d '{}'
+
+# Konsolide önleme planı (yalnızca gerçek bulgulardan; owner/due_date boş)
+curl http://127.0.0.1:4567/api/prevention/plan
 ```
+
+### Savunma Modülleri (Phishing / Yük Testi / Pasif MITM / Önleme Planı)
+
+Dört modül de yeni sekme açmaz; **51 sekme** ve **53 rapor bölümü** korunur. Paneller Compliance (phishing, MITM, aksiyon listesi), Findings (önleme planı), Stress ve Flood/DDoS (yük testi) sekmeleri altındadır; her sayfada sabit **ACİL DURDUR** düğmesi bulunur. Tüm eylemler `consent=true` + `authorized=true` + `AuthzScope` kapsamı ister ve `log/authorized_actions.jsonl` dosyasına yazılır. Ret/hata/iptal sonuçları kanıt havuzuna ve rapora girmez.
+
+- **Farkındalık Amaçlı Phishing Tatbikatı:** Yalnızca yöneticinin yüklediği ve `config/phishing_allowlist.json` izinlistesindeki alıcılara, kendi test alan adından (`farkindalik.test`), nötr şablonlarla gönderilir. Her e-postada opak benzersiz token vardır; tıklama yalnızca "Bu bir güvenlik tatbikatıydı" başlıklı, **form/veri toplama içermeyen** eğitim sayfasını açar. Sonuçlar **yalnızca departman düzeyinde toplam** olarak raporlanır. Parola/OTP/çerez toplama, marka taklidi ve sahte gönderim yoktur. Ayrıntı: `docs/phishing_awareness.md`.
+- **Kontrollü Yük Testi:** `config/load_test_allowlist.json` içindeki hedeflere, allowlist ve kod sert üst sınırlarına kırpılan kademeli (ramp) HTTP GET istekleri gönderir (örnek `100 → 1000 → 5000` isteği sınırlara çekilir ve uyarı döner). Gerçek zamanlı gecikme, HTTP durum dağılımı (200/429/503), bağlantı hatası oranı grafiği; yanıt gövdesi/başlıklarından WAF/CAPTCHA/challenge tespiti ve aşama işaretleme; opsiyonel Prometheus `node_exporter`/Grafana CPU-bellek korelasyonu (`config/metrics_allowlist.json`; veri yoksa `null`). **Sınırsız DDoS değildir.** Acil durdurma onay kapısına takılmaz, her an önceliklidir ve audit'lenir. Ayrıntı: `docs/load_harness.md`.
+- **Pasif MITM Tespiti:** Salt-okunur ARP tablosunda aynı IP'nin birden fazla MAC ile görünmesini, gerçek gateway/DNS'in `config/mitm_expectations.json` beklenen değerleriyle uyuşup uyuşmadığını, HSTS başlığını ve TLS sertifika zinciri/kendinden imzalı/süresi geçmiş/hostname durumunu denetler. Periyodik izleme (en az 15 sn) desteklenir. Trafiği değiştirmez, yönlendirmez, ARP zehirlemez; gözlem yoksa sahte bulgu üretmez. Ayrıntı: `docs/mitm_audit.md`.
+- **Konsolide Önleme Planı:** Gerçek Vuln/Findings, Malware/IOC, phishing departman toplamı, yük testi ve pasif MITM bulgularını önceden tanımlı öneri/SLA eşlemesiyle (kritik CVE → 48 saat yama; yüksek phishing tıklama oranı → 72 saat hedefli eğitim vb.) önem sırasına göre listeler. Her aksiyon kaynak modül ve zaman damgası taşır; `owner` ve `due_date` bilinçli olarak boştur. Sahte/kanıtsız öneri üretilmez. Ayrıntı: `docs/prevention_plan.md`.
 
 ### Shannon AI Pentester Entegrasyonu
 
@@ -484,13 +531,19 @@ curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
 | Ters proxy `listen_port_in_use` / `proxy_already_running` | Farklı dinleme portu seçin veya önce `Durdur` ile çalışan proxy'yi kapatın |
 | Bilgi Toplama Tabanı `target_out_of_scope` / `target_blocked` | Hedefi `Yetki/Kimlik` kapsamına ekleyin (`scan`); link-local/cloud metadata adresleri her zaman engellenir |
 | Saldırı Tabanı `target_out_of_scope` / `consent_required` | Hedefi kapsama ekleyin (`vuln`) ve istek gövdesinde `consent:true` + `authorized:true` gönderin |
+| Phishing `recipient_not_allowlisted` / `smtp_from_domain_not_allowed` | Alıcı alan adını `config/phishing_allowlist.json` içindeki `allowed_domains`/`allowed_recipients` listesine ekleyin; gönderici alan adı `own_test_domain` ile aynı olmalı |
+| Phishing `unavailable` (gönderim yok) | `NETANALYZER_PHISHING_SMTP_HOST`/`FROM` ortam değişkenlerini kendi test alan adınız için yapılandırın; SMTP yoksa sahte gönderim yapılmaz |
+| Yük testi `target_not_allowlisted` / `allowlist_unavailable` | Hedefi `config/load_test_allowlist.json` `allowed_hosts` listesine ekleyin veya dosyayı oluşturun; `consent:true` + `authorized:true` ve `loadtest` kapsamı gerekir |
+| Yük testi `allowlist_error` / `target_blocked` | Link-local/cloud metadata/IPv4-mapped adresler her zaman reddedilir; allowlist'teki sınırlar kod sert üst sınırlarına kırpılır |
+| Pasif MITM `target_out_of_scope` / `endpoint_out_of_scope` | Hedefi/uç nokta hostunu kapsama ekleyin (`mitm`), `consent:true` + `authorized:true` gönderin; endpoint'ler yalnızca `https://` olabilir |
+| Önleme planı boş / `status:ok total:0` | Gerçek Vuln, Malware/IOC, phishing, yük testi veya MITM kaydı yok; bu "güvenli" hükmü değildir, sahte öneri üretilmez |
 
 ---
 
 ## 10. Doğrulama Kapsamı ve Sınırlamalar
 
-- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 51 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları.
-- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23 + macOS bloodhound/rkhunter/chkrootkit/ligolo/dirb planları), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `attack_drill_test.rb` (sentetik tatbikat senaryoları, onay/kapsam kapıları, adım dalları, aksiyon planı, ayrı JSON/HTML rapor, kanıt havuzuna yazılmama), `recon_base_test.rb` (Bilgi Toplama Tabanı katalogu, onay/yetki/kapsam fail-closed kapıları, metadata engeli, audit, hatalı girdi), `attack_base_test.rb` (Saldırı Tabanı zararsız doğrulama katalogu, onay/yetki/kapsam kapıları, metadata engeli, audit, yasak yetenek yokluğu), `system_preflight_test.rb` (hazırlık kontrolü alanları, tutarlılık, UTF-8/JSON güvenliği, ağsız çalışma), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
+- **Bu makinede (Windows x64, Ruby 4.0) uçtan uca doğrulandı:** 51 sekme, 53 rapor bölümü, tüm GET/POST API akışları, sidebar daraltma/genişletme, Kurulum sekmesi, gerçek YARA winget kurulumu (winget kaldırma sonrası tekrar kurulum + binary doğrulama), gerçek Nmap taraması, PDF üretimi (`chromium`, `%PDF-`), SIEM/Sigma/FIM/CIS, Detection, SAST, OSINT, OsintHunter onay kapısı, Lawful, Exercise, AuthZ, Assets/Findings/Compliance, Baseline, Malware, Impact, DR, Threat, Nessus-like ve rapor akışları; savunma modülleri (phishing farkındalık alt paneli/API ve formsuz eğitim sayfası, kontrollü yük testi ramp/grafik/acil durdurma, pasif MITM denetimi, konsolide önleme planı) gerçek dashboard üzerinde doğrulandı.
+- **Birim testleri (harici bağımlılıksız):** `ruby test/run_unit_tests.rb` — `tool_installer_test.rb` (23 + macOS bloodhound/rkhunter/chkrootkit/ligolo/dirb planları), `vault_crypto_test.rb`, `nessus_import_test.rb`, `shannon_runner_test.rb`, `shannon_e2e_test.rb` (sahte CLI ile gerçek süreç yaşam döngüsü), `pcap_test.rb` (LE/BE pcap başlıkları, geçerli boş dosya, ayrıştırma hatası), `file_analyzer_test.rb` (okunamayan dosyada hata, kısmi başarı), `osint_test.rb` (OSINT/OsintHunter allowlist, onay, özel/ayrılmış IP, DNS/e-posta başlık ayrıştırma, kanıt filtresi), `destroy_list_test.rb` (loopback stub ile check/bulk/feed/delta/hata durumları, kısaltma, sanitizasyon), `mfa_audit_test.rb` (RFC 4226/6238 vektörleri, otpauth ayrıştırma, secret redaksiyonu), `reverse_proxy_test.rb` (onay/kapsam/SSRF kapıları, 127.0.0.1 bind, plan ve gerçek yerel proxy yaşam döngüsü), `attack_drill_test.rb` (sentetik tatbikat senaryoları, onay/kapsam kapıları, adım dalları, aksiyon planı, ayrı JSON/HTML rapor, kanıt havuzuna yazılmama), `recon_base_test.rb` (Bilgi Toplama Tabanı katalogu, onay/yetki/kapsam fail-closed kapıları, metadata engeli, audit, hatalı girdi), `attack_base_test.rb` (Saldırı Tabanı zararsız doğrulama katalogu, onay/yetki/kapsam kapıları, metadata engeli, audit, yasak yetenek yokluğu), `phishing_awareness_test.rb` (farkındalık tatbikatı allowlist/kapsam/onay kapıları, formsuz eğitim sayfası, departman toplamı, opak token, hız sınırı, `unavailable`, audit), `load_harness_test.rb` (kontrol sınırları, kademe kırpma, gerçek loopback HTTP stub'ı ile gecikme/durum dağılımı, WAF/CAPTCHA işaretleme, acil durdurma, metrik yoklaması), `passive_mitm_audit_test.rb` (ARP duplikasyonu, gateway/DNS karşılaştırması, HSTS, sertifika bulguları, onay/kapsam/metadata engeli, periyodik izleme), `prevention_plan_test.rb` (gerçek bulgu → öneri/SLA eşlemesi, kritik CVE 48 saat, yüksek phishing tıklama eğitimi, dedupe, önem sıralaması, boş owner/due_date, deterministik çıktı), `system_preflight_test.rb` (hazırlık kontrolü alanları, tutarlılık, UTF-8/JSON güvenliği, ağsız çalışma), `frontend_contract_test.rb`. GitHub Actions CI bu testleri Ubuntu/Windows/macOS matrisinde çalıştırır (`.github/workflows/ci.yml`).
 - **Linux/macOS:** Kurulum planları (`winget/choco/WSL/apt-get/dnf/pacman/zypper/apk/brew`), doğru komut/argv/alternatif/yetki bayrakları simüle OS testleriyle doğrulandı; binary keşfi `ExecutableFinder` ile işletim sistemi bağımsız yazıldı. Bu makinede Linux/macOS çalışma zamanı bulunmadığı için buralarda canlı kurulum testi yapılmamıştır.
 - **Shannon:** Bu makinede Node 24 ve npx var; Docker daemon ve AI sağlayıcı anahtarı bulunmadığı için gerçek Shannon çalıştırması yapılmadı; durum `runnable:false` ve eksik listesi doğru döndü. Onay/kapsam kapıları, argv üretimi ve SARIF ayrıştırması birim testleriyle; süreç başlatma, canlı çıktı, iptal, artefakt toplama ve rapor havuzuna aktarım ise sahte CLI (`test/shannon_e2e_test.rb`) ile uçtan uca doğrulandı.
 - **Bilinen ortam sınırları:** Bu makinede WSL Ubuntu diski bozuk (`D:\UbuntuDosyalari\ext4.vhdx` yok), yönetici yetkisi yok, `tshark/tcpdump/testssl.sh/wkhtmltopdf` kurulu değil; ilgili bölümler doğru uyarı/komutla `manual`/`unavailable` döndürür. YARA yeniden kurulum testi için kurulu bırakılmıştır (katalogda `nmap` + `yara` = 2/36 kurulu).
@@ -506,4 +559,5 @@ curl 'http://127.0.0.1:4567/api/drill/report/<run_id>?format=html'
 - 2FA/MFA modülü yalnızca kişinin kendi hesabının defansif hijyen denetimidir; üçüncü kişi hesaplarına izinsiz erişim, brute-force veya kimlik bilgisi toplama amacıyla kullanılamaz.
 - Bilgi Toplama Tabanı (`ReconBase`) yetkili hedefte yalnızca salt-okunur, sınırlı keşif yapar; Saldırı Tabanı (`AttackBase`) ise yalnızca zararsız, okuma amaçlı doğrulamalar sunar. Her ikisi de `consent`+`authorized` + `AuthzScope` kapsamı ister; exploit, brute-force, kimlik avı, oturum çalma, kalıcılık, veri sızdırma ve hizmet kesintisi içermez; yalnızca yazılı yetkiniz olan hedeflerde kullanılmalıdır.
 - Saldırı Zinciri Tatbikatı yalnızca sentetik masa başı simülasyondur: gerçek kimlik avı, OTP/çerez toplama, SIM swap veya saldırı trafiği üretmez; çıktıları gerçek bulgu/kanıt değildir. Yine de yalnızca yetkili kapsam ve açık onayla (`consent`+`authorized`) kullanılmalıdır.
+- Farkındalık phishing tatbikatı parola/OTP/çerez/veri toplamaz, sahte giriş formu göstermez ve yalnızca departman düzeyinde toplam raporlar; tatbikat öncesi kurum içi bilgilendirme ve KVKK değerlendirmesi operatör sorumluluğundadır. Kontrollü yük testi yalnızca allowlist'teki laboratuvar/izinli hedeflere sert sınırlarla çalışır; sınırsız DDoS değildir. Pasif MITM modülü trafiği değiştirmez/yönlendirmez. `config/authorized_scope.json` teknik bir kapsam kapısıdır, yasal izin değildir; `92.45.62.51` gibi dış hedefler için sahip tarafından verilmiş yazılı yetki/ROE ve TCK 243-244 değerlendirmesi gerekir.
 - Tüm saldırı/test modülleri yalnızca yazılı yetkiniz bulunan hedeflerde ve `Yetki/Kimlik` kapsamı + açık onay kapılarıyla kullanılmalıdır.

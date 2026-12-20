@@ -32,3 +32,7 @@ jobs:
           ruby -c lib/network_analyzer/system_preflight.rb
           ruby -c lib/network_analyzer/recon_base.rb
           ruby -c lib/network_analyzer/attack_base.rb
+          ruby -c lib/network_analyzer/phishing_awareness.rb
+          ruby -c lib/network_analyzer/load_harness.rb
+          ruby -c lib/network_analyzer/passive_mitm_audit.rb
+          ruby -c lib/network_analyzer/prevention_plan.rb

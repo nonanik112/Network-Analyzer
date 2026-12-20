@@ -102,6 +102,26 @@ task :test_attack_drill do
   ruby "test/attack_drill_test.rb"
 end
 
+desc "Run awareness-only phishing simulation tests"
+task :test_phishing_awareness do
+  ruby "test/phishing_awareness_test.rb"
+end
+
+desc "Run controlled load harness tests"
+task :test_load_harness do
+  ruby "test/load_harness_test.rb"
+end
+
+desc "Run passive MITM audit tests"
+task :test_passive_mitm_audit do
+  ruby "test/passive_mitm_audit_test.rb"
+end
+
+desc "Run prevention plan tests"
+task :test_prevention_plan do
+  ruby "test/prevention_plan_test.rb"
+end
+
 desc "Run system preflight (readiness) tests"
 task :test_preflight do
   ruby "test/system_preflight_test.rb"

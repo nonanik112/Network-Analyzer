@@ -20,7 +20,10 @@ module NetworkAnalyzer
     # Yerel ağ üzerindeki cihazlara yalnızca okunur/ağ tabanlı kontrollerde
     # otomatik izin verilir. Yıkıcı/saldırı eylemleri kapsam dosyasına özel giriş ister.
     LOCAL_NETWORK_ACTIONS = %w[scan vuln compliance credentialed].freeze
-    VALID_ACTIONS = %w[scan vuln compliance credentialed flood exploit pivot impact].freeze
+    # Yerel makine üzerindeki salt-okunur/pasif denetimler ve sınırlı yük testi
+    # için kapsam dosyasında eylem izinliyse otomatik yerel izin verilir.
+    LOCAL_MACHINE_ACTIONS = %w[compliance mitm loadtest].freeze
+    VALID_ACTIONS = %w[scan vuln compliance credentialed flood exploit pivot impact phishing loadtest mitm].freeze
 
     class << self
       # Kapsam: { "engagement": "...", "authorized_at": "...", "expires_at": "...",
@@ -155,8 +158,9 @@ module NetworkAnalyzer
         t = target.to_s.strip
         return [false, 'empty_target'] if t.empty?
 
-        # Yerel compliance yalnızca bu makinede komut çalıştırır; ağa çıkmaz.
-        if action.to_s == 'compliance' && local_machine_target?(t)
+        # Yerel compliance/mitm/loadtest yalnızca bu makinede çalışır; ağa çıkmaz
+        # veya allowlist+hard cap sınırlıdır. Uzak hedefler özel kapsam girişi ister.
+        if LOCAL_MACHINE_ACTIONS.include?(action.to_s) && local_machine_target?(t)
           return [true, scope.merge(local_machine_target: true)]
         end
 
@@ -227,6 +231,7 @@ module NetworkAnalyzer
           end,
           local_networks: local_networks,
           local_network_actions: LOCAL_NETWORK_ACTIONS,
+          local_machine_actions: LOCAL_MACHINE_ACTIONS,
           valid_actions: VALID_ACTIONS,
           enforcement: 'fail_closed'
         )

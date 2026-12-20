@@ -1,0 +1,7 @@
+{
+  "expected_gateways": [],
+  "expected_dns": [],
+  "monitored_endpoints": [],
+  "monitor_interval_sec": 60,
+  "note": "Kurumunuzun gerçek beklenen gateway/DNS adreslerini ve kendi HTTPS uçlarınızı buraya ekleyin. Boş bırakılan beklentiler için sahte uyumsuzluk üretilmez."
+}

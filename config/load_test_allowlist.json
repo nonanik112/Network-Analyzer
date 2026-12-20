@@ -1,0 +1,13 @@
+{
+  "allowed_hosts": [
+    "127.0.0.1",
+    "localhost",
+    "::1"
+  ],
+  "allowed_hosts_note": "Yalnızca kendi test/lab hedeflerinizi ekleyin. Cloud metadata, link-local ve IPv4-mapped adresler kodda her zaman reddedilir.",
+  "max_concurrency": 50,
+  "max_rps": 100,
+  "max_stages": 3,
+  "max_stage_duration_sec": 15,
+  "max_total_duration_sec": 45
+}

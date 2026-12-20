@@ -123,6 +123,14 @@ begin; require_relative 'hash_cracker'; rescue LoadError; end
 begin; require_relative 'wireless_scan'; rescue LoadError; end
 # Lawful Evidence Intake — resmî rapor analizi; canlı konum sorgusu YAPMAZ
 begin; require_relative 'lawful_evidence'; rescue LoadError; end
+# Farkındalık amaçlı e-posta tatbikatı (form/veri toplamaz, departman toplamı)
+begin; require_relative 'phishing_awareness'; rescue LoadError; end
+# Kontrollü, allowlist + hard cap sınırlı yük testi (sınırsız DDoS değildir)
+begin; require_relative 'load_harness'; rescue LoadError; end
+# Pasif/salt-okunur MITM tespit ve dayanıklılık denetimi
+begin; require_relative 'passive_mitm_audit'; rescue LoadError; end
+# Gerçek bulgulardan deterministik önleme/aksiyon planı
+begin; require_relative 'prevention_plan'; rescue LoadError; end
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -386,7 +394,11 @@ module NetworkAnalyzer
               stress: (STATE[:stress_results] || {}).values,
               flood: (STATE[:flood_tests] || {}).values,
               exploit: (STATE[:exploit_tests] || {}).values.uniq,
-              remote: (STATE[:remote_sessions] || {}).values
+              remote: (STATE[:remote_sessions] || {}).values,
+              load_harness: (STATE[:load_harness_runs] || {}).values.select do |r|
+                !defined?(NetworkAnalyzer::EvidenceStore) ||
+                  NetworkAnalyzer::EvidenceStore.recordable_result?(r)
+              end
             },
             nmap: (STATE[:nmap_results] || {}).values.last(30),
             auxiliary: (STATE[:auxiliary_results] || {}).values.last(40),
@@ -419,7 +431,8 @@ module NetworkAnalyzer
             destroy: (STATE[:destroy_results] || {}).values.last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
             proxy: (STATE[:proxy_runtime].is_a?(Hash) ? STATE[:proxy_runtime].dup : nil),
             recon: (STATE[:recon_results] || []).last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
-            attack: (STATE[:attack_results] || []).last(50).map { |r| r.is_a?(Hash) ? r.dup : r }
+            attack: (STATE[:attack_results] || []).last(50).map { |r| r.is_a?(Hash) ? r.dup : r },
+            mitm_audits: (STATE[:mitm_audits] || []).last(20).map { |r| r.is_a?(Hash) ? r.dup : r }
           }
         end
 
@@ -435,6 +448,17 @@ module NetworkAnalyzer
           root: (defined?(NetworkAnalyzer::Portable) && NetworkAnalyzer::Portable.respond_to?(:root?) ? (NetworkAnalyzer::Portable.root? rescue false) : false),
           platform: RUBY_PLATFORM
         }
+        data[:phishing_campaigns] = if defined?(NetworkAnalyzer::PhishingAwareness)
+                                      NetworkAnalyzer::PhishingAwareness.list_campaigns.select do |c|
+                                        !defined?(NetworkAnalyzer::EvidenceStore) ||
+                                          NetworkAnalyzer::EvidenceStore.recordable_result?(c)
+                                      end
+                                    else
+                                      []
+                                    end
+        if defined?(NetworkAnalyzer::PreventionPlan)
+          data[:prevention_plan] = NetworkAnalyzer::PreventionPlan.generate(data)
+        end
         data
       end
 
@@ -546,7 +570,8 @@ module NetworkAnalyzer
       vuln_results: {}, deep_results: {}, tool_results: {}, tool_install_tasks: {}, cve_results: {}, honeypot_results: {}, dr_results: {},
       impact_results: {}, malware_tasks: {}, nessus_tasks: {}, nessus_imports: {}, shannon_tasks: {}, asset_tasks: {},
       compliance_tasks: {}, network_current_cache: nil, baseline_diff: nil, evidence: {},
-      mfa_results: [], destroy_results: {}, proxy_runtime: nil
+      mfa_results: [], destroy_results: {}, proxy_runtime: nil,
+      load_harness_runs: {}, mitm_audits: []
     }
     STATE_MUTEX = Mutex.new
     MAX_SCAN_THREADS = 50
@@ -9491,6 +9516,490 @@ module NetworkAnalyzer
       end
       { task_id: task_id, status: 'started' }.to_json
     end
+
+    # ==========================================
+    # SAVUNMA MODÜLLERİ (Phishing / Load Harness / Pasif MITM / Önleme Planı)
+    # Tüm eylemler consent + authorized + AuthzScope + audit kapılarından geçer.
+    # Denied/error/cancelled sonuçlar EvidenceStore'a yazılmaz.
+    # ==========================================
+
+    get '/api/phishing/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { available: false, status: 'unavailable', reason: 'phishing_awareness_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::PhishingAwareness.status.to_json
+    rescue => e
+      { available: false, status: 'error', error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    get '/api/phishing/templates' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', templates: [], simulated: false }.to_json
+      end
+      { status: 'ok', templates: NetworkAnalyzer::PhishingAwareness.templates,
+        note: 'Şablonlar nötr farkındalık amaçlıdır; marka/kişi taklidi ve form içermez.' }.to_json
+    end
+
+    get '/api/phishing/campaigns' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', campaigns: [], simulated: false }.to_json
+      end
+      rows = NetworkAnalyzer::PhishingAwareness.list_campaigns
+      { status: 'ok', count: rows.length, campaigns: rows, simulated: false,
+        aggregate_only: true, no_per_person_results: true }.to_json
+    end
+
+    get '/api/phishing/campaigns/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', reason: 'phishing_awareness_unavailable', simulated: false }.to_json
+      end
+      campaign = NetworkAnalyzer::PhishingAwareness.campaign(params[:id])
+      campaign ? campaign.to_json : { status: 'error', reason: 'campaign_not_found', simulated: false }.to_json
+    end
+
+    post '/api/phishing/campaigns' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', reason: 'phishing_awareness_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'phishing')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      recipients = if body['recipients'].is_a?(Array)
+                     body['recipients']
+                   else
+                     body['recipients_text'].to_s.lines.map(&:strip).reject(&:empty?)
+                   end
+      base_url = body['base_url'].to_s.strip
+      base_url = 'http://127.0.0.1:4599' if base_url.empty?
+      result = NetworkAnalyzer::PhishingAwareness.create_campaign(
+        recipients: recipients,
+        template: body['template'].to_s.strip.empty? ? 'link_check' : body['template'],
+        consent: body['consent'],
+        authorized: body['authorized'],
+        scope_check: scope_check,
+        audit: audit,
+        base_url: base_url
+      )
+      NetworkAnalyzer::DashboardServer.broadcast('phishing_created', result) if result[:status] == 'queued'
+      result.to_json
+    rescue => e
+      { status: 'error', reason: 'phishing_campaign_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    post '/api/phishing/campaigns/:id/send' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', reason: 'phishing_awareness_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      campaign = NetworkAnalyzer::PhishingAwareness.campaign(params[:id])
+      return { status: 'error', reason: 'campaign_not_found', simulated: false }.to_json unless campaign
+      unless campaign[:status] == 'queued'
+        return { status: 'error', reason: 'campaign_not_queued', campaign_status: campaign[:status], simulated: false }.to_json
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      campaign_id = params[:id]
+      Thread.new do
+        begin
+          final = NetworkAnalyzer::PhishingAwareness.deliver(campaign_id, audit: audit)
+          if final[:status] == 'completed' &&
+             defined?(NetworkAnalyzer::EvidenceStore) &&
+             defined?(NetworkAnalyzer::EvidenceStore.recordable_result?) &&
+             NetworkAnalyzer::EvidenceStore.recordable_result?(final)
+            record_evidence('phishing', final, target: 'internal-awareness',
+                            source: 'phishing_awareness', note: 'Farkındalık tatbikatı (form/veri toplama yok, departman toplamı)')
+          end
+          NetworkAnalyzer::DashboardServer.broadcast('phishing_complete', final)
+        rescue => e
+          err = { status: 'error', reason: 'phishing_delivery_failed',
+                  error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200),
+                  campaign_id: campaign_id, simulated: false }
+          NetworkAnalyzer::DashboardServer.broadcast('phishing_error', err)
+        end
+      end
+      { status: 'started', campaign_id: campaign_id, campaign: campaign, simulated: false }.to_json
+    rescue => e
+      { status: 'error', reason: 'phishing_send_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    post '/api/phishing/campaigns/:id/cancel' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return { status: 'unavailable', reason: 'phishing_awareness_unavailable', simulated: false }.to_json
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      result = NetworkAnalyzer::PhishingAwareness.cancel_campaign(params[:id], audit: audit)
+      NetworkAnalyzer::DashboardServer.broadcast('phishing_cancelled', result) if result[:status] == 'cancelled'
+      result.to_json
+    end
+
+    # Token bağlantısı yalnızca formsuz/veri toplamayan eğitim sayfası açar.
+    get '/phishing/education/:token' do
+      content_type :html
+      unless defined?(NetworkAnalyzer::PhishingAwareness)
+        return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Bu bir güvenlik tatbikatıydı</title></head><body><h1>Bu bir güvenlik tatbikatıydı</h1><p>Bu sayfada form veya veri toplama yoktur.</p></body></html>'
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      clicked = NetworkAnalyzer::PhishingAwareness.record_click(params[:token], audit: audit)
+      NetworkAnalyzer::PhishingAwareness.education_page_html(found: clicked[:found] == true)
+    end
+
+    get '/api/loadtest/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { available: false, status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::LoadHarness.status.to_json
+    rescue => e
+      { available: false, status: 'error', error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    get '/api/loadtest/runs' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', runs: [], stored: [], simulated: false }.to_json
+      end
+      stored = STATE_MUTEX.synchronize { (STATE[:load_harness_runs] || {}).values.last(20).map { |r| r.is_a?(Hash) ? r.dup : r } }
+      { status: 'ok', runs: NetworkAnalyzer::LoadHarness.runners_snapshot,
+        stored: stored, simulated: false }.to_json
+    end
+
+    post '/api/loadtest/preflight' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'loadtest')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      url = body['url'].to_s.strip.empty? ? body['target'] : body['url']
+      stages = body.key?('stages') ? body['stages'] : body['concurrency']
+      duration = body['stage_duration_sec'] || body['duration']
+      result = NetworkAnalyzer::LoadHarness.preflight(
+        url: url, stages: stages, stage_duration_sec: duration,
+        consent: body['consent'], authorized: body['authorized'],
+        scope_check: scope_check, audit: audit
+      )
+      result.to_json
+    rescue => e
+      { status: 'error', reason: 'loadtest_preflight_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    post '/api/loadtest/start' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'loadtest')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      url = body['url'].to_s.strip.empty? ? body['target'] : body['url']
+      stages = body.key?('stages') ? body['stages'] : body['concurrency']
+      duration = body['stage_duration_sec'] || body['duration']
+      preflight = NetworkAnalyzer::LoadHarness.preflight(
+        url: url, stages: stages, stage_duration_sec: duration,
+        consent: body['consent'], authorized: body['authorized'],
+        scope_check: scope_check, audit: audit
+      )
+      unless preflight[:status] == 'ok'
+        return preflight.to_json
+      end
+      metrics_cfg = body['metrics'].is_a?(Hash) ? body['metrics'] : nil
+      runner = NetworkAnalyzer::LoadHarness.build_runner(preflight: preflight, metrics: metrics_cfg)
+      NetworkAnalyzer::LoadHarness.register_runner(runner)
+      run_id = runner.id
+      Thread.new do
+        begin
+          final = runner.run
+          final = final.merge(recorded_at: Time.now.iso8601)
+          STATE_MUTEX.synchronize do
+            STATE[:load_harness_runs] ||= {}
+            STATE[:load_harness_runs][run_id] = final
+            if STATE[:load_harness_runs].length > 30
+              STATE[:load_harness_runs].keys.first(STATE[:load_harness_runs].length - 30).each do |old|
+                STATE[:load_harness_runs].delete(old)
+              end
+            end
+          end
+          if final[:status] == 'completed' &&
+             defined?(NetworkAnalyzer::EvidenceStore) &&
+             NetworkAnalyzer::EvidenceStore.recordable_result?(final)
+            record_evidence('tests', final, target: final[:host].to_s,
+                            source: 'load_harness', note: 'Kontrollü yük testi (ramp) gerçek HTTP ölçümleri')
+          end
+          if defined?(NetworkAnalyzer::AuthzScope)
+            NetworkAnalyzer::AuthzScope.audit_action(
+              action: 'load_harness_complete', target: final[:host].to_s, task_id: run_id,
+              result: { status: final[:status], totals: final[:totals],
+                        protection_detected: final[:protection_detected] }
+            ) rescue nil
+          end
+          NetworkAnalyzer::DashboardServer.broadcast('loadtest_complete', final)
+        rescue => e
+          err = { status: 'error', reason: 'load_harness_failed', run_id: run_id,
+                  error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }
+          NetworkAnalyzer::DashboardServer.broadcast('loadtest_error', err)
+        end
+      end
+      { status: 'started', run_id: run_id, preflight: preflight, snapshot: runner.snapshot, simulated: false }.to_json
+    rescue => e
+      { status: 'error', reason: 'loadtest_start_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    get '/api/loadtest/run/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      snap = NetworkAnalyzer::LoadHarness.runner_snapshot(params[:id])
+      snap ||= STATE_MUTEX.synchronize do
+        row = (STATE[:load_harness_runs] || {})[params[:id]]
+        row.is_a?(Hash) ? row.dup : nil
+      end
+      snap ? snap.to_json : { status: 'not_found', run_id: params[:id], simulated: false }.to_json
+    end
+
+    post '/api/loadtest/stop/:id' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      result = NetworkAnalyzer::LoadHarness.stop_run(params[:id])
+      if defined?(NetworkAnalyzer::AuthzScope)
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'load_harness_stop', target: params[:id].to_s, task_id: params[:id].to_s,
+          result: { status: result[:status] }
+        ) rescue nil
+      end
+      NetworkAnalyzer::DashboardServer.broadcast('loadtest_stop_requested', result)
+      result.to_json
+    end
+
+    post '/api/loadtest/emergency-stop' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::LoadHarness)
+        return { status: 'unavailable', reason: 'load_harness_unavailable', simulated: false }.to_json
+      end
+      result = NetworkAnalyzer::LoadHarness.emergency_stop
+      if defined?(NetworkAnalyzer::AuthzScope)
+        NetworkAnalyzer::AuthzScope.audit_action(
+          action: 'load_harness_emergency_stop', target: '*', result: result
+        ) rescue nil
+      end
+      NetworkAnalyzer::DashboardServer.broadcast('loadtest_emergency_stop', result)
+      result.to_json
+    end
+
+    get '/api/mitm/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PassiveMitmAudit)
+        return { available: false, status: 'unavailable', reason: 'passive_mitm_audit_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::PassiveMitmAudit.status.to_json
+    rescue => e
+      { available: false, status: 'error', error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    get '/api/mitm/audits' do
+      content_type :json
+      rows = STATE_MUTEX.synchronize { (STATE[:mitm_audits] || []).last(20).map { |r| r.is_a?(Hash) ? r.dup : r } }
+      { status: 'ok', count: rows.length, audits: rows, passive_only: true, simulated: false }.to_json
+    end
+
+    get '/api/mitm/monitor/status' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PassiveMitmAudit)
+        return { active: false, status: 'unavailable', reason: 'passive_mitm_audit_unavailable', simulated: false }.to_json
+      end
+      NetworkAnalyzer::PassiveMitmAudit.monitor_status.to_json
+    end
+
+    post '/api/mitm/audit' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PassiveMitmAudit)
+        return { status: 'unavailable', reason: 'passive_mitm_audit_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'mitm')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      target = body['target'].to_s.strip.empty? ? '127.0.0.1' : body['target'].to_s.strip
+      endpoints = if body['endpoints'].is_a?(Array)
+                    body['endpoints']
+                  elsif body['endpoints'].to_s.strip.empty?
+                    nil
+                  else
+                    body['endpoints'].to_s.lines.map(&:strip).reject(&:empty?)
+                  end
+      result = NetworkAnalyzer::PassiveMitmAudit.audit_once(
+        target: target, endpoints: endpoints,
+        consent: body['consent'], authorized: body['authorized'],
+        scope_check: scope_check, audit: audit
+      )
+      if result[:status] == 'completed'
+        STATE_MUTEX.synchronize do
+          STATE[:mitm_audits] ||= []
+          STATE[:mitm_audits] << result
+          STATE[:mitm_audits].shift while STATE[:mitm_audits].length > 20
+        end
+        if defined?(NetworkAnalyzer::EvidenceStore) && NetworkAnalyzer::EvidenceStore.recordable_result?(result)
+          record_evidence('mitm', result, target: result[:target].to_s,
+                          source: 'mitm_audit', note: 'Pasif/salt-okunur MITM denetimi')
+        end
+        NetworkAnalyzer::DashboardServer.broadcast('mitm_audit_complete', result)
+      end
+      result.to_json
+    rescue => e
+      { status: 'error', reason: 'mitm_audit_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    post '/api/mitm/monitor/start' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PassiveMitmAudit)
+        return { status: 'unavailable', reason: 'passive_mitm_audit_unavailable', simulated: false }.to_json
+      end
+      body = json_body
+      return consent_denied.to_json unless explicit_consent?(body)
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      scope_check = lambda do |host, action|
+        if defined?(NetworkAnalyzer::AuthzScope)
+          res = NetworkAnalyzer::AuthzScope.authorized?(host, action || 'mitm')
+          res.is_a?(Array) ? res[0] : res
+        else
+          false
+        end
+      end
+      target = body['target'].to_s.strip.empty? ? '127.0.0.1' : body['target'].to_s.strip
+      endpoints = if body['endpoints'].is_a?(Array)
+                    body['endpoints']
+                  elsif body['endpoints'].to_s.strip.empty?
+                    nil
+                  else
+                    body['endpoints'].to_s.lines.map(&:strip).reject(&:empty?)
+                  end
+      on_result = lambda do |result|
+        STATE_MUTEX.synchronize do
+          STATE[:mitm_audits] ||= []
+          STATE[:mitm_audits] << result
+          STATE[:mitm_audits].shift while STATE[:mitm_audits].length > 20
+        end
+        if defined?(NetworkAnalyzer::EvidenceStore) && NetworkAnalyzer::EvidenceStore.recordable_result?(result)
+          record_evidence('mitm', result, target: result[:target].to_s,
+                          source: 'mitm_monitor', note: 'Periyodik pasif MITM denetimi')
+        end
+        NetworkAnalyzer::DashboardServer.broadcast('mitm_monitor_result', result)
+      end
+      result = NetworkAnalyzer::PassiveMitmAudit.start_monitor(
+        target: target, endpoints: endpoints, interval: body['interval'],
+        consent: body['consent'], authorized: body['authorized'],
+        scope_check: scope_check, audit: audit, on_result: on_result
+      )
+      result.to_json
+    rescue => e
+      { status: 'error', reason: 'mitm_monitor_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), simulated: false }.to_json
+    end
+
+    post '/api/mitm/monitor/stop' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PassiveMitmAudit)
+        return { status: 'unavailable', reason: 'passive_mitm_audit_unavailable', simulated: false }.to_json
+      end
+      audit = lambda do |payload|
+        NetworkAnalyzer::AuthzScope.audit_action(**payload) if defined?(NetworkAnalyzer::AuthzScope)
+      rescue StandardError
+        nil
+      end
+      NetworkAnalyzer::PassiveMitmAudit.stop_monitor(audit: audit).to_json
+    end
+
+    get '/api/prevention/plan' do
+      content_type :json
+      unless defined?(NetworkAnalyzer::PreventionPlan)
+        return { status: 'unavailable', reason: 'prevention_plan_unavailable', actions: [], simulated: false }.to_json
+      end
+      data = report_dataset
+      NetworkAnalyzer::PreventionPlan.generate(data).to_json
+    rescue => e
+      { status: 'error', reason: 'prevention_plan_failed',
+        error: NetworkAnalyzer::DashboardServer.safe_text(e.message, 200), actions: [], simulated: false }.to_json
+    end
+
+    # Uygulama açılırken ağı keşfet
     # Uygulama açılırken ağı keşfet
     # ==========================================
     def self.auto_start

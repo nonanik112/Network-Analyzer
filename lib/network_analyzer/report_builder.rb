@@ -135,6 +135,9 @@ module NetworkAnalyzer
       Array(tests[:portscan]).each { |r| ports += Array(r.is_a?(Hash) ? r[:open_ports] : nil).size }
       Array(assets[:assets]).each { |a| ports += Array(a.is_a?(Hash) ? a[:open_ports] : nil).size }
 
+      plan = data[:prevention_plan].is_a?(Hash) ? data[:prevention_plan] : {}
+      plan_actions = Array(plan[:actions] || plan['actions']).size
+      tests_count = %i[portscan stress flood exploit remote load_harness].sum { |k| Array(tests[k]).size }
       counts = {
         'summary' => 1,
         'methodology' => 1,
@@ -152,12 +155,12 @@ module NetworkAnalyzer
         'web' => Array(data[:http]).size,
         'webposture' => evidence_count(ev['webposture'] || ev[:webposture]),
         'vulnerabilities' => [vulnerability_items(data).size, evidence_count(ev['vulnerabilities'] || ev[:vulnerabilities])].max,
-        'findings' => findings[:total].to_i,
+        'findings' => [findings[:total].to_i, plan_actions].max,
         'risk' => evidence_count(ev['risk'] || ev[:risk]),
         'mitre' => evidence_count(ev['mitre'] || ev[:mitre]),
         'cloud' => evidence_count(ev['cloud'] || ev[:cloud]),
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
-        'compliance' => Array(data[:compliance_tasks]).size,
+        'compliance' => Array(data[:compliance_tasks]).size + plan_actions,
         'authz' => [authz_count(data[:authz]) + Array(data[:mfa]).size, evidence_count(ev['authz'] || ev[:authz])].max,
         'malware' => Array(data[:malware_tasks]).size,
         'files' => evidence_count(ev['files'] || ev[:files]),
@@ -172,7 +175,7 @@ module NetworkAnalyzer
         'hash' => Array(data[:hash]).size,
         'wireless' => data[:wireless].is_a?(Hash) ? 1 : 0,
         'baseline' => data[:baseline].is_a?(Hash) ? 1 : 0,
-        'tests' => %i[portscan stress flood exploit remote].sum { |k| Array(tests[k]).size },
+        'tests' => tests_count + Array(data[:phishing_campaigns]).size + Array(data[:mitm_audits]).size,
         'nmap' => Array(data[:nmap]).size,
         'auxiliary' => Array(data[:auxiliary]).size,
         'payload' => Array(data[:payloads]).size,
@@ -605,6 +608,10 @@ module NetworkAnalyzer
     end
 
     def s_findings
+      s_findings_core + prevention_plan_html(:findings)
+    end
+
+    def s_findings_core
       f = @data[:findings] || {}
       list = Array(f[:findings])
       counts = f[:counts] || {}
@@ -633,6 +640,10 @@ module NetworkAnalyzer
     end
 
     def s_compliance
+      s_compliance_core + prevention_plan_html(:compliance)
+    end
+
+    def s_compliance_core
       st = @data[:compliance]
       tasks = Array(@data[:compliance_tasks])
       html = st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Uyumluluk motoru durumu alınamadı.</p>'
@@ -1043,6 +1054,10 @@ module NetworkAnalyzer
     end
 
     def s_tests
+      s_tests_core + defense_tests_html
+    end
+
+    def s_tests_core
       html = +''
       ps = Array(@data.dig(:tests, :portscan))
       html << %(<h3>Port taramaları</h3>) +
@@ -2135,6 +2150,107 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
     end
 
     # ── Yardımcılar ────────────────────────────────────────────
+    def hget(hash, key)
+      return nil unless hash.is_a?(Hash)
+      hash.key?(key) ? hash[key] : hash[key.to_s]
+    end
+
+    def prevention_plan_data
+      @prevention_plan_data ||= begin
+        plan = @data[:prevention_plan]
+        if plan.is_a?(Hash) && (plan[:actions] || plan['actions']).is_a?(Array)
+          plan
+        elsif defined?(NetworkAnalyzer::PreventionPlan)
+          NetworkAnalyzer::PreventionPlan.generate(@data)
+        else
+          { total: 0, actions: [], counts: {}, note: 'Önleme planı modülü yüklü değil.' }
+        end
+      end
+    end
+
+    def prevention_plan_html(context = :findings)
+      plan = prevention_plan_data
+      actions = Array(hget(plan, :actions))
+      total = hget(plan, :total) || actions.length
+      counts = hget(plan, :counts) || {}
+      title = context == :compliance ? 'Konsolide Önleme / Compliance Aksiyon Listesi' : 'Konsolide Önleme / Aksiyon Planı'
+      note = hget(plan, :note) || 'Yalnızca gerçek bulgulardan üretilir; owner ve due_date boş bırakılır.'
+      head = %(<h3>#{h(title)}</h3>) +
+             %(<p class="muted">Toplam #{h(total)} aksiyon · critical #{h(hget(counts, 'critical').to_i)} · high #{h(hget(counts, 'high').to_i)} · medium #{h(hget(counts, 'medium').to_i)} · low #{h(hget(counts, 'low').to_i)} · info #{h(hget(counts, 'info').to_i)} · #{h(note)}</p>)
+      if actions.empty?
+        empty_note = hget(plan, :empty_note) || 'Gerçek bulgu yok; öneri üretilmedi. Bu "güvenli" hükmü değildir.'
+        return head + %(<p class="muted">#{h(empty_note)}</p>)
+      end
+      rows = actions.map do |a|
+        a = a.is_a?(Hash) ? a : {}
+        sla = hget(a, :sla_hours)
+        [sev_badge(hget(a, :severity)), hget(a, :title), hget(a, :target), hget(a, :recommendation),
+         hget(a, :source_module) || hget(a, :source_label),
+         hget(a, :source_timestamp), sla ? "#{sla} saat" : '-',
+         hget(a, :owner).to_s, hget(a, :due_date).to_s]
+      end
+      head + table(['Önem', 'Bulgu', 'Hedef', 'Öneri', 'Kaynak Modül', 'Kaynak Zaman', 'SLA',
+                    'Owner (boş)', 'Due Date (boş)'], rows, empty: 'Öneri yok.')
+    end
+
+    def defense_tests_html
+      html = +''
+
+      load_runs = Array(@data.dig(:tests, :load_harness))
+      load_rows = load_runs.map do |r|
+        stages = Array(hget(r, :stages)).map do |s|
+          "#{hget(s, :concurrency)}x#{hget(s, :duration_sec)}s"
+        end.join(', ')
+        totals = hget(r, :totals) || {}
+        dist = hget(totals, :status_counts) || {}
+        dist_text = dist.is_a?(Hash) ? dist.map { |k, v| "#{k}=#{v}" }.join(' ') : dist.to_s
+        [hget(r, :target) || hget(r, :url), hget(r, :status), stages,
+         hget(totals, :total_requests), hget(totals, :connection_errors), dist_text,
+         hget(r, :protection_detected) ? 'evet' : 'hayır', hget(r, :started_at)]
+      end
+      html << %(<h3>Kontrollü yük testi (ramp)</h3>) +
+              table(['Hedef', 'Durum', 'Aşamalar', 'Toplam istek', 'Bağlantı hatası',
+                     'HTTP durum dağılımı', 'WAF/CAPTCHA tespiti', 'Başlangıç'],
+                    load_rows, empty: 'Kontrollü yük testi kaydı yok.')
+
+      campaigns = Array(@data[:phishing_campaigns])
+      ph_rows = campaigns.flat_map do |c|
+        depts = Array(hget(c, :departments))
+        if depts.empty?
+          rate = hget(c, :click_rate).to_f
+          [[hget(c, :campaign_id), hget(c, :status), '-', hget(c, :delivered),
+            hget(c, :clicked_unique), "#{(rate * 100).round(1)}%", hget(c, :finished_at)]]
+        else
+          depts.map do |d|
+            sent = hget(d, :sent).to_i
+            clicked = hget(d, :clicked_unique).to_i
+            rate = hget(d, :click_rate)
+            rate = sent.positive? ? (clicked.to_f / sent) : 0.0 if rate.nil?
+            [hget(c, :campaign_id), hget(c, :status), hget(d, :department), sent, clicked,
+             "#{(rate.to_f * 100).round(1)}%", hget(c, :finished_at)]
+          end
+        end
+      end
+      html << %(<h3>Farkındalık tatbikatı (phishing) - departman toplamı</h3>) +
+              table(['Kampanya', 'Durum', 'Departman', 'Gönderim', 'Tıklayan', 'Tıklama oranı', 'Bitiş'],
+                    ph_rows, empty: 'Farkındalık tatbikatı kaydı yok.') +
+              %(<p class="muted">Yalnızca departman düzeyinde toplu sonuç raporlanır; bireysel sonuç yoktur, form/parola verisi toplanmaz.</p>)
+
+      audits = Array(@data[:mitm_audits])
+      mitm_rows = audits.map do |a|
+        gw = hget(a, :gateway) || {}
+        dns = hget(a, :dns) || {}
+        [hget(a, :target), hget(a, :audited_at), hget(a, :findings_count),
+         hget(gw, :status), hget(dns, :status),
+         hget(a, :passive_only) ? 'pasif/salt-okunur' : '-']
+      end
+      html << %(<h3>Pasif MITM denetimleri (salt-okunur)</h3>) +
+              table(['Hedef', 'Denetim zamanı', 'Bulgu', 'Gateway durumu', 'DNS durumu', 'Kapsam'],
+                    mitm_rows, empty: 'Pasif MITM denetimi kaydı yok.') +
+              %(<p class="muted">Pasif denetim trafiği değiştirmez/yönlendirmez; yalnızca ARP, gateway/DNS ve HTTPS gözlemleri değerlendirilir.</p>)
+      html
+    end
+
     def filtered_data
       base = {
         network: @data[:network], interface: @data[:interface], gateway: @data[:gateway],
@@ -2154,7 +2270,9 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
         sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
         stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless],
         mfa: @data[:mfa], destroy: @data[:destroy], proxy: @data[:proxy],
-        recon: @data[:recon], attack: @data[:attack]
+        recon: @data[:recon], attack: @data[:attack],
+        phishing_campaigns: @data[:phishing_campaigns], mitm_audits: @data[:mitm_audits],
+        prevention_plan: @data[:prevention_plan]
       }
       map = {
         'summary' => %i[findings vulnerabilities devices security],
@@ -2174,11 +2292,11 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
         'web' => %i[http],
         'webposture' => %i[],
         'vulnerabilities' => %i[vulnerabilities],
-        'findings' => %i[findings],
+        'findings' => %i[findings prevention_plan phishing_campaigns mitm_audits],
         'risk' => %i[],
         'mitre' => %i[],
         'security' => %i[security],
-        'compliance' => %i[compliance compliance_tasks],
+        'compliance' => %i[compliance compliance_tasks prevention_plan],
         'authz' => %i[authz mfa],
         'malware' => %i[malware malware_tasks],
         'files' => %i[],
@@ -2193,7 +2311,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
         'hash' => %i[hash],
         'wireless' => %i[wireless],
         'baseline' => %i[baseline],
-        'tests' => %i[tests],
+        'tests' => %i[tests phishing_campaigns mitm_audits],
         'nmap' => %i[nmap],
         'auxiliary' => %i[auxiliary],
         'payload' => %i[payloads],
@@ -2218,7 +2336,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
       if @data[:evidence].is_a?(Hash)
         selected_evidence = @sections.each_with_object({}) do |section, acc|
           next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap
-                         dns_enum firewall risk mitre cloud nessus threat authz].include?(section)
+                         dns_enum firewall risk mitre cloud nessus threat authz phishing mitm].include?(section)
           acc[section] = sanitize(evidence_for(section))
         end
         out[:evidence] = selected_evidence unless selected_evidence.empty?
@@ -2325,7 +2443,8 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
 
     def test_count
       t = @data[:tests] || {}
-      %i[portscan stress flood exploit remote].sum { |k| Array(t[k]).size }
+      %i[portscan stress flood exploit remote load_harness].sum { |k| Array(t[k]).size } +
+        Array(@data[:phishing_campaigns]).size + Array(@data[:mitm_audits]).size
     end
   end
 end

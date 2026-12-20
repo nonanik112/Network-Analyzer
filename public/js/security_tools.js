@@ -89,6 +89,10 @@
     if (key === 'recon') { window.loadReconStatus?.(); window.loadReconResults?.(); }
     if (key === 'attack') { window.loadAttackStatus?.(); window.loadAttackResults?.(); }
     if (key === 'rehber') window.loadSectionGuide?.();
+    if (key === 'compliance') { window.loadPhishingStatus?.(); window.loadMitmStatus?.(); window.loadPreventionPlan?.(); }
+    if (key === 'findings') window.loadPreventionPlan?.();
+    if (key === 'stress') window.loadLoadHarnessStatus?.();
+    if (key === 'flood') window.loadLoadHarnessStatus?.();
     window.scrollTo(0, 0);
   }
   window.goTab = goTab;
