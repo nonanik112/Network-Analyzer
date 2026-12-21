@@ -118,6 +118,11 @@ assert('attack_panel_controls',
 assert('attack_ui_new_fields',
        attack_js.include?('false_positive_note') && attack_js.include?('tls_configuration_audit') &&
        index.include?('TLS yap') && index.include?('güven düzeyi'))
+assert('attack_recon_tab_autoload',
+       attack_js.include?('[data-tab="attack"]') && attack_js.include?("tab.addEventListener('click'") &&
+       attack_js.include?('setTimeout(function () { window.loadAttackStatus') &&
+       recon_js.include?('[data-tab="recon"]') && recon_js.include?("tab.addEventListener('click'") &&
+       recon_js.include?('setTimeout(function () { window.loadReconStatus'))
 assert('guide_js_hooks', guide_js.include?('window.loadSectionGuide') && guide_js.include?('/api/guide/sections') &&
        guide_js.include?('data-guide-tab') && guide_js.include?('window.goTab'))
 assert('nav_new_tabs',

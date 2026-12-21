@@ -166,8 +166,26 @@
     }
   };
 
-  document.addEventListener('DOMContentLoaded', function () {
+  function bind() {
     var sel = $('attack-action');
     if (sel) sel.addEventListener('change', renderActionInfo);
-  });
+    var tab = document.querySelector('[data-tab="attack"]');
+    if (tab) {
+      tab.addEventListener('click', function () {
+        window.loadAttackStatus?.();
+        window.loadAttackResults?.();
+      });
+    }
+  }
+
+  function initialLoad() {
+    setTimeout(function () { window.loadAttackStatus?.(); window.loadAttackResults?.(); }, 500);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { bind(); initialLoad(); });
+  } else {
+    bind();
+    initialLoad();
+  }
 })();
