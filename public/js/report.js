@@ -90,11 +90,36 @@
     if (!box) return;
     var groups = {};
     SECTIONS.forEach(function (s) {
-      if (!groups[s.group]) groups[s.group] = [];
-      groups[s.group].push(s);
+      var name = s.group || 'Diğer';
+      if (!groups[name]) {
+        groups[name] = {
+          name: name,
+          order: typeof s.group_order === 'number' ? s.group_order : 999,
+          kind: s.group_kind || 'general',
+          note: s.group_note || '',
+          items: []
+        };
+      }
+      if (typeof s.group_order === 'number' && s.group_order < groups[name].order) {
+        groups[name].order = s.group_order;
+      }
+      if (!groups[name].note && s.group_note) groups[name].note = s.group_note;
+      groups[name].items.push(s);
     });
-    box.innerHTML = Object.keys(groups).map(function (g) {
-      var items = groups[g].map(function (s) {
+    var ordered = Object.keys(groups).map(function (g) { return groups[g]; }).sort(function (a, b) {
+      return a.order - b.order || a.name.localeCompare(b.name);
+    });
+    var hasPassive = ordered.some(function (g) { return g.kind === 'passive'; });
+    var hasActive = ordered.some(function (g) { return g.kind === 'active'; });
+    var splitNote = '';
+    if (hasPassive || hasActive) {
+      splitNote = '<div class="report-split-note" data-customer-report-split="true">' +
+        '<b>Müşteri raporu ayrımı:</b> Pasif Keşif / Doğrulama salt-okunur gözlem ve zararsız doğrulama ' +
+        'kayıtlarıdır; Aktif Saldırı / Yük Testleri yalnızca açık onay + yazılı yetki kapsamında çalıştırılmış ' +
+        'exploit, payload, terminal ve yük testi kayıtlarını içerir.</div>';
+    }
+    box.innerHTML = splitNote + ordered.map(function (g) {
+      var items = g.items.map(function (s) {
         var count = s.count || 0;
         var always = s.key === 'summary' || s.key === 'methodology';
         var meta = always
@@ -106,7 +131,12 @@
           '<input type="checkbox" data-sec="' + esc(s.key) + '"> ' +
           '<span class="report-sec-label">' + esc(s.label) + '</span>' + meta + '</label>';
       }).join('');
-      return '<div class="report-group"><h4>' + esc(g) + '</h4>' + items + '</div>';
+      var badge = g.kind === 'passive'
+        ? '<span class="report-group-kind passive">PASİF</span>'
+        : (g.kind === 'active' ? '<span class="report-group-kind active">AKTİF</span>' : '');
+      var note = g.note ? '<div class="report-group-note">' + esc(g.note) + '</div>' : '';
+      return '<div class="report-group' + (g.kind === 'passive' || g.kind === 'active' ? ' ' + esc(g.kind) : '') +
+        '" data-group-kind="' + esc(g.kind) + '"><h4>' + badge + esc(g.name) + '</h4>' + note + items + '</div>';
     }).join('');
     box.querySelectorAll('input[data-sec]').forEach(function (cb) {
       cb.addEventListener('change', function () { markCustom(); updateCount(); });
@@ -183,7 +213,8 @@
     var payload = {
       format: ($('report-format') || {}).value || 'html',
       // Otomatik modda sunucu yalnızca gerçek veri üretmiş bölümleri seçer.
-      // Elle seçimde gönderilen liste esas alınır; boş bölümler yine atılır.
+      // Elle seçimde gönderilen liste esas alınır; veri üretmemiş bölümler
+      // varsayılan olarak rapora eklenmez.
       scope: auto ? 'available' : (currentPreset === 'custom' ? 'custom' : currentPreset),
       sections: auto ? [] : secs,
       meta: {
@@ -239,7 +270,7 @@
     try {
       var r = await fetch(current.download_url);
       var text = await r.text();
-      if (current.format === 'json') {
+      if (current.format === 'json' || current.format === 'terminal') {
         wrap.innerHTML = '<pre style="margin:0;padding:12px;max-height:560px;overflow:auto;background:#0d1117;color:#c9d1d9;font-size:11px;white-space:pre-wrap"></pre>';
         wrap.querySelector('pre').textContent = text;
       } else if (current.format === 'pdf') {

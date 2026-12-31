@@ -11,6 +11,8 @@
 # Linux  : nmcli dev wifi list
 
 require 'time'
+require 'open3'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   module WirelessScan
@@ -60,17 +62,24 @@ module NetworkAnalyzer
     def read_networks(platform)
       case platform
       when :windows
-        out = `netsh wlan show networks mode=bssid 2>nul`.to_s
+        info = NetworkAnalyzer::ExecutableFinder.probe('netsh')
+        return [nil, 'netsh_unavailable'] unless info[:available]
+        out, _err, st = Open3.capture3(info[:path], 'wlan', 'show', 'networks', 'mode=bssid')
+        return [nil, 'netsh_unavailable'] unless st.success?
         return [out, 'netsh wlan show networks'] unless out.strip.empty?
         [nil, 'netsh_unavailable']
       when :macos
         airport = '/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport'
-        return [nil, 'airport_unavailable'] unless File.executable?(airport)
-        out = `"#{airport}" -s 2>/dev/null`.to_s
+        info = NetworkAnalyzer::ExecutableFinder.probe_path(airport)
+        return [nil, 'airport_unavailable'] unless info[:available]
+        out, _err, st = Open3.capture3(info[:path], '-s')
+        return [nil, 'airport_unavailable'] unless st.success?
         [out, 'airport -s']
       else
-        out = `nmcli -t -f SSID,BSSID,SIGNAL,SECURITY dev wifi list 2>/dev/null`.to_s
-        return [nil, 'nmcli_unavailable'] unless $?.success?
+        info = NetworkAnalyzer::ExecutableFinder.probe('nmcli')
+        return [nil, 'nmcli_unavailable'] unless info[:available]
+        out, _err, st = Open3.capture3(info[:path], '-t', '-f', 'SSID,BSSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list')
+        return [nil, 'nmcli_unavailable'] unless st.success?
         [out, 'nmcli dev wifi list']
       end
     rescue
@@ -78,7 +87,10 @@ module NetworkAnalyzer
     end
 
     def read_interfaces
-      `netsh wlan show interfaces 2>nul`.to_s
+      info = NetworkAnalyzer::ExecutableFinder.probe('netsh')
+      return '' unless info[:available]
+      out, _err, st = Open3.capture3(info[:path], 'wlan', 'show', 'interfaces')
+      st.success? ? out.to_s : ''
     rescue
       ''
     end

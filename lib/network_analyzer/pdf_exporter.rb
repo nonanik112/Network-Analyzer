@@ -103,11 +103,11 @@ module NetworkAnalyzer
       end
 
       def find_chromium
-        NetworkAnalyzer::ExecutableFinder.find(*CHROMIUM_NAMES, extra: CHROMIUM_PATHS)
+        NetworkAnalyzer::ExecutableFinder.verified_path(*CHROMIUM_NAMES, extra: CHROMIUM_PATHS)
       end
 
       def find_wkhtmltopdf
-        NetworkAnalyzer::ExecutableFinder.find(*WKHTMLTOPDF_NAMES, extra: WKHTMLTOPDF_PATHS)
+        NetworkAnalyzer::ExecutableFinder.verified_path(*WKHTMLTOPDF_NAMES, extra: WKHTMLTOPDF_PATHS)
       end
 
       private

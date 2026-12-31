@@ -358,14 +358,84 @@ stop_thread.join(4.0)
 elapsed = Time.now - started
 snap = stop_runner.snapshot
 assert('emergency_stop_prioritized',
-       emergency[:status] == 'stop_requested' && emergency[:stopped].include?('run-stop-1') &&
+       emergency[:status] == 'stopped' && emergency[:stopped].include?('run-stop-1') &&
        emergency[:count] >= 1 && emergency[:simulated] == false, emergency.inspect)
 assert('emergency_stop_cancels_quickly',
        !stop_thread.alive? && snap[:status] == 'cancelled' &&
-       snap[:stopped_reason] == 'emergency_stop' && elapsed < 3.0,
+       snap[:stopped_reason] == 'emergency_stop' && elapsed < 1.0,
        "elapsed=#{elapsed.round(2)} status=#{snap[:status]} reason=#{snap[:stopped_reason]}")
 assert('emergency_stop_no_runner_error', snap[:run_id] == 'run-stop-1' &&
        snap[:elapsed_sec].to_f < 5.0)
+
+# -- Acil durdurma: yanıt vermeyen (bloklu okuma) uçta da hızlı iptal --------
+hang_server = StubHttpServer.new do |_path|
+  sleep 6
+  [200, { 'Content-Type' => 'text/plain' }, 'geç']
+end
+begin
+  hang_pre = LH.preflight(
+    url: "http://127.0.0.1:#{hang_server.port}/", stages: [1], stage_duration_sec: 10,
+    consent: true, authorized: true, scope_check: ALLOW,
+    allowlist: allow_for(max_rps: 50, max_concurrency: 2, max_stage_duration_sec: 10,
+                         max_total_duration_sec: 10)
+  )
+  hang_pre = hang_pre.merge(stages: [{ concurrency: 1, duration_sec: 10 }], max_rps: 50)
+  hang_runner = LH.build_runner(preflight: hang_pre, run_id: 'run-stop-hang')
+  LH.register_runner(hang_runner)
+  hang_thread = Thread.new { hang_runner.run }
+  wait_until = Time.now + 2.0
+  sleep 0.02 until hang_server.requests.any? || Time.now >= wait_until
+  assert('emergency_stop_hanging_request_started', hang_server.requests.any?)
+  emergency_hang = LH.emergency_stop
+  started = Time.now
+  hang_thread.join(2.0)
+  elapsed = Time.now - started
+  hang_snap = hang_runner.snapshot
+  requests_at_cancel = hang_server.requests.length
+  sleep 0.25
+  assert('emergency_stop_hanging_request_cancels_quickly',
+         emergency_hang[:stopped].include?('run-stop-hang') && !hang_thread.alive? &&
+         hang_snap[:status] == 'cancelled' &&
+         hang_snap[:stopped_reason] == 'emergency_stop' && elapsed < 1.0,
+         "elapsed=#{elapsed.round(2)} status=#{hang_snap[:status]} reason=#{hang_snap[:stopped_reason]}")
+  assert('emergency_stop_no_new_requests_after_cancel',
+         hang_server.requests.length == requests_at_cancel,
+         "before=#{requests_at_cancel} after=#{hang_server.requests.length}")
+ensure
+  hang_server.stop
+end
+
+# -- stop_run aynı hızlı iptal garantisini tek koşu için de sağlar -----------
+hang_server2 = StubHttpServer.new do |_path|
+  sleep 6
+  [200, { 'Content-Type' => 'text/plain' }, 'geç']
+end
+begin
+  single_pre = LH.preflight(
+    url: "http://127.0.0.1:#{hang_server2.port}/", stages: [1], stage_duration_sec: 10,
+    consent: true, authorized: true, scope_check: ALLOW,
+    allowlist: allow_for(max_rps: 50, max_concurrency: 2, max_stage_duration_sec: 10,
+                         max_total_duration_sec: 10)
+  )
+  single_pre = single_pre.merge(stages: [{ concurrency: 1, duration_sec: 10 }], max_rps: 50)
+  single_runner = LH.build_runner(preflight: single_pre, run_id: 'run-stop-single')
+  LH.register_runner(single_runner)
+  single_thread = Thread.new { single_runner.run }
+  wait_until = Time.now + 2.0
+  sleep 0.02 until hang_server2.requests.any? || Time.now >= wait_until
+  stop_result = LH.stop_run('run-stop-single')
+  started = Time.now
+  single_thread.join(2.0)
+  elapsed = Time.now - started
+  single_snap = single_runner.snapshot
+  assert('stop_run_cancels_quickly',
+         stop_result[:status] == 'stop_requested' && !single_thread.alive? &&
+         single_snap[:status] == 'cancelled' &&
+         single_snap[:stopped_reason] == 'operator_emergency_stop' && elapsed < 1.0,
+         "elapsed=#{elapsed.round(2)} status=#{single_snap[:status]} reason=#{single_snap[:stopped_reason]}")
+ensure
+  hang_server2.stop
+end
 
 # -- Prometheus/Grafana metrik okuma (yerel stub, allowlist) -----------------
 metrics_server = StubHttpServer.new do |path|
@@ -422,6 +492,57 @@ ensure
   corr_server.stop
   LH.reset!
 end
+
+# -- Sıfır istek / yanıtsız bağlantı hatası "completed" sayılmaz -----------
+closed_pre = preflight_for(1, stages: [1], duration: 3,
+                           allow: allow_for(max_rps: 20, max_concurrency: 2,
+                                            max_stage_duration_sec: 4, max_total_duration_sec: 6))
+closed_runner = LH.build_runner(preflight: closed_pre, run_id: 'run-closed-1')
+LH.register_runner(closed_runner)
+closed_result = closed_runner.run
+assert('closed_port_not_completed',
+       closed_result[:status] == 'failed' && closed_result[:reason] == 'no_http_responses' &&
+       closed_result[:error].to_s.include?('bağlantı hatası') &&
+       closed_result[:totals][:total_requests].to_i.positive? &&
+       closed_result[:totals][:responses].to_i.zero? &&
+       closed_result[:totals][:connection_errors].to_i == closed_result[:totals][:total_requests].to_i &&
+       closed_result[:stages].first[:status] == 'failed' &&
+       !closed_result[:note].to_s.include?('Tüm aşamalar') &&
+       closed_result[:simulated] == false,
+       closed_result.slice(:status, :reason, :totals, :note).inspect)
+assert('closed_port_not_evidence',
+       NetworkAnalyzer::EvidenceStore.recordable_result?(closed_result) == false,
+       closed_result.slice(:status, :reason).inspect)
+closed_snap = closed_runner.snapshot
+assert('closed_port_snapshot_failure_fields',
+       closed_snap[:status] == 'failed' && closed_snap[:reason] == 'no_http_responses' &&
+       closed_snap[:error].to_s.include?('bağlantı hatası') &&
+       closed_snap[:note].to_s.include?('tamamlanmış sayılmadı') &&
+       closed_snap[:totals][:connection_errors].to_i.positive?,
+       closed_snap.slice(:status, :reason, :error, :note).inspect)
+
+zero_pre = preflight_for(1, stages: [1], duration: 1,
+                         allow: allow_for(max_rps: 20, max_concurrency: 2,
+                                          max_stage_duration_sec: 2, max_total_duration_sec: 4))
+zero_pre = zero_pre.merge(stages: [{ concurrency: 1, duration_sec: 0 }], max_rps: 20)
+zero_runner = LH.build_runner(preflight: zero_pre, run_id: 'run-zero-1')
+LH.register_runner(zero_runner)
+zero_result = zero_runner.run
+assert('zero_requests_not_completed',
+       zero_result[:status] == 'failed' && zero_result[:reason] == 'no_requests_attempted' &&
+       zero_result[:totals][:total_requests].to_i.zero? &&
+       zero_result[:totals][:responses].to_i.zero? &&
+       zero_result[:totals][:connection_errors].to_i.zero? &&
+       zero_result[:stages].first[:status] == 'failed' &&
+       zero_result[:note].to_s.include?('tamamlanmış sayılmadı') &&
+       NetworkAnalyzer::EvidenceStore.recordable_result?(zero_result) == false,
+       zero_result.slice(:status, :reason, :totals, :note).inspect)
+zero_snap = zero_runner.snapshot
+assert('zero_requests_snapshot_failure_fields',
+       zero_snap[:status] == 'failed' && zero_snap[:reason] == 'no_requests_attempted' &&
+       zero_snap[:totals][:total_requests].to_i.zero?,
+       zero_snap.slice(:status, :reason, :totals).inspect)
+LH.reset!
 
 puts "FAILS=#{$fails}"
 exit($fails.zero? ? 0 : 1)

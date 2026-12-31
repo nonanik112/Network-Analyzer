@@ -72,6 +72,26 @@ task :test_file_analyzer do
   ruby "test/file_analyzer_test.rb"
 end
 
+desc "Run passive CVE engine tests (SQLite/JSON fallback)"
+task :test_cve_engine do
+  ruby "test/cve_engine_test.rb"
+end
+
+desc "Run malware/IOC static analysis and reputation tests"
+task :test_malware_ioc do
+  ruby "test/malware_ioc_scanner_test.rb"
+end
+
+desc "Run CAPEv2 dynamic analysis client tests (loopback stub)"
+task :test_cape do
+  ruby "test/cape_client_test.rb"
+end
+
+desc "Run Monitor Security Score weight policy tests"
+task :test_monitor_score do
+  ruby "test/monitor_score_test.rb"
+end
+
 desc "Run ReconBase read-only discovery base tests"
 task :test_recon_base do
   ruby "test/recon_base_test.rb"
@@ -110,6 +130,11 @@ end
 desc "Run controlled load harness tests"
 task :test_load_harness do
   ruby "test/load_harness_test.rb"
+end
+
+desc "Run legacy stress removal and RAMP zero-request safety tests"
+task :test_stress_legacy do
+  ruby "test/stress_legacy_removal_test.rb"
 end
 
 desc "Run passive MITM audit tests"

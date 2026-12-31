@@ -23,7 +23,8 @@ module NetworkAnalyzer
       'local_compliance_audit' => 'Yerel salt-okunur OS politika denetimi',
       'credentialed_patch_audit' => 'Gerçek credentialed paket/KB denetimi (SSH)',
       'nessus_import' => 'Nessus .nessus dosyası içe aktarma (canlı doğrulanmadı)',
-      'shannon' => 'Shannon AI pentester harici ajan (SARIF)'
+      'shannon' => 'Shannon AI pentester harici ajan (SARIF)',
+      'attack_base' => 'AttackBase — Vuln aktif doğrulama (zararsız, confirmed)'
     }.freeze
 
     def self.sources
@@ -124,7 +125,8 @@ module NetworkAnalyzer
         port: attrs[:port].to_i, service: nil, severity: normalize_severity(attrs[:severity]),
         category: attrs[:category].to_s, cve: nil, cvss_score: attrs[:cvss_score],
         description: nil, remediation: nil, evidence: nil, sources: [],
-        verified: false, verification: nil, observed_at: nil, note: nil
+        verified: false, verification: nil, confidence: (attrs[:confidence] || 'unknown').to_s,
+        observed_at: nil, note: nil
       }
     end
 
@@ -145,7 +147,7 @@ module NetworkAnalyzer
       finding[:titles] << title unless finding[:titles].include?(title)
 
       finding[:port] = port if finding[:port].to_i.zero? && port.positive?
-      %i[service description remediation cvss_score verification observed_at note category].each do |field|
+      %i[service description remediation cvss_score verification observed_at note category confidence].each do |field|
         value = attrs[field]
         next if value.nil? || value.to_s.strip.empty?
         finding[field] = value.is_a?(String) ? clean(value) : value
@@ -373,6 +375,28 @@ module NetworkAnalyzer
       count
     end
 
+    def self.from_vuln_verifications(index, state)
+      count = 0
+      Array(state[:vuln_verifications]).each do |verification|
+        next unless verification.is_a?(Hash)
+        next unless verification[:status].to_s == 'completed'
+        target = result_target(verification)
+        next if target.empty?
+        Array(verification[:findings]).each do |f|
+          next unless f.is_a?(Hash)
+          add(index, f.merge(
+            target: f[:target] || target,
+            source: f[:source] || 'attack_base',
+            confidence: f[:confidence] || 'confirmed',
+            verified: true,
+            observed_at: f[:observed_at] || verification[:recorded_at]
+          ))
+          count += 1
+        end
+      end
+      count
+    end
+
     def self.from_impact(index, result)
       return 0 unless active?(result)
       return 0 unless result[:verified] == true && result[:simulated] != true
@@ -418,6 +442,7 @@ module NetworkAnalyzer
       (state[:deep_results] || {}).each_value { |r| from_deep(index, r) }
       (state[:tool_results] || {}).each_value { |r| from_tools(index, r) }
       (state[:impact_results] || {}).each_value { |r| from_impact(index, r) }
+      from_vuln_verifications(index, state)
 
       findings = index.values.sort_by do |f|
         [-RANK[f[:severity]].to_i, clean(f[:target]).downcase, f[:port].to_i, clean(f[:title]).downcase]

@@ -18,6 +18,7 @@ require 'tmpdir'
 require 'securerandom'
 require 'time'
 require 'rbconfig'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   module SastAuditEngine
@@ -312,65 +313,66 @@ module NetworkAnalyzer
       # ------------------------- HELPERS -------------------------
 
       def tool_version(name, base_cmd, gem_name: nil, exe: nil)
-        launchers = candidate_launchers(base_cmd, gem_name: gem_name, exe: exe || name)
+        names = Array(base_cmd).map(&:to_s).reject(&:empty?)
+        names = [name.to_s] if names.empty?
+        exe_name = (exe || names.first).to_s
+        extra = gem_bin_candidates(exe_name)
+        info = NetworkAnalyzer::ExecutableFinder.probe(*names.uniq, extra: extra)
         attempts = []
-        launchers.uniq.first(12).each do |launcher|
-          test_cmd = Array(launcher) + ['--version']
-          out, err, status, timed_out = capture(test_cmd, cwd: ROOT, timeout: 20)
-          ok = status&.success? && !timed_out
-          text = normalize_text(out).lines.map(&:strip).reject(&:empty?).first.to_s
+        unless info[:available]
           attempts << {
-            command: test_cmd,
-            ok: ok,
-            exitstatus: status.respond_to?(:exitstatus) ? status.exitstatus : nil,
-            stdout: safe_text(text, 160),
-            stderr: safe_text(normalize_text(err), 240)
+            probe: 'ExecutableFinder.probe',
+            ok: false,
+            reason: safe_text(info[:reason], 160),
+            rejected_path: safe_text(info[:rejected_path], 260),
+            diagnostics: Array(info[:diagnostics]).first(4).map do |d|
+              { args: d[:args], reason: d[:reason], output: safe_text(d[:output_excerpt], 200) }
+            end
           }
-          next unless ok
           return {
-            name: name, installed: true, version: safe_text(text, 120),
-            simulated: false, launcher: Array(launcher), command: test_cmd,
-            attempts: attempts
+            name: name, installed: false, simulated: false, launcher: nil,
+            attempts: attempts, reason: info[:reason]
           }
         end
-        { name: name, installed: false, simulated: false, launcher: nil, attempts: attempts }
+
+        launcher = launcher_for_verified_path(info[:path])
+        test_cmd = launcher + ['--version']
+        attempts << {
+          probe: 'ExecutableFinder.probe',
+          command: test_cmd,
+          ok: true,
+          exitstatus: info[:exit_code],
+          stdout: safe_text(info[:version_line] || info[:version], 160),
+          stderr: ''
+        }
+        {
+          name: name, installed: true,
+          version: safe_text(info[:version_line] || info[:version], 120),
+          simulated: false, launcher: launcher, command: test_cmd,
+          attempts: attempts, verified_by: 'ExecutableFinder.probe',
+          probe_args: info[:probe_args]
+        }
       rescue => e
         { name: name, installed: false, simulated: false, reason: e.class.to_s,
           message: safe_text(e.message, 240), launcher: nil, attempts: [] }
       end
 
-      def candidate_launchers(base_cmd, gem_name: nil, exe: nil)
-        base = Array(base_cmd).map(&:to_s)
-        name = exe || File.basename(base.first.to_s)
-        cands = [base]
-
-        resolved = resolve_windows_command(base)
-        cands << resolved if resolved && resolved != base
-
-        if windows?
-          cmd_exe = File.join(ENV['SystemRoot'] || ENV['WINDIR'] || 'C:\\Windows', 'System32', 'cmd.exe')
-          if File.file?(cmd_exe)
-            cands << [cmd_exe, '/c'] + resolved
-            cands << [cmd_exe, '/c'] + base if resolved == base
-          end
+      def gem_bin_candidates(exe_name)
+        dirs = []
+        dirs << RbConfig::CONFIG['bindir'].to_s
+        begin
+          dirs << Gem.bindir.to_s if defined?(Gem) && Gem.respond_to?(:bindir)
+        rescue StandardError
+          nil
         end
+        dirs << File.join(RbConfig::CONFIG['prefix'].to_s, 'bin')
+        dirs.map(&:to_s).reject(&:empty?).uniq.map { |d| File.join(d, exe_name) }
+      end
 
-        if defined?(Gem) && gem_name
-          begin
-            spec = Gem::Specification.find_by_name(gem_name)
-            bin = spec.bin_file(name)
-            cands << [RbConfig.ruby, bin] if bin && File.file?(bin)
-          rescue StandardError, LoadError
-            nil
-          end
-        end
-
-        # Last resort: ruby -S (uses PATH/gem bin)
-        cands << [RbConfig.ruby, '-S', name]
-
-        cands.map { |c| Array(c).map(&:to_s) }.uniq
-      rescue StandardError, LoadError
-        [Array(base_cmd).map(&:to_s)]
+      def launcher_for_verified_path(path)
+        path = path.to_s
+        return [RbConfig.ruby, path] if windows? && File.extname(path).downcase == '.rb'
+        [path]
       end
 
       def capture(cmd, cwd:, timeout: CMD_TIMEOUT)
@@ -419,53 +421,6 @@ module NetworkAnalyzer
 
       def windows?
         !!(RbConfig::CONFIG['host_os'].to_s =~ /mswin|mingw|cygwin/i)
-      end
-
-      def resolve_windows_command(cmd)
-        return cmd unless windows?
-        cmd = Array(cmd).map(&:to_s)
-        exe = cmd.first.to_s
-        return cmd if exe.empty? || exe.include?('/') || exe.include?('\\')
-
-        if exe.end_with?('.cmd', '.bat', '.exe')
-          return cmd if File.file?(exe)
-        end
-
-        candidates = []
-        where_exe = File.join(ENV['SystemRoot'] || ENV['WINDIR'] || 'C:\\Windows', 'System32', 'where.exe')
-        if File.file?(where_exe)
-          begin
-            out, _err, st = Open3.capture3(where_exe, exe)
-            if st.success?
-              normalize_text(out).lines.map(&:strip).each do |l|
-                candidates << l if l.end_with?('.cmd', '.bat', '.exe') && File.file?(l)
-              end
-            end
-          rescue StandardError
-            nil
-          end
-        end
-
-        bindirs = []
-        bindirs << RbConfig::CONFIG['bindir'].to_s
-        begin
-          bindirs << Gem.bindir if defined?(Gem) && Gem.respond_to?(:bindir)
-        rescue StandardError
-          nil
-        end
-        bindirs << File.join(RbConfig::CONFIG['prefix'].to_s, 'bin')
-        bindirs.select! { |d| !d.empty? && Dir.exist?(d) }
-        bindirs.uniq.each do |dir|
-          %w[.cmd .bat .exe].each do |ext|
-            p = File.join(dir, "#{exe}#{ext}")
-            candidates << p if File.file?(p)
-          end
-        end
-
-        cand = candidates.find { |p| p.end_with?('.cmd', '.bat') } || candidates.first
-        cand ? [cand] + cmd[1..] : cmd
-      rescue
-        cmd
       end
 
       def terminate_process(pid)

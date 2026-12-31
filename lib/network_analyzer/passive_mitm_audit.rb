@@ -23,6 +23,7 @@ require 'openssl'
 require 'net/http'
 require 'timeout'
 require 'open3'
+require_relative 'executable_finder'
 require 'securerandom'
 
 module NetworkAnalyzer
@@ -189,8 +190,8 @@ module NetworkAnalyzer
       def read_arp_text
         cmd = if Gem.win_platform?
                 ['arp', '-a']
-              elsif system('which', 'ip', out: File::NULL, err: File::NULL)
-                ['ip', 'neigh', 'show']
+              elsif (ip_info = NetworkAnalyzer::ExecutableFinder.probe('ip'))[:available]
+                [ip_info[:path], 'neigh', 'show']
               else
                 ['arp', '-an']
               end
@@ -232,8 +233,11 @@ module NetworkAnalyzer
           source = 'route_get_default_resolv_conf'
         else
           begin
-            out, _err, _st = Timeout.timeout(8) { Open3.capture3('ip', 'route', 'show', 'default') }
-            gateway = out.to_s[/default\s+via\s+(\S+)/, 1]
+            ip_info = NetworkAnalyzer::ExecutableFinder.probe('ip')
+            if ip_info[:available]
+              out, _err, _st = Timeout.timeout(8) { Open3.capture3(ip_info[:path], 'route', 'show', 'default') }
+              gateway = out.to_s[/default\s+via\s+(\S+)/, 1]
+            end
           rescue
             gateway = nil
           end

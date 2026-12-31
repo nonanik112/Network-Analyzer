@@ -3,6 +3,7 @@
 # dönmeli ve rapora kanıt olmamalı; en az bir dosya okunduysa kısmi başarı
 # korunmalı. Ağa çıkmaz.
 require 'fileutils'
+ENV['NETANALYZER_IOC_ONLINE'] = '0' if ENV['NETANALYZER_IOC_ONLINE'].to_s.strip.empty?
 require_relative '../lib/network_analyzer/file_analyzer'
 require_relative '../lib/network_analyzer/evidence_store'
 

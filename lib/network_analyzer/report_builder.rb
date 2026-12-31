@@ -17,12 +17,12 @@ module NetworkAnalyzer
       'network'         => { label: 'Ağ & Arayüz',               group: 'Ağ' },
       'devices'         => { label: 'Cihaz Envanteri',           group: 'Ağ' },
       'ports'           => { label: 'Port & Servisler',          group: 'Ağ' },
-      'nmap'            => { label: 'Nmap Taramaları',           group: 'Testler' },
-      'auxiliary'       => { label: 'Auxiliary Modülleri',       group: 'Testler' },
-      'payload'         => { label: 'Payload Üretimi (msfvenom)', group: 'Testler' },
-      'terminal'        => { label: 'Terminal Oturumu (Komut Geçmişi)', group: 'Testler' },
-      'tool_runs'       => { label: 'Araç Çalıştırmaları (nmap/nuclei/masscan/testssl)', group: 'Testler' },
-      'deep'            => { label: 'Derin Doğrulama (HTTP/TLS/SMB/FTP)', group: 'Testler' },
+      'nmap'            => { label: 'Nmap Taramaları',           group: 'Pasif Keşif / Doğrulama' },
+      'auxiliary'       => { label: 'Auxiliary Modülleri',       group: 'Pasif Keşif / Doğrulama' },
+      'payload'         => { label: 'Payload Üretimi (msfvenom)', group: 'Aktif Saldırı / Yük Testleri' },
+      'terminal'        => { label: 'Terminal Oturumu (Komut Geçmişi)', group: 'Aktif Saldırı / Yük Testleri' },
+      'tool_runs'       => { label: 'Araç Çalıştırmaları (nmap/nuclei/masscan/testssl)', group: 'Aktif Saldırı / Yük Testleri' },
+      'deep'            => { label: 'Derin Doğrulama (HTTP/TLS/SMB/FTP)', group: 'Pasif Keşif / Doğrulama' },
       'threat'          => { label: 'Tehdit İstihbaratı (Threat Check)', group: 'Güvenlik' },
       'cve'             => { label: 'CVE Eşleştirme',            group: 'Güvenlik' },
       'honeypot'        => { label: 'Honeypot Tespiti',          group: 'Güvenlik' },
@@ -51,17 +51,17 @@ module NetworkAnalyzer
       'osint'           => { label: 'OSINT / Maruziyet',         group: 'OSINT' },
       'osinthunter'     => { label: 'OsintHunter Sonuçları',     group: 'OSINT' },
       'sniffnet'        => { label: 'Sniffnet / Yerel Trafik',   group: 'Ağ' },
-      'remoteadmin'     => { label: 'Remote Admin Yüzeyi',       group: 'Testler' },
-      'xss'             => { label: 'XSS Yansıma Testi',         group: 'Testler' },
-      'stego'           => { label: 'Steganografi Analizi',      group: 'Testler' },
-      'hash'            => { label: 'Hash Çözümleme',            group: 'Testler' },
-      'wireless'        => { label: 'Kablosuz Tarama',           group: 'Testler' },
+      'remoteadmin'     => { label: 'Remote Admin Yüzeyi',       group: 'Pasif Keşif / Doğrulama' },
+      'xss'             => { label: 'XSS Yansıma Testi',         group: 'Pasif Keşif / Doğrulama' },
+      'stego'           => { label: 'Steganografi Analizi',      group: 'Pasif Keşif / Doğrulama' },
+      'hash'            => { label: 'Hash Çözümleme',            group: 'Pasif Keşif / Doğrulama' },
+      'wireless'        => { label: 'Kablosuz Tarama',           group: 'Pasif Keşif / Doğrulama' },
       'baseline'        => { label: 'Baseline / Değişiklikler',  group: 'Ağ' },
-      'tests'           => { label: 'Saldırı / Yük Testleri',    group: 'Testler' },
-      'exploit'         => { label: 'Sömürü / Exploit',          group: 'Testler' },
-      'impact'          => { label: 'Etki Doğrulama',            group: 'Testler' },
-      'dr'              => { label: 'Dayanıklılık / DR',         group: 'Testler' },
-      'nessus'          => { label: 'Nessus Benzeri Tarama',     group: 'Testler' },
+      'tests'           => { label: 'Saldırı / Yük Testleri',    group: 'Aktif Saldırı / Yük Testleri' },
+      'exploit'         => { label: 'Sömürü / Exploit',          group: 'Aktif Saldırı / Yük Testleri' },
+      'impact'          => { label: 'Etki Doğrulama',            group: 'Aktif Saldırı / Yük Testleri' },
+      'dr'              => { label: 'Dayanıklılık / DR',         group: 'Pasif Keşif / Doğrulama' },
+      'nessus'          => { label: 'Nessus Benzeri Tarama',     group: 'Pasif Keşif / Doğrulama' },
       'tools'           => { label: 'Araç Durumu',               group: 'Sistem' },
       'pentest'         => { label: 'Pentest Durumu',            group: 'Sistem' },
       'logs'            => { label: 'Olay Kayıtları',            group: 'Sistem' }
@@ -111,8 +111,49 @@ module NetworkAnalyzer
     # Her zaman mevcut olan, "çalıştırma" gerektirmeyen rapor bölümleri.
     GENERATED_SECTIONS = %w[summary methodology].freeze
 
+    PASSIVE_TEST_GROUP = 'Pasif Keşif / Doğrulama'
+    ACTIVE_TEST_GROUP = 'Aktif Saldırı / Yük Testleri'
+    GROUP_ORDER = [
+      'Genel', 'Ağ', 'Web', 'Güvenlik', 'Varlık', 'OSINT',
+      PASSIVE_TEST_GROUP, ACTIVE_TEST_GROUP, 'Sistem'
+    ].freeze
+    GROUP_NOTES = {
+      PASSIVE_TEST_GROUP =>
+        'Müşteri raporu ayrımı: Pasif keşif ve doğrulama bölümleri salt-okunur gözlem, ' \
+        'servis/port keşfi ve zararsız doğrulama kayıtlarını içerir; exploit, yük veya yıkıcı test çalıştırıldığı anlamına gelmez.',
+      ACTIVE_TEST_GROUP =>
+        'Müşteri raporu ayrımı: Aktif saldırı ve yük testleri yalnızca açık onay + yazılı yetki ' \
+        'kapsamında çalıştırılmış exploit, payload, terminal, yük/DoS ve etki doğrulama kayıtlarını içerir.'
+    }.freeze
+    GROUP_KINDS = {
+      PASSIVE_TEST_GROUP => 'passive',
+      ACTIVE_TEST_GROUP => 'active'
+    }.freeze
+
+    def self.group_meta(name)
+      index = GROUP_ORDER.index(name) || GROUP_ORDER.length
+      {
+        name: name,
+        kind: GROUP_KINDS[name] || 'general',
+        note: GROUP_NOTES[name],
+        order: index
+      }
+    end
+
+    def self.group_list
+      groups = SECTIONS.values.map { |meta| meta[:group] }.uniq
+      groups.sort_by { |name| [GROUP_ORDER.index(name) || GROUP_ORDER.length, name] }
+            .map { |name| group_meta(name) }
+    end
+
     def self.section_list
-      SECTIONS.map { |key, meta| { key: key, label: meta[:label], group: meta[:group] } }
+      SECTIONS.map do |key, meta|
+        gm = group_meta(meta[:group])
+        {
+          key: key, label: meta[:label], group: meta[:group],
+          group_kind: gm[:kind], group_note: gm[:note], group_order: gm[:order]
+        }
+      end
     end
 
     def self.preset_list
@@ -138,6 +179,9 @@ module NetworkAnalyzer
       plan = data[:prevention_plan].is_a?(Hash) ? data[:prevention_plan] : {}
       plan_actions = Array(plan[:actions] || plan['actions']).size
       tests_count = %i[portscan stress flood exploit remote load_harness].sum { |k| Array(tests[k]).size }
+      tests_ev = evidence_count(ev['tests'] || ev[:tests])
+      malware_ev = evidence_count(ev['malware'] || ev[:malware])
+      impact_ev = evidence_count(ev['impact'] || ev[:impact])
       counts = {
         'summary' => 1,
         'methodology' => 1,
@@ -162,7 +206,10 @@ module NetworkAnalyzer
         'security' => data.dig(:security, :score).nil? ? 0 : 1,
         'compliance' => Array(data[:compliance_tasks]).size + plan_actions,
         'authz' => [authz_count(data[:authz]) + Array(data[:mfa]).size, evidence_count(ev['authz'] || ev[:authz])].max,
-        'malware' => Array(data[:malware_tasks]).size,
+        'malware' => [
+          Array(data[:malware_tasks]).size + Array(data[:malware_reputations]).size,
+          malware_ev
+        ].max,
         'files' => evidence_count(ev['files'] || ev[:files]),
         'siem' => evidence_count(ev['siem'] || ev[:siem]),
         'assets' => [assets[:total].to_i, Array(assets[:assets]).size].max,
@@ -175,9 +222,12 @@ module NetworkAnalyzer
         'hash' => Array(data[:hash]).size,
         'wireless' => data[:wireless].is_a?(Hash) ? 1 : 0,
         'baseline' => data[:baseline].is_a?(Hash) ? 1 : 0,
-        'tests' => tests_count + Array(data[:phishing_campaigns]).size + Array(data[:mitm_audits]).size,
-        'nmap' => Array(data[:nmap]).size,
-        'auxiliary' => Array(data[:auxiliary]).size,
+        'tests' => [
+          tests_count + Array(data[:phishing_campaigns]).size + Array(data[:mitm_audits]).size,
+          tests_ev + Array(data[:phishing_campaigns]).size + Array(data[:mitm_audits]).size
+        ].max,
+        'nmap' => Array(data[:nmap]).size + evidence_count(ev['nmap'] || ev[:nmap]),
+        'auxiliary' => auxiliary_union_count(data[:auxiliary], ev['auxiliary'] || ev[:auxiliary]),
         'payload' => Array(data[:payloads]).size,
         'terminal' => Array(data[:terminal]).size,
         'tool_runs' => Array(data[:tool_runs]).size,
@@ -186,8 +236,8 @@ module NetworkAnalyzer
         'cve' => Array(data[:cve]).size,
         'honeypot' => Array(data[:honeypot]).size,
         'exploit' => [evidence_count(ev['exploit'] || ev[:exploit]), Array(tests[:exploit]).size].max,
-        'impact' => Array(data[:impact]).size,
-        'dr' => Array(data[:dr]).size,
+        'impact' => [Array(data[:impact]).size, impact_ev].max,
+        'dr' => Array(data[:dr]).size + evidence_count(ev['dr'] || ev[:dr]),
         'nessus' => evidence_count(ev['nessus'] || ev[:nessus]),
         'tools' => [tool_count(data[:tools]),
                     (data[:proxy].is_a?(Hash) && !data[:proxy].empty?) ? 1 : 0].max,
@@ -225,9 +275,13 @@ module NetworkAnalyzer
 
     def self.collect_vulnerabilities(entry, out)
       return unless entry.is_a?(Hash)
-      list = entry[:vulnerabilities] || entry['vulnerabilities']
-      if list.is_a?(Array)
-        out.concat(list.select { |v| v.is_a?(Hash) })
+      lists = []
+      %w[vulnerabilities findings].each do |key|
+        value = entry[key.to_sym] || entry[key]
+        lists.concat(value.select { |v| v.is_a?(Hash) }) if value.is_a?(Array)
+      end
+      if lists.any?
+        out.concat(lists)
       elsif entry[:title] || entry['title'] || entry[:name] || entry['name'] || entry[:vulnerability]
         out << entry
       end
@@ -245,6 +299,40 @@ module NetworkAnalyzer
       end
     end
 
+    def self.valid_evidence_entries(entries)
+      Array(entries).select do |e|
+        next false unless e.is_a?(Hash)
+        status = (e[:status] || e['status']).to_s.downcase
+        next false if %w[error denied refused blocked unavailable].include?(status)
+        data = e[:data] || e['data']
+        data.is_a?(Hash) && !data.empty?
+      end
+    end
+
+    # Aynı auxiliary çalışması hem STATE[:auxiliary_results] hem de
+    # STATE[:evidence]['auxiliary'] içinde tutulabilir. task_id aynıysa tek
+    # kayıt say; farklı kayıtlar (ör. eski STATE + kalıcı kanıt) korunur.
+    def self.auxiliary_union_count(state_rows, evidence_rows)
+      state = Array(state_rows)
+      evidence = valid_evidence_entries(evidence_rows)
+      ids = lambda do |rows, nested|
+        rows.filter_map do |row|
+          next unless row.is_a?(Hash)
+          data = row[:data] || row['data']
+          id = if nested && data.is_a?(Hash)
+                 data[:task_id] || data['task_id'] || data[:job_id] || data['job_id']
+               else
+                 row[:task_id] || row['task_id'] || row[:job_id] || row['job_id'] ||
+                   (data.is_a?(Hash) ? (data[:task_id] || data['task_id'] || data[:job_id] || data['job_id']) : nil)
+               end
+          text = id.to_s.strip
+          text.empty? ? nil : text
+        end.uniq
+      end
+      overlap = (ids.call(state, false) & ids.call(evidence, true)).size
+      [state.size + evidence.size - overlap, 0].max
+    end
+
     def self.authz_count(authz)
       return 0 unless authz.is_a?(Hash)
       Array(authz[:targets] || authz['targets']).size +
@@ -259,8 +347,15 @@ module NetworkAnalyzer
     def initialize(data, format: :html, sections: nil, scope: 'all', meta: {})
       @data     = data || {}
       @format   = format.to_sym
-      @sections = Array(sections).map(&:to_s) & SECTIONS.keys
-      @sections = SECTIONS.keys if @sections.empty?
+      # sections: nil => tüm bölümler (doğrudan kullanım/geriye uyumluluk).
+      # Açık boş dizi [] => hiçbir bölüm seçilmedi; sessizce tüm bölümlere
+      # genişletilmez. Otomatik seçim yalnızca API rotasında scope=available
+      # ile yapılır.
+      @sections = if sections.nil?
+                    SECTIONS.keys
+                  else
+                    Array(sections).map(&:to_s).uniq & SECTIONS.keys
+                  end
       @scope    = scope.to_s
       @meta     = meta.is_a?(Hash) ? meta : {}
     end
@@ -268,8 +363,17 @@ module NetworkAnalyzer
     def render
       case @format
       when :json then render_json
+      when :terminal, :text, :txt then render_terminal
       else render_html
       end
+    end
+
+    # API yanıtındaki kısa özet; yalnızca seçilen bölümlerin kapsamından
+    # hesaplanır, global cihaz/bulgu istatistiği kullanmaz.
+    def summary_line
+      info = scoped_summary
+      "#{info[:selected_sections]} bölüm seçildi · #{info[:available_sections]}/#{info[:module_sections]} modül kayıtlı · " \
+        "#{info[:finding_count]} birleşik bulgu (#{info[:critical]} kritik, #{info[:high]} yüksek)"
     end
 
     def render_json
@@ -278,8 +382,34 @@ module NetworkAnalyzer
         scope: @scope,
         meta: clean_meta,
         sections: @sections,
+        groups: selected_group_metadata,
+        summary: scoped_summary_public,
         data: filtered_data
       )
+    end
+
+    def render_terminal
+      lines = []
+      lines << report_title
+      lines << "NetAnalyzer Pro · yerel rapor · #{@data[:generated_at] || Time.now.iso8601}"
+      lines << "Kapsam: #{preset_label} · Bölüm: #{@sections.size}"
+      lines << ''
+      lines << 'Müşteri raporu ayrımı: Pasif Keşif / Doğrulama salt-okunur gözlem ve zararsız doğrulama; ' \
+               'Aktif Saldırı / Yük Testleri onaylı/yetkili exploit, payload, terminal ve yük testi kayıtlarıdır.'
+      selected_group_metadata.each do |group|
+        keys = @sections.select { |s| SECTIONS.dig(s, :group) == group[:name] }
+        next if keys.empty?
+        lines << ''
+        lines << "## #{group[:name]}"
+        lines << group[:note].to_s unless group[:note].to_s.empty?
+        keys.each do |key|
+          lines << ''
+          lines << html_to_text(render_section(key))
+        end
+      end
+      lines << ''
+      lines << 'Bu rapor NetAnalyzer Pro tarafından yerel olarak üretildi. Dış servise veri gönderilmedi.'
+      lines.join("\n")
     end
 
     def render_html
@@ -306,6 +436,14 @@ module NetworkAnalyzer
           section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 18px}
           section.card h2{margin:0 0 12px;font-size:17px;border-left:4px solid var(--accent);padding-left:10px}
           section.card h3{font-size:13px;margin:16px 0 8px;color:#334155}
+          .report-group{margin:0 0 26px}
+          .report-group-heading{border-left:5px solid #64748b;padding:8px 0 8px 12px;margin:0 0 12px}
+          .report-group-heading.passive{border-color:#0d9488}
+          .report-group-heading.active{border-color:#b91c1c}
+          .report-group-heading h2{margin:0;font-size:19px}
+          .report-group-heading .group-note{color:#475569;font-size:12px;margin:6px 0 0}
+          .scope-split{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 14px;margin:0 0 20px;font-size:12.5px}
+          .scope-split b{display:block;margin-bottom:4px}
           table{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
           th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
           th{background:#f1f5f9;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#475569}
@@ -335,7 +473,8 @@ module NetworkAnalyzer
             <div><b>Rapor ID</b>#{h(presence(@data[:report_id]))}</div>
           </div>
         </header>
-        #{@sections.map { |s| render_section(s) }.join("\n")}
+        #{scope_split_html}
+        #{render_grouped_sections}
         <footer>
           Bu rapor NetAnalyzer Pro tarafından yerel olarak üretildi. Dış servise veri gönderilmedi.<br>
           Boş bölümler "kayıt yok" olarak işaretlenir; sahte bulgu veya örnek kayıt üretilmez.
@@ -349,6 +488,74 @@ module NetworkAnalyzer
     # ── Bölüm dağıtımı ─────────────────────────────────────────
     def section_availability
       @section_availability ||= self.class.availability(@data)
+    end
+
+    def section_selected?(key)
+      @sections.include?(key.to_s)
+    end
+
+    def selected_module_sections
+      @sections - GENERATED_SECTIONS
+    end
+
+    def selected_group_metadata
+      @selected_group_metadata ||= begin
+        names = @sections.map { |s| SECTIONS.dig(s, :group) }.compact.uniq
+        names.sort_by { |name| [GROUP_ORDER.index(name) || GROUP_ORDER.length, name] }
+             .map { |name| self.class.group_meta(name) }
+      end
+    end
+
+    def scope_split_html
+      return '' unless selected_group_metadata.any? { |g| %w[passive active].include?(g[:kind]) }
+      passive_note = GROUP_NOTES[PASSIVE_TEST_GROUP].to_s.sub(/\AMüşteri raporu ayrımı:\s*/, '')
+      active_note = GROUP_NOTES[ACTIVE_TEST_GROUP].to_s.sub(/\AMüşteri raporu ayrımı:\s*/, '')
+      <<~HTML
+        <div class="scope-split" data-customer-report-split="true">
+          <b>Müşteri raporu ayrımı — Testler iki üst başlıkta sınıflandırılır</b>
+          <div><strong>Pasif Keşif / Doğrulama:</strong> #{h(passive_note)}</div>
+          <div><strong>Aktif Saldırı / Yük Testleri:</strong> #{h(active_note)}</div>
+        </div>
+      HTML
+    end
+
+    def render_grouped_sections
+      html = +''
+      selected_group_metadata.each do |group|
+        keys = @sections.select { |s| SECTIONS.dig(s, :group) == group[:name] }
+        next if keys.empty?
+        css = case group[:kind]
+              when 'passive' then ' passive'
+              when 'active' then ' active'
+              else ''
+              end
+        html << %(<div class="report-group" data-group="#{h(group[:name])}" data-group-kind="#{h(group[:kind])}">)
+        html << %(<div class="report-group-heading#{css}"><h2>#{h(group[:name])}</h2>)
+        if group[:note] && !group[:note].to_s.empty?
+          html << %(<p class="group-note">#{h(group[:note])}</p>)
+        end
+        html << '</div>'
+        keys.each { |key| html << render_section(key) }
+        html << '</div>'
+      end
+      html
+    end
+
+    def html_to_text(html)
+      s = html.to_s.dup
+      s.gsub!(%r{<style[^>]*>.*?</style>}mi, '')
+      s.gsub!(%r{<summary[^>]*>}i, "\n[")
+      s.gsub!(%r{</summary>}i, '] ')
+      s.gsub!(%r{</t[dh]>\s*<t[dh][^>]*>}i, ' | ')
+      s.gsub!(%r{</tr>}i, "\n")
+      s.gsub!(%r{</h[1-6]>}i, "\n")
+      s.gsub!(%r{</p>}i, "\n")
+      s.gsub!(%r{<br\s*/?>}i, "\n")
+      s.gsub!(%r{</(div|details)>}i, "\n")
+      s.gsub!(%r{<[^>]+>}, ' ')
+      text = CGI.unescapeHTML(s)
+      text.each_line.map { |line| line.gsub(/[ \t]+/, ' ').strip }.join("\n")
+          .gsub(/\n{3,}/, "\n\n").strip
     end
 
     def render_section(key)
@@ -416,33 +623,461 @@ module NetworkAnalyzer
               else
                 %(<span class="run empty" title="Bu bölüm için gerçek kayıt yok">çalıştırılmadı · kayıt yok</span>)
               end
-      %(<section class="card" id="sec-#{h(key)}"><h2>#{h(SECTIONS.dig(key, :label) || key)} #{badge}</h2>#{body}</section>)
+      meta_html = ''
+      unless GENERATED_SECTIONS.include?(key)
+        meta_html = record_metadata_html(section_records(key))
+      end
+      %(<section class="card" id="sec-#{h(key)}"><h2>#{h(SECTIONS.dig(key, :label) || key)} #{badge}</h2>#{body}#{meta_html}</section>)
+    end
+
+    FINDING_SECTIONS = %w[
+      findings vulnerabilities threat malware cve honeypot nessus risk webposture
+      dns_hygiene services files pcap firewall siem cloud exploit impact tests
+    ].freeze
+    SEVERITY_ORDER = %w[critical high medium low info].freeze
+    SEVERITY_RANK = { 'critical' => 5, 'high' => 4, 'medium' => 3, 'low' => 2, 'info' => 1 }.freeze
+
+    def severity_from_cvss(score)
+      return 'info' if score.nil? || score.to_s.strip.empty?
+      s = score.to_f
+      if s >= 9.0 then 'critical'
+      elsif s >= 7.0 then 'high'
+      elsif s >= 4.0 then 'medium'
+      elsif s.positive? then 'low'
+      else 'info'
+      end
+    end
+
+    def normalize_severity(value)
+      s = value.to_s.strip.downcase
+      return s if SEVERITY_RANK.key?(s)
+      case s
+      when 'crit', 'kritik' then 'critical'
+      when 'high', 'yüksek', 'yuksek', 'important' then 'high'
+      when 'medium', 'orta', 'moderate' then 'medium'
+      when 'low', 'düşük', 'dusuk' then 'low'
+      when 'info', 'bilgi', 'informational' then 'info'
+      else 'info'
+      end
+    end
+
+    def summary_stats(info)
+      rows = []
+      rows << [Array(@data[:devices]).size, 'Cihaz'] if section_selected?('devices')
+      rows << [port_rows.size, 'Açık port'] if section_selected?('ports')
+      if section_selected?('vulnerabilities')
+        rows << [self.class.vulnerability_items(@data).size, 'Zafiyet kaydı']
+      end
+      if (@sections & FINDING_SECTIONS).any?
+        rows << [info[:finding_count], 'Birleşik bulgu (seçili bölümler)']
+      end
+      if section_selected?('tests')
+        t = @data[:tests].is_a?(Hash) ? @data[:tests] : {}
+        state_count = %i[portscan stress flood exploit remote load_harness].sum { |k| Array(t[k]).size } +
+                      Array(@data[:phishing_campaigns]).size + Array(@data[:mitm_audits]).size
+        ev = @data[:evidence].is_a?(Hash) ? @data[:evidence] : {}
+        ev_count = self.class.evidence_count(ev['tests'] || ev[:tests]) +
+                   self.class.evidence_count(ev['phishing'] || ev[:phishing]) +
+                   self.class.evidence_count(ev['mitm'] || ev[:mitm])
+        rows << [[state_count, ev_count].max, 'Test / görev']
+      end
+      if section_selected?('osint') || section_selected?('osinthunter')
+        rows << [evidence_for('osint').size + Array(@data[:osinthunter]).size, 'OSINT sonucu']
+      end
+      if section_selected?('terminal')
+        rows << [Array(@data[:terminal]).size, 'Terminal komutu']
+      end
+      if section_selected?('malware')
+        rows << [Array(@data[:malware_tasks]).size + Array(@data[:malware_reputations]).size +
+                 evidence_for('malware').size, 'Malware/IOC kaydı']
+      end
+      if section_selected?('impact')
+        rows << [Array(@data[:impact]).size + evidence_for('impact').size, 'Etki doğrulaması']
+      end
+      if section_selected?('authz')
+        rows << [self.class.authz_count(@data[:authz]) + Array(@data[:mfa]).size, 'Yetki / MFA kaydı']
+      end
+      if section_selected?('security')
+        score = @data.dig(:security, :score)
+        rows << [score.nil? ? '—' : score, 'Güvenlik skoru']
+      end
+      rows << [@sections.size, 'Seçili bölüm'] if rows.empty?
+      rows
+    end
+
+    def scoped_summary
+      @scoped_summary ||= begin
+        findings = scoped_findings_list
+        sev_counts = SEVERITY_ORDER.each_with_object({}) do |sev, h|
+          h[sev] = findings.count { |f| f[:severity] == sev }
+        end
+        conf_counts = Hash.new(0)
+        findings.each do |f|
+          key = f[:confidence].to_s.strip.downcase
+          key = 'unknown' if key.empty?
+          conf_counts[key] += 1
+        end
+        modules = selected_module_sections
+        available_modules = modules.count { |s| section_availability.dig(s, :available) }
+        records = modules.sum { |s| (section_availability.dig(s, :count) || 0).to_i }
+        {
+          selected_sections: @sections.size,
+          module_sections: modules.size,
+          available_sections: available_modules,
+          record_count: records,
+          finding_count: findings.size,
+          critical: sev_counts['critical'].to_i,
+          high: sev_counts['high'].to_i,
+          medium: sev_counts['medium'].to_i,
+          low: sev_counts['low'].to_i,
+          info: sev_counts['info'].to_i,
+          severity_counts: sev_counts,
+          confidence_counts: conf_counts,
+          risk_score: (section_selected?('security') ? @data.dig(:security, :score) : nil),
+          coverage: {
+            selected: modules.size,
+            available: available_modules,
+            empty: modules.size - available_modules
+          },
+          scope: @scope
+        }
+      end
+    end
+
+    def scoped_summary_public
+      info = scoped_summary
+      {
+        selected_sections: info[:selected_sections],
+        module_sections: info[:module_sections],
+        available_sections: info[:available_sections],
+        record_count: info[:record_count],
+        finding_count: info[:finding_count],
+        severity_counts: info[:severity_counts],
+        confidence_counts: info[:confidence_counts],
+        risk_score: info[:risk_score],
+        coverage: info[:coverage],
+        scope: info[:scope]
+      }
+    end
+
+    def scoped_findings_list
+      @scoped_findings_list ||= begin
+        out = []
+        add = lambda do |attrs|
+          attrs = attrs.is_a?(Hash) ? attrs : {}
+          title = attrs[:title].to_s.strip
+          title = attrs[:finding_type].to_s if title.empty?
+          target = attrs[:target].to_s.strip
+          next if title.empty? && target.empty?
+          out << {
+            severity: normalize_severity(attrs[:severity]),
+            title: title.empty? ? 'Bulgu' : title,
+            target: target,
+            port: attrs[:port],
+            cve: attrs[:cve].to_s.strip.empty? ? nil : attrs[:cve].to_s,
+            source_section: attrs[:source_section].to_s,
+            source: attrs[:source].to_s,
+            confidence: attrs[:confidence].to_s.strip.empty? ? 'unknown' : attrs[:confidence].to_s,
+            time: attrs[:time].to_s,
+            detail: attrs[:detail].to_s
+          }
+        end
+
+        if section_selected?('findings')
+          f = @data[:findings].is_a?(Hash) ? @data[:findings] : {}
+          Array(f[:findings]).each do |x|
+            next unless x.is_a?(Hash)
+            add.call(
+              severity: x[:severity], title: x[:title], target: x[:target], port: x[:port],
+              cve: x[:cve], source_section: 'findings', source: Array(x[:sources]).join(', '),
+              confidence: x[:confidence] || (x[:verified] ? 'confirmed' : 'potential'),
+              time: record_time(x), detail: x[:description] || x[:evidence] || x[:note]
+            )
+          end
+        end
+
+        if section_selected?('vulnerabilities')
+          self.class.vulnerability_items(@data).each do |v|
+            next unless v.is_a?(Hash)
+            sev = v[:severity] || v['severity']
+            sev = severity_from_cvss(v[:cvss_score] || v['cvss_score'] || v[:score] || v['score']) if sev.to_s.strip.empty?
+            add.call(
+              severity: sev,
+              title: v[:title] || v['title'] || v[:name] || v['name'] || v[:vulnerability],
+              target: v[:target] || v['target'] || v[:target_ip] || v[:host],
+              port: v[:port] || v['port'], cve: v[:cve] || v['cve'],
+              source_section: 'vulnerabilities', source: v[:source] || 'vulnerabilities',
+              confidence: v[:confidence] || v['confidence'] ||
+                          ((v[:verified] || v['verified']) ? 'confirmed' : 'potential'),
+              time: record_time(v), detail: v[:description] || v[:evidence] || v[:note]
+            )
+          end
+        end
+
+        if section_selected?('malware')
+          evidence_for('malware').each do |e|
+            d = e[:data].is_a?(Hash) ? e[:data] : {}
+            Array(d[:findings]).each do |f|
+              next unless f.is_a?(Hash)
+              add.call(
+                severity: f[:severity] || 'high',
+                title: f[:title] || f[:rule] || f[:name] || 'Malware/IOC eşleşmesi',
+                target: f[:path] || f[:file] || f[:ip] || f[:indicator] || e[:target],
+                source_section: 'malware', source: e[:source],
+                confidence: f[:confidence] || e[:confidence] || 'confirmed',
+                time: e[:recorded_at], detail: f[:description] || f[:detail]
+              )
+            end
+            Array(d[:results]).each do |r|
+              next unless r.is_a?(Hash) && r[:malicious] == true
+              add.call(
+                severity: r[:severity] || 'high',
+                title: "IOC eşleşmesi: #{r[:indicator] || r[:raw_indicator]}",
+                target: r[:indicator] || r[:raw_indicator] || e[:target],
+                source_section: 'malware', source: e[:source],
+                confidence: r[:confidence] || e[:confidence] || 'confirmed',
+                time: r[:queried_at] || e[:recorded_at]
+              )
+            end
+          end
+          Array(@data[:malware_tasks]).each do |t|
+            next unless t.is_a?(Hash)
+            Array(t[:findings]).each do |f|
+              next unless f.is_a?(Hash)
+              add.call(
+                severity: f[:severity] || 'high',
+                title: f[:title] || f[:name] || 'Malware/IOC eşleşmesi',
+                target: f[:path] || f[:file] || t[:task_id],
+                source_section: 'malware', source: 'malware_task',
+                confidence: t[:confidence] || 'confirmed', time: record_time(t),
+                detail: f[:detail] || f[:description]
+              )
+            end
+          end
+          Array(@data[:malware_reputations]).each do |r|
+            next unless r.is_a?(Hash) && r[:malicious] == true
+            add.call(
+              severity: r[:severity] || 'high', title: "IOC eşleşmesi: #{r[:indicator]}",
+              target: r[:indicator], source_section: 'malware', source: 'malware_reputation',
+              confidence: r[:confidence], time: r[:queried_at]
+            )
+          end
+        end
+
+        if section_selected?('threat')
+          Array(@data[:threat]).each do |r|
+            next unless r.is_a?(Hash)
+            next unless r[:malicious] == true || r[:verdict].to_s.downcase.match?(/malicious|zararl/)
+            add.call(
+              severity: 'high', title: "Tehdit istihbaratı: #{r[:verdict]}",
+              target: r[:ip] || r[:target], source_section: 'threat', source: 'threat_intel',
+              confidence: record_confidence(r), time: record_time(r)
+            )
+          end
+          Array(@data[:destroy]).each do |r|
+            next unless r.is_a?(Hash) && (r[:threat] == true || r['threat'] == true)
+            add.call(
+              severity: r[:severity] || 'high', title: 'DestroyList tehdit eşleşmesi',
+              target: r[:target] || r[:domain], source_section: 'threat', source: 'DestroyList',
+              confidence: 'potential', time: record_time(r)
+            )
+          end
+          evidence_for('threat').each do |e|
+            d = e[:data].is_a?(Hash) ? e[:data] : {}
+            matched = d[:threat] == true || d[:status] == 'threat' ||
+                      Array(d[:results]).any? { |x| x.is_a?(Hash) && x[:malicious] == true }
+            next unless matched
+            add.call(
+              severity: d[:severity] || 'high', title: 'DestroyList tehdit eşleşmesi',
+              target: d[:target] || d[:domain] || e[:target], source_section: 'threat',
+              source: e[:source], confidence: e[:confidence], time: e[:recorded_at]
+            )
+          end
+        end
+
+        if section_selected?('cve')
+          Array(@data[:cve]).each do |r|
+            next unless r.is_a?(Hash)
+            Array(r[:matches]).each do |m|
+              m = { cve_id: m.to_s } unless m.is_a?(Hash)
+              add.call(
+                severity: m[:severity] || severity_from_cvss(m[:cvss_score]),
+                title: m[:cve_id] || m[:cve], target: r[:target],
+                source_section: 'cve', source: 'CVE eşleştirme', confidence: 'potential',
+                time: r[:queried_at], detail: m[:description]
+              )
+            end
+          end
+        end
+
+        if section_selected?('honeypot')
+          Array(@data[:honeypot]).each do |r|
+            next unless r.is_a?(Hash) && r[:is_honeypot]
+            add.call(
+              severity: 'medium', title: 'Honeypot tespiti', target: r[:target],
+              source_section: 'honeypot', source: 'Honeypot', confidence: 'potential',
+              time: r[:checked_at]
+            )
+          end
+        end
+
+        if section_selected?('nessus')
+          evidence_for('nessus').each do |e|
+            d = e[:data].is_a?(Hash) ? e[:data] : {}
+            Array(d[:findings]).each do |f|
+              next unless f.is_a?(Hash)
+              add.call(
+                severity: f[:severity], title: f[:title] || f[:name],
+                target: f[:target] || d[:target], port: f[:port],
+                source_section: 'nessus', source: f[:source] || e[:source],
+                confidence: f[:confidence] || (f[:verified] ? 'confirmed' : 'potential'),
+                time: e[:recorded_at]
+              )
+            end
+          end
+        end
+
+        %w[webposture dns_hygiene services files pcap firewall siem risk mitre cloud].each do |section|
+          next unless section_selected?(section)
+          evidence_for(section).each do |e|
+            d = e[:data].is_a?(Hash) ? e[:data] : {}
+            observations = Array(d[:observations]) + Array(d[:findings]) + Array(d.dig(:summary, :top_risks))
+            observations.each do |o|
+              next unless o.is_a?(Hash)
+              next if section == 'siem' && o[:severity].nil? && o[:risk].nil?
+              add.call(
+                severity: o[:severity] || o[:risk] || 'info',
+                title: o[:title] || o[:fact] || o[:id] || o[:summary] || 'Gözlem',
+                target: o[:target] || d[:target] || d[:domain] || d[:url] || e[:target],
+                port: o[:port], cve: o[:cve],
+                source_section: section, source: e[:source],
+                confidence: e[:confidence], time: e[:recorded_at],
+                detail: o[:description] || o[:detail] || o[:recommendation]
+              )
+            end
+          end
+        end
+
+        if section_selected?('exploit')
+          Array(@data.dig(:tests, :exploit)).each do |r|
+            next unless r.is_a?(Hash) && (r[:success] == true || r[:status].to_s == 'success')
+            add.call(
+              severity: 'high', title: "Exploit başarılı: #{r[:exploit] || r[:module]}",
+              target: r[:target], source_section: 'exploit', source: 'exploit',
+              confidence: 'confirmed', time: record_time(r)
+            )
+          end
+          evidence_for('exploit').each do |e|
+            d = e[:data].is_a?(Hash) ? e[:data] : {}
+            next unless d[:success] == true
+            add.call(
+              severity: 'high', title: "Exploit başarılı: #{d[:exploit] || d[:module] || d[:payload_type]}",
+              target: d[:target] || e[:target], source_section: 'exploit', source: e[:source],
+              confidence: e[:confidence] || 'confirmed', time: e[:recorded_at]
+            )
+          end
+        end
+
+        if section_selected?('impact')
+          Array(@data[:impact]).each do |r|
+            next unless r.is_a?(Hash) && r[:verified]
+            add.call(
+              severity: 'high', title: "Etki doğrulandı: #{r[:poc_type] || r[:type]}",
+              target: r[:target], source_section: 'impact', source: 'impact',
+              confidence: 'confirmed', time: record_time(r)
+            )
+          end
+        end
+
+        if section_selected?('tests')
+          Array(@data.dig(:tests, :flood)).each do |r|
+            next unless r.is_a?(Hash) && r[:target_dropped] == true
+            add.call(
+              severity: 'high', title: 'Flood testinde hedef düştü', target: r[:target],
+              source_section: 'tests', source: 'flood', confidence: 'confirmed',
+              time: record_time(r)
+            )
+          end
+          Array(@data[:mitm_audits]).each do |a|
+            next unless a.is_a?(Hash)
+            Array(a[:findings]).each do |f|
+              next unless f.is_a?(Hash)
+              add.call(
+                severity: f[:severity] || 'medium',
+                title: f[:title] || f[:id] || 'Pasif MITM bulgusu',
+                target: a[:target] || f[:target], source_section: 'tests',
+                source: 'passive_mitm_audit',
+                confidence: f[:confidence] || 'potential', time: record_time(a)
+              )
+            end
+          end
+        end
+
+        if section_selected?('compliance') && out.empty?
+          plan = prevention_plan_data
+          Array(hget(plan, :actions)).each do |a|
+            next unless a.is_a?(Hash)
+            add.call(
+              severity: hget(a, :severity), title: hget(a, :title),
+              target: hget(a, :target), source_section: 'compliance',
+              source: hget(a, :source_module), confidence: 'potential',
+              time: hget(a, :source_timestamp)
+            )
+          end
+        end
+
+        out = out.uniq do |x|
+          [x[:title].to_s.downcase, x[:target].to_s.downcase, x[:port].to_s, x[:cve].to_s.downcase]
+        end
+        out.sort_by { |x| [-SEVERITY_RANK[x[:severity]].to_i, x[:target].to_s, x[:title].to_s] }
+      end
     end
 
     def s_summary
-      f = @data[:findings] || {}
-      counts = f[:counts] || {}
-      open_ports = port_rows.size
-      tests = test_count
-      osint_count = Array(@data[:osinthunter]).size
-      terminal_count = Array(@data[:terminal]).size
-      score = @data.dig(:security, :score)
-
-      stats = [
-        [@data[:devices].to_a.size, 'Cihaz'],
-        [open_ports, 'Açık port'],
-        [@data[:vulnerabilities].to_a.size, 'Zafiyet kaydı'],
-        [f[:total].to_i, 'Birleşik bulgu'],
-        [tests, 'Test / görev'],
-        [osint_count, 'OSINT sonucu'],
-        [terminal_count, 'Terminal komutu'],
-        [score.nil? ? '—' : score, 'Güvenlik skoru']
-      ]
+      info = scoped_summary
+      merged = scoped_findings_list
+      stats = summary_stats(info)
       stat_html = stats.map { |n, l| %(<div class="stat"><div class="n">#{h(n)}</div><div class="l">#{h(l)}</div></div>) }.join
 
-      sev = %w[critical high medium low info].map do |s|
-        %(<span class="sev-#{s}">#{s.upcase}: #{h(counts[s].to_i)}</span>)
+      sev = SEVERITY_ORDER.map do |s|
+        %(<span class="sev-#{s}">#{s.upcase}: #{h(info[:severity_counts][s].to_i)}</span>)
       end.join(' ')
+      conf = info[:confidence_counts]
+      conf_text = conf.empty? ? '—' : conf.sort.map { |k, v| "#{k}=#{v}" }.join(' · ')
+
+      risk_notes = +''
+      if section_selected?('security')
+        score = @data.dig(:security, :score)
+        risk_notes << if score.nil?
+                        '<p class="muted">Güvenlik skoru bölümü seçili ancak henüz skor kaydı yok.</p>'
+                      else
+                        %(<p class="muted">Güvenlik skoru: <b>#{h(score)}/100</b> #{h(@data.dig(:security, :grade))}</p>)
+                      end
+      end
+      if section_selected?('risk')
+        entries = evidence_for('risk')
+        if entries.any?
+          last = entries.last
+          d = last[:data].is_a?(Hash) ? last[:data] : {}
+          s = d[:summary].is_a?(Hash) ? d[:summary] : {}
+          risk_notes << %(<p class="muted">Risk analizi: bulgu=#{h(s[:findings_total])} · skorlanan=#{h(s[:scored_count])} · maks CVSS=#{h(s[:max_cvss])} · zaman=#{h(last[:recorded_at])}</p>)
+        else
+          risk_notes << '<p class="muted">Risk analizi bölümü seçili ancak henüz risk kaydı yok.</p>'
+        end
+      end
+
+      priority_text = if merged.empty?
+                        'Seçili bölümlerde birleşik bulgu yok. Bu sonuç "güvenli" hükmü değildir; seçili bölümlerde kayıt bulunmayabilir.'
+                      else
+                        top = merged.first
+                        "En yüksek öncelik: #{top[:severity].upcase} · #{top[:title]}" \
+                          "#{top[:target].to_s.empty? ? '' : " (#{top[:target]})"} · kaynak: #{top[:source_section]}"
+                      end
+
+      top_rows = merged.first(12).each_with_index.map do |f, i|
+        [i + 1, sev_badge(f[:severity]), f[:title], f[:target], f[:source_section],
+         f[:confidence], f[:time]]
+      end
 
       scope_note = if @meta['notes'] || @meta[:notes]
                      %(<p class="note">#{h(@meta['notes'] || @meta[:notes])}</p>)
@@ -451,20 +1086,31 @@ module NetworkAnalyzer
                    end
 
       section_rows = @sections.map do |s|
-        info = section_availability[s] || { count: 0, available: false }
+        sinfo = section_availability[s] || { count: 0, available: false }
         durum = if GENERATED_SECTIONS.include?(s)
                   'rapor bölümü'
-                elsif info[:available]
+                elsif sinfo[:available]
                   '✅ çalıştı'
                 else
                   'çalıştırılmadı (kayıt yok)'
                 end
-        [SECTIONS.dig(s, :label) || s, durum, info[:count]]
+        [SECTIONS.dig(s, :label) || s, durum, sinfo[:count]]
       end
 
       <<~HTML
+        <div class="summary-scope" data-summary-scope="selected-sections">
+          <p class="muted">Bu Yönetici Özeti yalnızca rapora dahil edilen #{info[:selected_sections]} bölümün verisini birleştirir; kapsam dışı bölümler bu özete dahil edilmedi.</p>
+        </div>
         <div class="grid">#{stat_html}</div>
-        <h3>Önem dağılımı</h3><p>#{sev}</p>
+        <h3>Birleşik öncelikli bulgular (seçili bölümler)</h3>
+        #{table(['Öncelik', 'Önem', 'Bulgu', 'Hedef', 'Kaynak bölüm', 'Güven', 'Zaman'], top_rows, empty: 'Seçili bölümlerde birleşik bulgu yok.', raw: [1])}
+        <h3>Risk özeti</h3>
+        <p>Önem dağılımı: #{sev}</p>
+        <p>Güven dağılımı: #{h(conf_text)}</p>
+        #{risk_notes}
+        <p class="muted">#{h(priority_text)}</p>
+        <h3>Kapsam / kayıt kapsaması</h3>
+        <p class="muted">Seçili modül bölümü: #{h(info[:module_sections])} · kayıtlı: #{h(info[:available_sections])} · kayıtsız: #{h(info[:coverage][:empty])} · toplam kayıt: #{h(info[:record_count])}</p>
         <h3>Rapora dahil edilen bölümler ve çalıştırma durumu</h3>
         #{table(['Bölüm', 'Durum', 'Gerçek kayıt'], section_rows, empty: 'Bölüm seçilmedi.')}
         #{scope_note}
@@ -590,17 +1236,31 @@ module NetworkAnalyzer
          truncate(v[:description] || v['description'] || v[:evidence], 160)]
       end
       html = +''
-      scans = evidence_for('vulnerabilities')
+      scans = vulnerability_scan_records
       unless scans.empty?
         scan_rows = scans.map do |e|
           d = e[:data] || {}
           summary = d[:summary] || d['summary']
           score = summary.is_a?(Hash) ? (summary[:score] || summary['score']) : nil
+          found = Array(d[:vulnerabilities] || d['vulnerabilities']).size +
+                  Array(d[:findings] || d['findings']).size
           [d[:target] || d['target'] || e[:target], d[:status] || d['status'] || e[:status],
-           Array(d[:vulnerabilities] || d['vulnerabilities']).size, score, e[:recorded_at]]
+           found, score, e[:recorded_at]]
         end
         html << %(<h3>Tarama kayıtları</h3>) +
                 table(['Hedef', 'Durum', 'Bulgu', 'Skor', 'Zaman'], scan_rows, empty: 'Tarama kaydı yok.')
+      end
+      verifications = vulnerability_verification_records
+      unless verifications.empty?
+        ver_rows = verifications.map do |v|
+          v = v.is_a?(Hash) ? v : {}
+          [record_hget(v, :target), record_hget(v, :action) || record_hget(v, :action_name),
+           record_hget(v, :status), presence(record_confidence(v)),
+           presence(record_time(v)), presence(record_parameters(v))]
+        end
+        html << %(<h3>Aktif doğrulamalar</h3>) +
+                table(['Hedef', 'Doğrulama', 'Durum', 'Güven', 'Zaman', 'Parametreler'], ver_rows,
+                      empty: 'Doğrulama kaydı yok.')
       end
       html << table(['Hedef', 'Port', 'Başlık', 'Önem', 'CVE', 'Kanıt / açıklama'], rows,
                     empty: 'Zafiyet kaydı yok. Tarama çalıştırılmamış veya bulgu üretilmemiş.')
@@ -696,10 +1356,28 @@ module NetworkAnalyzer
 
     def s_malware
       st = @data[:malware]
-      tasks = Array(@data[:malware_tasks])
-      html = st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Malware/IOC motoru durumu alınamadı.</p>'
-      rows = tasks.map { |t| [t[:task_id], t[:status], t[:started_at], Array(t[:findings]).size, truncate(t[:error], 120)] }
-      html + %(<h3>Son taramalar</h3>) + table(['ID', 'Durum', 'Başlangıç', 'Bulgu', 'Hata'], rows, empty: 'IOC taraması kaydı yok.')
+      tasks = malware_task_records
+      html = +(st ? %(<h3>Durum</h3>#{generic(st)}) : '<p class="muted">Malware/IOC motoru durumu alınamadı.</p>')
+      rows = tasks.map do |t|
+        [record_hget(t, :task_id), record_hget(t, :status), record_hget(t, :started_at),
+         Array(record_hget(t, :findings)).size, truncate(record_hget(t, :error), 120)]
+      end
+      html << %(<h3>Son taramalar</h3>) +
+              table(['ID', 'Durum', 'Başlangıç', 'Bulgu', 'Hata'], rows, empty: 'IOC taraması kaydı yok.')
+      reputations = malware_reputation_records
+      unless reputations.empty?
+        rep_rows = reputations.map do |r|
+          r = r.is_a?(Hash) ? r : {}
+          [record_hget(r, :indicator), record_hget(r, :indicator_type) || record_hget(r, :kind),
+           record_hget(r, :verdict), record_hget(r, :malicious) ? 'evet' : 'hayır',
+           presence(record_confidence(r)), presence(record_time(r)),
+           presence(record_parameters(r))]
+        end
+        html << %(<h3>IOC itibar sorguları</h3>) +
+                table(['Gösterge', 'Tür', 'Hüküm', 'Zararlı', 'Güven', 'Zaman', 'Parametreler'], rep_rows,
+                      empty: 'IOC itibar kaydı yok.')
+      end
+      html
     end
 
     def s_files
@@ -845,24 +1523,558 @@ module NetworkAnalyzer
       end
     end
 
+    # Test/kanıt kayıtlarının aynı çalışmayı iki kez saymasını önlemek için
+    # görev kimliği (task_id/job_id/run_id) veya hedef+tür+başlangıç kullanılır.
+    def test_record_identity(rec)
+      return nil unless rec.is_a?(Hash)
+      data = record_hget(rec, :data)
+      d = data.is_a?(Hash) ? data : rec
+      id = record_any(rec, %i[job_id task_id run_id]) || record_any(d, %i[job_id task_id run_id])
+      return "id:#{id}" unless id.nil?
+      start = record_any(d, %i[start_time started_at]) || record_any(rec, %i[start_time started_at])
+      return nil if start.nil?
+      stamp = start.is_a?(Numeric) ? start.to_f.round(3) : start.to_s
+      type = record_any(d, %i[type]) || record_any(rec, %i[type])
+      target = record_any(d, %i[target]) || record_any(rec, %i[target])
+      "st:#{target}:#{type}:#{stamp}"
+    end
+
+    def dedupe_report_records(records)
+      seen = {}
+      Array(records).each_with_object([]) do |rec, out|
+        next unless rec.is_a?(Hash)
+        key = test_record_identity(rec)
+        next if key && seen[key]
+        seen[key] = true if key
+        out << rec
+      end
+    end
+
+    def auxiliary_records
+      state = Array(@data[:auxiliary]).filter_map { |r| extract_auxiliary_record(r, false) }
+      ev = evidence_for('auxiliary').filter_map { |e| extract_auxiliary_record(e, true) }
+      seen = {}
+      (state + ev).each_with_object([]) do |row, out|
+        id = row[:task_id].to_s.strip
+        key = id.empty? ? nil : id
+        next if key && seen[key]
+        seen[key] = true if key
+        out << row
+      end
+    end
+
+    def extract_auxiliary_record(rec, from_evidence)
+      return nil unless rec.is_a?(Hash)
+      unless from_evidence
+        params = record_hget(rec, :parameters)
+        return {
+          module: record_hget(rec, :module) || (params.is_a?(Hash) ? record_hget(params, :module) : nil),
+          target: record_hget(rec, :target), status: record_hget(rec, :status),
+          data: record_hget(rec, :data), duration: record_hget(rec, :duration) || 0.0,
+          task_id: record_hget(rec, :task_id), parameters: params,
+          confidence: record_hget(rec, :confidence),
+          recorded_at: record_hget(rec, :start_time) || record_hget(rec, :recorded_at),
+          source: record_hget(rec, :source), raw_record: rec
+        }
+      end
+      payload = record_hget(rec, :data)
+      payload = {} unless payload.is_a?(Hash)
+      params = record_hget(rec, :parameters)
+      params = record_hget(payload, :parameters) unless params.is_a?(Hash)
+      params = {} unless params.is_a?(Hash)
+      source = record_hget(rec, :source).to_s
+      inner = if payload.key?(:data) || payload.key?('data')
+                record_hget(payload, :data)
+              elsif !record_hget(payload, :open_ports).nil?
+                record_hget(payload, :open_ports)
+              elsif !record_hget(payload, :results).nil?
+                record_hget(payload, :results)
+              else
+                payload
+              end
+      {
+        module: record_hget(payload, :module) || record_hget(params, :module) || source.split('/').last,
+        target: record_hget(payload, :target) || record_hget(rec, :target),
+        status: record_hget(payload, :status) || record_hget(rec, :status),
+        data: inner, duration: record_hget(payload, :duration) || record_hget(rec, :duration) || 0.0,
+        task_id: record_hget(payload, :task_id) || record_hget(rec, :task_id),
+        parameters: params,
+        confidence: record_hget(rec, :confidence) || record_hget(payload, :confidence),
+        recorded_at: record_hget(rec, :recorded_at), source: source, raw_record: rec
+      }
+    end
+
+    def flood_records
+      state = Array(@data.dig(:tests, :flood)).select { |r| r.is_a?(Hash) }
+      flood_types = %w[http http_flood tcp_syn syn_flood udp udp_flood dns_flood icmp icmp_flood ping_flood]
+      ev = evidence_for('tests').filter_map do |e|
+        d = record_hget(e, :data)
+        d = {} unless d.is_a?(Hash)
+        params = record_hget(e, :parameters)
+        params = record_hget(d, :parameters) unless params.is_a?(Hash)
+        params = {} unless params.is_a?(Hash)
+        type = record_hget(d, :type) || record_hget(params, :type)
+        flood = record_hget(e, :source).to_s.downcase.include?('flood') ||
+                flood_types.include?(type.to_s.downcase) ||
+                !record_hget(d, :packets_sent).nil? || !record_hget(params, :intensity).nil?
+        next unless flood
+        d.merge(recorded_at: record_hget(e, :recorded_at), parameters: params,
+                confidence: record_hget(e, :confidence) || record_hget(d, :confidence))
+      end
+      dedupe_report_records(state + ev)
+    end
+
+    def load_harness_records
+      state = Array(@data.dig(:tests, :load_harness)).select { |r| r.is_a?(Hash) }
+      ev = evidence_for('tests').filter_map do |e|
+        d = record_hget(e, :data)
+        d = {} unless d.is_a?(Hash)
+        source = record_hget(e, :source).to_s
+        next unless source.include?('load_harness') ||
+                    record_hget(d, :totals).is_a?(Hash) || record_hget(d, :stages).is_a?(Array)
+        d.merge(recorded_at: record_hget(e, :recorded_at),
+                parameters: record_hget(e, :parameters),
+                confidence: record_hget(e, :confidence) || record_hget(d, :confidence))
+      end
+      dedupe_report_records(state + ev)
+    end
+
+    def tests_section_records
+      t = @data[:tests].is_a?(Hash) ? @data[:tests] : {}
+      state = []
+      %i[portscan stress flood exploit remote load_harness].each { |k| state.concat(Array(t[k])) }
+      state = dedupe_report_records(state)
+      base = state + Array(@data[:phishing_campaigns]) + Array(@data[:mitm_audits])
+      dedupe_report_records(base + evidence_for('tests'))
+    end
+
+    def malware_task_records
+      state = Array(@data[:malware_tasks]).select { |r| r.is_a?(Hash) }
+      ev = evidence_for('malware').filter_map do |e|
+        d = record_hget(e, :data)
+        d = {} unless d.is_a?(Hash)
+        source = record_hget(e, :source).to_s
+        scan = source.include?('scan') || !record_hget(d, :task_id).nil? ||
+               !record_hget(d, :scanned_files).nil? || Array(record_hget(d, :findings)).any?
+        next unless scan
+        {
+          task_id: record_hget(d, :task_id) || record_hget(e, :id),
+          status: record_hget(d, :status) || record_hget(e, :status),
+          started_at: record_hget(d, :started_at) || record_hget(e, :recorded_at),
+          findings: Array(record_hget(d, :findings)), error: record_hget(d, :error),
+          confidence: record_hget(e, :confidence) || record_hget(d, :confidence),
+          parameters: record_hget(e, :parameters) || record_hget(d, :parameters),
+          recorded_at: record_hget(e, :recorded_at), source: source
+        }
+      end
+      seen = {}
+      (state + ev).each_with_object([]) do |r, out|
+        id = record_hget(r, :task_id).to_s.strip
+        key = id.empty? ? nil : id
+        next if key && seen[key]
+        seen[key] = true if key
+        out << r
+      end
+    end
+
+    def malware_reputation_records
+      state = Array(@data[:malware_reputations]).select { |r| r.is_a?(Hash) }
+      ev = evidence_for('malware').flat_map do |e|
+        d = record_hget(e, :data)
+        d = {} unless d.is_a?(Hash)
+        Array(record_hget(d, :results)).select { |r| r.is_a?(Hash) }.map do |r|
+          r.merge(queried_at: record_hget(r, :queried_at) || record_hget(e, :recorded_at),
+                  recorded_at: record_hget(e, :recorded_at),
+                  parameters: record_hget(e, :parameters), source: record_hget(e, :source))
+        end
+      end
+      seen = {}
+      (state + ev).each_with_object([]) do |r, out|
+        indicator = record_hget(r, :indicator).to_s.strip.downcase
+        time = record_hget(r, :queried_at).to_s.strip
+        key = indicator.empty? ? nil : [indicator, time]
+        next if key && seen[key]
+        seen[key] = true if key
+        out << r
+      end
+    end
+
+    def malware_section_records
+      ev = evidence_for('malware')
+      evidence_tasks = ev.filter_map { |e| record_hget(record_hget(e, :data), :task_id).to_s
+                                               .then { |id| id.empty? ? nil : id } }
+      evidence_indicators = ev.flat_map do |e|
+        d = record_hget(e, :data)
+        d.is_a?(Hash) ? Array(record_hget(d, :results)) : []
+      end.filter_map { |r| record_hget(r, :indicator).to_s.downcase
+                               .then { |v| v.empty? ? nil : v } }
+      tasks = Array(@data[:malware_tasks]).reject do |r|
+        evidence_tasks.include?(record_hget(r, :task_id).to_s)
+      end
+      reps = Array(@data[:malware_reputations]).reject do |r|
+        evidence_indicators.include?(record_hget(r, :indicator).to_s.downcase)
+      end
+      tasks + reps + ev
+    end
+
+    def vulnerability_verification_evidence?(entry)
+      return false unless entry.is_a?(Hash)
+      source = record_hget(entry, :source).to_s.downcase
+      return true if source.include?('attack_base') || source.include?('vuln/verify') ||
+                     source.include?('vuln_verify')
+
+      d = record_hget(entry, :data)
+      d = {} unless d.is_a?(Hash)
+      params = record_hget(entry, :parameters)
+      params = record_hget(d, :parameters) unless params.is_a?(Hash)
+      action = record_hget(d, :action) || (params.is_a?(Hash) ? record_hget(params, :action) : nil)
+      !action.nil? && (!record_hget(d, :findings).nil? || !record_hget(d, :result).nil?)
+    end
+
+    def vulnerability_scan_records
+      evidence_for('vulnerabilities').reject { |e| vulnerability_verification_evidence?(e) }
+    end
+
+    def vulnerability_verification_records
+      state = Array(@data[:vuln_verifications]).select { |r| r.is_a?(Hash) }
+      ev = evidence_for('vulnerabilities').select { |e| vulnerability_verification_evidence?(e) }.filter_map do |e|
+        d = record_hget(e, :data)
+        d = {} unless d.is_a?(Hash)
+        payload = record_hget(d, :result)
+        payload = {} unless payload.is_a?(Hash)
+        eparams = record_hget(e, :parameters)
+        dparams = record_hget(d, :parameters)
+        params = eparams.is_a?(Hash) ? eparams : dparams
+        action = record_hget(d, :action) || record_hget(payload, :action) ||
+                 (params.is_a?(Hash) ? record_hget(params, :action) : nil)
+        {
+          target: record_hget(d, :target) || record_hget(payload, :target) || record_hget(e, :target),
+          action: action,
+          action_name: record_hget(d, :action_name) || record_hget(payload, :action_name),
+          status: record_hget(d, :status) || record_hget(payload, :status) || record_hget(e, :status),
+          confidence: record_hget(d, :confidence) || record_hget(payload, :confidence) ||
+                      record_hget(e, :confidence),
+          started_at: record_hget(d, :started_at) || record_hget(payload, :started_at) ||
+                      record_hget(e, :recorded_at),
+          completed_at: record_hget(d, :completed_at) || record_hget(payload, :completed_at) ||
+                        record_hget(e, :recorded_at),
+          parameters: params, findings: Array(record_hget(d, :findings)),
+          source: record_hget(e, :source), recorded_at: record_hget(e, :recorded_at)
+        }
+      end
+      seen = {}
+      (state + ev).each_with_object([]) do |r, out|
+        key = [record_hget(r, :target), record_hget(r, :action),
+               record_hget(r, :completed_at) || record_hget(r, :started_at) ||
+                 record_hget(r, :recorded_at)].map { |v| v.to_s.downcase }
+        key = nil if key[0].empty? && key[1].empty?
+        next if key && seen[key]
+        seen[key] = true if key
+        out << r
+      end
+    end
+
+    def state_vulnerability_items
+      out = []
+      Array(@data[:vulnerabilities]).each { |entry| self.class.collect_vulnerabilities(entry, out) }
+      out
+    end
+
     def evidence_table(entries)
       rows = entries.map do |e|
-        [e[:source], e[:target], e[:status], e[:recorded_at], evidence_brief(e[:data])]
+        [e[:source], e[:target], e[:status], presence(record_time(e)),
+         presence(record_parameters(e)), presence(record_confidence(e)), evidence_brief(e[:data])]
       end
-      html = table(['Kaynak', 'Hedef', 'Durum', 'Zaman', 'Özet'], rows, empty: 'Kayıt yok.')
+      html = table(['Kaynak', 'Hedef', 'Durum', 'Zaman', 'Parametreler', 'Güven', 'Özet'],
+                   rows, empty: 'Kayıt yok.')
       html + evidence_details(entries)
     end
 
     def evidence_details(entries)
       entries.last(15).map do |e|
+        e = { data: e } unless e.is_a?(Hash)
+        wrapper = e.key?(:section) || e.key?('section')
+        payload_obj = wrapper ? (e.key?(:data) ? e[:data] : e['data']) : e
         payload = begin
-          JSON.pretty_generate(sanitize(e[:data]))
+          JSON.pretty_generate(sanitize(payload_obj))
         rescue StandardError
-          e[:data].inspect
+          payload_obj.inspect
         end
-        %(<details><summary>#{h(e[:source])} · #{h(e[:target])} · #{h(e[:recorded_at])}</summary>) +
+        source = wrapper ? record_hget(e, :source) : record_descriptor_source(e)
+        target = wrapper ? record_hget(e, :target) : record_descriptor_target(e)
+        summary = [source, target, record_time(e),
+                   "parametre: #{presence(record_parameters(e))}",
+                   "güven: #{presence(record_confidence(e))}"].map { |x| presence(x) }.join(' · ')
+        %(<details><summary>#{h(summary)}</summary>) +
           %(<pre>#{h(payload)}</pre></details>)
       end.join
+    end
+
+    def record_descriptor_source(rec)
+      record_any(rec, %i[source module tool action_name action type])
+    end
+
+    def record_descriptor_target(rec)
+      record_any(rec, %i[target ip url domain indicator filename path host hostname query input])
+    end
+
+    TIME_KEYS = %i[
+      recorded_at at start_time started_at completed_at finished_at queried_at checked_at
+      tested_at timestamp time audited_at generated_at created_at scan_time observed_at
+      found_at reported_at end_time scanned_at last_seen first_seen updated_at modified_at
+      changed_at imported_at received_at
+    ].freeze
+    PARAMETER_FIELDS = %i[
+      type module target target_ip port ports duration intensity port_count dns_domain path paths
+      url domain query indicator input kind algorithm filename file host hostname ip mac vendor
+      ssid bssid profile action action_name method scheme timeout count concurrency stages
+      interface filter limit online community_mode selectors threads scan_type scan_flags
+      template template_name tool command shell lhost lport payload platform arch output_file
+      exploit poc_type task_id job_id run_id max_packets hash hash_length wordlist service
+    ].freeze
+
+    def record_hget(hash, key)
+      return nil unless hash.is_a?(Hash)
+      return hash[key] if hash.key?(key)
+      return hash[key.to_s] if hash.key?(key.to_s)
+      sym = key.respond_to?(:to_sym) ? key.to_sym : nil
+      return hash[sym] if sym && hash.key?(sym)
+      nil
+    end
+
+    def record_any(hash, keys)
+      return nil unless hash.is_a?(Hash)
+      keys.each do |k|
+        v = record_hget(hash, k)
+        return v unless v.nil? || (v.respond_to?(:empty?) && v.empty?)
+      end
+      nil
+    end
+
+    def format_time_value(value)
+      if value.is_a?(Numeric) && value > 1_000_000_000
+        begin
+          Time.at(value).utc.iso8601
+        rescue StandardError
+          value.to_s
+        end
+      else
+        value.to_s
+      end
+    end
+
+    def record_time(rec)
+      return '' unless rec.is_a?(Hash)
+      direct = record_any(rec, TIME_KEYS)
+      return format_time_value(direct) unless direct.nil?
+      data = record_hget(rec, :data)
+      if data.is_a?(Hash)
+        nested = record_any(data, TIME_KEYS)
+        return format_time_value(nested) unless nested.nil?
+      end
+      ''
+    end
+
+    def record_parameters(rec)
+      return '' unless rec.is_a?(Hash)
+      explicit = record_any(rec, %i[parameters])
+      return format_parameters(explicit) if explicit.is_a?(Hash) || explicit.is_a?(Array)
+      data = record_hget(rec, :data)
+      if data.is_a?(Hash)
+        nested = record_any(data, %i[parameters])
+        return format_parameters(nested) if nested.is_a?(Hash) || nested.is_a?(Array)
+      end
+
+      out = parameter_fields_from(rec)
+      if out.empty? && data.is_a?(Hash)
+        out = parameter_fields_from(data)
+      end
+      out.empty? ? '' : format_parameters(out)
+    end
+
+    def parameter_fields_from(source)
+      out = {}
+      PARAMETER_FIELDS.each do |key|
+        value = record_hget(source, key)
+        next if value.nil?
+        next if value.respond_to?(:empty?) && value.empty?
+        next if value.is_a?(Hash)
+        next if value.is_a?(Array) && value.any? { |x| x.is_a?(Hash) }
+        out[key] = value.is_a?(Array) ? value.join(',') : value
+      end
+      out
+    end
+
+    def format_parameters(params)
+      safe = sanitize(params)
+      case safe
+      when Array
+        safe.map { |x| x.is_a?(String) ? x : JSON.generate(x) }.join(', ')
+      when Hash
+        safe.each_with_object([]) do |(k, v), arr|
+          next if v.nil? || (v.respond_to?(:empty?) && v.empty?)
+          text = if v.is_a?(Array)
+                   v.join(',')
+                 elsif v.is_a?(Hash)
+                   JSON.generate(v)
+                 else
+                   v.to_s
+                 end
+          arr << "#{k}=#{truncate(text, 90)}"
+        end.join(' · ')
+      else
+        safe.to_s
+      end
+    end
+
+    def record_confidence(rec)
+      return 'unknown' unless rec.is_a?(Hash)
+      direct = record_any(rec, %i[confidence])
+      return direct.to_s unless direct.nil?
+      data = record_hget(rec, :data)
+      if data.is_a?(Hash)
+        nested = record_any(data, %i[confidence])
+        return nested.to_s unless nested.nil?
+      end
+      verified = record_hget(rec, :verified)
+      verified = record_hget(data, :verified) if verified.nil? && data.is_a?(Hash)
+      return verified ? 'confirmed' : 'potential' if verified == true || verified == false
+      verification = record_hget(rec, :verification)
+      verification = record_hget(data, :verification) if verification.nil? && data.is_a?(Hash)
+      if verification.is_a?(Hash)
+        v = record_hget(verification, :verified)
+        return v ? 'confirmed' : 'potential' if v == true || v == false
+      end
+      'unknown'
+    end
+
+    def record_descriptor(rec)
+      return '—' unless rec.is_a?(Hash)
+      data = record_hget(rec, :data)
+      d = data.is_a?(Hash) ? data : rec
+      parts = [
+        record_hget(rec, :source),
+        record_hget(d, :module), record_hget(d, :tool),
+        record_hget(d, :action_name), record_hget(d, :action),
+        record_hget(d, :target), record_hget(d, :ip), record_hget(d, :domain),
+        record_hget(d, :url), record_hget(d, :indicator), record_hget(d, :filename),
+        record_hget(rec, :target),
+        record_hget(d, :status), record_hget(rec, :status)
+      ].map { |v| v.to_s.strip }.reject(&:empty?)
+      parts.empty? ? '—' : parts.uniq.join(' · ')
+    end
+
+    def record_metadata_html(records, title: 'Kayıt meta verileri (zaman / parametreler / güven)')
+      list = Array(records).select { |r| r.is_a?(Hash) }
+      return '' if list.empty?
+      rows = list.first(MAX_ROWS).each_with_index.map do |r, i|
+        [i + 1, record_descriptor(r), presence(record_time(r)),
+         presence(record_parameters(r)), presence(record_confidence(r))]
+      end
+      %(<h3>#{h(title)}</h3>) +
+        table(['#', 'Kayıt', 'Zaman', 'Parametreler', 'Güven'], rows, empty: 'Kayıt yok.')
+    end
+
+    def section_records(key)
+      ev = evidence_for(key)
+      base = case key
+             when 'network'
+               net = @data[:network].is_a?(Hash) ? @data[:network] : {}
+               if net.empty?
+                 []
+               else
+                 [net.merge(generated_at: @data[:generated_at],
+                            parameters: { interface: net[:interface] || @data[:interface],
+                                          gateway: net[:gateway] || @data[:gateway] }.compact)]
+               end
+             when 'devices' then Array(@data[:devices])
+             when 'ports' then port_rows
+             when 'dns' then Array(@data[:dns])
+             when 'web' then Array(@data[:http])
+             when 'traceroute' then Array(@data[:traceroute])
+             when 'ping' then Array(@data[:ping])
+             when 'vulnerabilities'
+               state_vulnerability_items + vulnerability_scan_records + vulnerability_verification_records
+             when 'findings'
+               f = @data[:findings].is_a?(Hash) ? @data[:findings] : {}
+               Array(f[:findings])
+             when 'security' then [@data[:security]].compact
+             when 'compliance' then Array(@data[:compliance_tasks])
+             when 'authz'
+               a = @data[:authz].is_a?(Hash) ? @data[:authz] : {}
+               targets = Array(a[:targets] || a['targets']).map do |t|
+                 t.is_a?(Hash) ? t : { target: t }
+               end
+               actions = Array(a[:actions] || a['actions']).map do |act|
+                 act.is_a?(Hash) ? act : { action_name: act }
+               end
+               targets + actions + Array(a[:profiles] || a['profiles']) + Array(@data[:mfa]) + ev
+             when 'malware'
+               malware_section_records
+             when 'assets'
+               a = @data[:assets].is_a?(Hash) ? @data[:assets] : {}
+               Array(a[:assets])
+             when 'osinthunter' then Array(@data[:osinthunter])
+             when 'sniffnet' then [@data[:sniffnet]].compact
+             when 'remoteadmin'
+               ra = @data[:remoteadmin]
+               if ra.is_a?(Hash)
+                 ra.map { |target, r| r.is_a?(Hash) ? r.merge(target: target) : { target: target, value: r } }
+               else
+                 Array(ra)
+               end
+             when 'xss' then Array(@data[:xss])
+             when 'stego' then Array(@data[:stego])
+             when 'hash' then Array(@data[:hash])
+             when 'wireless'
+               w = @data[:wireless]
+               if w.is_a?(Hash)
+                 time = w[:recorded_at] || w[:generated_at]
+                 nets = Array(w[:networks]).map do |n|
+                   n.is_a?(Hash) ? n.merge(source: w[:source], recorded_at: time) : n
+                 end
+                 if nets.empty?
+                   [w.merge(recorded_at: time, parameters: { source: w[:source] }.compact)]
+                 else
+                   nets
+                 end
+               else
+                 []
+               end
+             when 'baseline'
+               b = @data[:baseline]
+               if b.is_a?(Hash)
+                 from = b[:from].is_a?(Hash) ? b[:from] : {}
+                 to = b[:to].is_a?(Hash) ? b[:to] : {}
+                 [b.merge(
+                   recorded_at: b[:generated_at] || to[:created_at] || from[:created_at],
+                   parameters: { from: from[:label], to: to[:label],
+                                 target: to[:target] || from[:target] }.compact
+                 )]
+               else
+                 []
+               end
+             when 'tests'
+               tests_section_records
+             when 'nmap' then Array(@data[:nmap]) + ev
+             when 'auxiliary' then auxiliary_records.map { |r| r[:raw_record] || r }
+             when 'payload' then Array(@data[:payloads])
+             when 'terminal' then Array(@data[:terminal])
+             when 'tool_runs' then Array(@data[:tool_runs]) + ev
+             when 'deep' then Array(@data[:deep]) + Array(@data[:recon]) + Array(@data[:attack]) + ev
+             when 'threat' then Array(@data[:threat]) + Array(@data[:destroy]) + ev
+             when 'cve' then Array(@data[:cve])
+             when 'honeypot' then Array(@data[:honeypot])
+             when 'exploit' then Array(@data.dig(:tests, :exploit)) + ev
+             when 'impact' then Array(@data[:impact]) + ev
+             when 'dr' then Array(@data[:dr]) + ev
+             when 'nessus' then ev
+             when 'tools' then [@data[:tools], @data[:proxy]].compact
+             when 'pentest' then [@data[:pentest]].compact
+             when 'logs' then Array(@data[:logs])
+             else ev
+             end
+      Array(base).select { |r| r.is_a?(Hash) }
     end
 
     def evidence_brief(data)
@@ -1071,7 +2283,7 @@ module NetworkAnalyzer
                     st.map { |r| [r[:target], r[:status], r[:req_per_sec] || r[:rps], r[:total_requests] || r[:sent], r[:errors], r[:avg_ms] || r[:avg_latency_ms]] },
                     empty: 'Stres testi kaydı yok.')
 
-      fl = Array(@data.dig(:tests, :flood)).uniq { |r| [r[:target], r[:type], r[:start_time] || r[:job_id]] }
+      fl = flood_records
       fl_rows = fl.map do |r|
         [r[:target], r[:type], r[:status], r[:packets_sent] || r[:sent], r[:req_per_sec], r[:duration],
          r[:latency_ms], r[:latency_after_ms],
@@ -1139,12 +2351,12 @@ module NetworkAnalyzer
                 table(['Hedef', 'Port', 'Servis', 'Başlık', 'Önem'], vuln_rows.uniq, empty: 'Nmap bulgusu yok.')
       end
 
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       html
     end
 
     def s_auxiliary
-      list = Array(@data[:auxiliary])
+      list = auxiliary_records
       if list.empty?
         return '<p class="muted">Auxiliary/modül kaydı yok. Auxiliary sekmesinden gerçek bir yerel modül ' \
                '(scanner_port, scanner_smb, gather_dns vb.) çalıştırın. Sonuç hedefte oturumdaki gerçek ' \
@@ -1155,25 +2367,31 @@ module NetworkAnalyzer
         data = r[:data]
         detail = if data.is_a?(Array)
                    "#{data.length} kayıt"
-                 elsif data.is_a?(Hash) && data[:open_ports]
-                   "#{Array(data[:open_ports]).length} açık port"
-                 elsif data.is_a?(Hash) && data[:packets_sent]
-                   "#{data[:packets_sent]} paket"
-                 elsif data.is_a?(Hash) && data[:error]
-                   truncate(data[:error], 80)
+                 elsif data.is_a?(Hash) && record_hget(data, :open_ports)
+                   "#{Array(record_hget(data, :open_ports)).length} açık port"
+                 elsif data.is_a?(Hash) && record_hget(data, :packets_sent)
+                   "#{record_hget(data, :packets_sent)} paket"
+                 elsif data.is_a?(Hash) && record_hget(data, :error)
+                   truncate(record_hget(data, :error), 80)
                  else
                    data.is_a?(Hash) ? "#{data.length} alan" : '-'
                  end
-        [r[:module], r[:target], r[:status], detail, r[:duration].to_f.round(2), (r[:module] == :dos_synflood ? 'flood' : 'scan')]
+        kind = r[:module].to_s == 'dos_synflood' ? 'flood' : 'scan'
+        [r[:module], r[:target], r[:status], detail, r[:duration].to_f.round(2), kind]
       end
       html = table(['Modül', 'Hedef', 'Durum', 'Sonuç', 'Süre (sn)', 'Tür'], rows, empty: 'Auxiliary kaydı yok.')
 
       rec_rows = list.flat_map do |r|
         Array(r[:data]).first(60).map do |rec|
           next nil unless rec.is_a?(Hash)
-          rec[:error] ? [r[:module], r[:target], 'error', truncate(rec[:error], 100)] :
-                        [r[:module], r[:target], rec[:port] || rec[:ip] || rec[:host] || '-',
-                         rec[:service] || rec[:product] || rec[:state] || '-']
+          if record_hget(rec, :error)
+            [r[:module], r[:target], 'error', truncate(record_hget(rec, :error), 100)]
+          else
+            [r[:module], r[:target],
+             record_hget(rec, :port) || record_hget(rec, :ip) || record_hget(rec, :host) || '-',
+             record_hget(rec, :service) || record_hget(rec, :product) ||
+               record_hget(rec, :state) || '-']
+          end
         end.compact
       end
       unless rec_rows.empty?
@@ -1181,7 +2399,8 @@ module NetworkAnalyzer
                 table(['Modül', 'Hedef', 'Port/Host', 'Servis'], rec_rows, empty: 'Kayıt yok.')
       end
 
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      details = list.map { |r| r[:raw_record] || r }
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(details)
       html
     end
 
@@ -1219,7 +2438,7 @@ module NetworkAnalyzer
                    .map { |s, rs| "#{s}: #{rs.size}" }.join(' · ')
       html << %(<p class="muted">Toplam #{list.size} komut · #{h(shells)}. Kayıtlar bu oturumda ' \
                'gerçekten girilen komutlardır; çıktı saklanmaz, sahte kayıt üretilmez.</p>)
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       html
     end
 
@@ -1276,7 +2495,7 @@ module NetworkAnalyzer
                 table(['Araç', 'Hedef', 'Bulgu', 'Önem', 'Konum'], find_rows, empty: 'Bulgu yok.')
       end
 
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       html
     end
 
@@ -1322,7 +2541,7 @@ module NetworkAnalyzer
                   table(['Hedef', 'Port', 'Kontrol', 'Sonuç', 'Ayrıntı / kanıt'], check_rows, empty: 'Kontrol kaydı yok.')
         end
 
-        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       end
 
       unless recon.empty?
@@ -1474,7 +2693,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
                   table(['Hedef', 'Kaynak', 'Durum', 'Güven %', 'IP', 'Not'], src_rows, empty: 'Kaynak sonucu yok.')
         end
 
-        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+        html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       end
 
       unless destroy_list.empty?
@@ -1501,7 +2720,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
                       empty: 'DestroyList kaydı yok.') +
                 %(<p class="muted">DestroyList yanıtları güvenilmeyen veridir; listede olmamak güvenli garanti değildir. ' \
                   'Hatalı/ret yanıtları bu bölüme yazılmaz.</p>)
-        html << %(<h3>DestroyList ham kayıtlar</h3>) + evidence_details(destroy_list.map { |r| { data: r } })
+        html << %(<h3>DestroyList ham kayıtlar</h3>) + evidence_details(destroy_list)
       end
       html
     end
@@ -1536,7 +2755,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
 
       html << %(<p class="muted">Toplam #{list.sum { |r| r[:count].to_i }} eşleşme · #{list.size} sorgu. ' \
                'Sonuçlar yerel CVE indeksinden gelir; ağa istek atılmaz.</p>)
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       html
     end
 
@@ -1573,7 +2792,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
 
       html << %(<p class="muted">#{list.size} analiz · #{list.count { |r| r[:is_honeypot] }} honeypot işaretli. ' \
                'Sonuç gerçek banner/zamanlama/TCP yığını gözlemlerinden hesaplanır.</p>)
-      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list.map { |r| { data: r } })
+      html << %(<h3>Ham kayıtlar</h3>) + evidence_details(list)
       html
     end
 
@@ -2155,13 +3374,33 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
       hash.key?(key) ? hash[key] : hash[key.to_s]
     end
 
+    # Önleme planı yalnızca rapora seçilen bölümlerin verisinden üretilir.
+    # Global @data[:prevention_plan] kullanılmaz; aksi halde seçilmeyen
+    # bölümlerin bulguları findings/compliance bölümüne sızardı.
+    def prevention_plan_source
+      src = {}
+      if section_selected?('findings') && @data[:findings].is_a?(Hash)
+        src[:findings] = @data[:findings]
+      end
+      if section_selected?('vulnerabilities')
+        vulns = self.class.vulnerability_items(@data)
+        src[:vulnerabilities] = vulns unless vulns.empty?
+      end
+      if section_selected?('malware')
+        src[:malware_tasks] = Array(@data[:malware_tasks])
+      end
+      if section_selected?('tests')
+        src[:tests] = { load_harness: Array(@data.dig(:tests, :load_harness)) }
+        src[:phishing_campaigns] = Array(@data[:phishing_campaigns])
+        src[:mitm_audits] = Array(@data[:mitm_audits])
+      end
+      src
+    end
+
     def prevention_plan_data
       @prevention_plan_data ||= begin
-        plan = @data[:prevention_plan]
-        if plan.is_a?(Hash) && (plan[:actions] || plan['actions']).is_a?(Array)
-          plan
-        elsif defined?(NetworkAnalyzer::PreventionPlan)
-          NetworkAnalyzer::PreventionPlan.generate(@data)
+        if defined?(NetworkAnalyzer::PreventionPlan)
+          NetworkAnalyzer::PreventionPlan.generate(prevention_plan_source)
         else
           { total: 0, actions: [], counts: {}, note: 'Önleme planı modülü yüklü değil.' }
         end
@@ -2196,7 +3435,7 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
     def defense_tests_html
       html = +''
 
-      load_runs = Array(@data.dig(:tests, :load_harness))
+      load_runs = load_harness_records
       load_rows = load_runs.map do |r|
         stages = Array(hget(r, :stages)).map do |s|
           "#{hget(s, :concurrency)}x#{hget(s, :duration_sec)}s"
@@ -2251,96 +3490,96 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
       html
     end
 
-    def filtered_data
-      base = {
-        network: @data[:network], interface: @data[:interface], gateway: @data[:gateway],
-        devices: @data[:devices], alerts: @data[:alerts],
-        vulnerabilities: @data[:vulnerabilities], findings: @data[:findings],
-        assets: @data[:assets], compliance: @data[:compliance],
-        compliance_tasks: @data[:compliance_tasks], authz: @data[:authz],
-        malware: @data[:malware], malware_tasks: @data[:malware_tasks],
-        siem: @data[:siem], osint: @data[:osint], osinthunter: @data[:osinthunter],
-        security: @data[:security], tests: @data[:tests], impact: @data[:impact],
-        impact_notice: @data[:impact_notice], dr: @data[:dr], tools: @data[:tools],
-        nmap: @data[:nmap], auxiliary: @data[:auxiliary], payloads: @data[:payloads],
-        terminal: @data[:terminal], tool_runs: @data[:tool_runs], deep: @data[:deep], threat: @data[:threat],
-        cve: @data[:cve], honeypot: @data[:honeypot],
-        pentest: @data[:pentest], logs: @data[:logs],
-        ping: @data[:ping], http: @data[:http], dns: @data[:dns], traceroute: @data[:traceroute],
-        sniffnet: @data[:sniffnet], remoteadmin: @data[:remoteadmin], xss: @data[:xss],
-        stego: @data[:stego], hash: @data[:hash], wireless: @data[:wireless],
-        mfa: @data[:mfa], destroy: @data[:destroy], proxy: @data[:proxy],
-        recon: @data[:recon], attack: @data[:attack],
-        phishing_campaigns: @data[:phishing_campaigns], mitm_audits: @data[:mitm_audits],
-        prevention_plan: @data[:prevention_plan]
-      }
-      map = {
-        'summary' => %i[findings vulnerabilities devices security],
-        'methodology' => %i[network interface gateway],
-        'network' => %i[network interface gateway],
-        'devices' => %i[devices],
-        'ports' => %i[tests assets],
-        'dns' => %i[dns],
-        'dns_enum' => %i[],
-        'dns_hygiene' => %i[],
-        'services' => %i[],
-        'firewall' => %i[],
-        'cloud' => %i[],
-        'pcap' => %i[],
-        'traceroute' => %i[traceroute],
-        'ping' => %i[ping],
-        'web' => %i[http],
-        'webposture' => %i[],
-        'vulnerabilities' => %i[vulnerabilities],
-        'findings' => %i[findings prevention_plan phishing_campaigns mitm_audits],
-        'risk' => %i[],
-        'mitre' => %i[],
-        'security' => %i[security],
-        'compliance' => %i[compliance compliance_tasks prevention_plan],
-        'authz' => %i[authz mfa],
-        'malware' => %i[malware malware_tasks],
-        'files' => %i[],
-        'siem' => %i[siem],
-        'assets' => %i[assets],
-        'osint' => %i[osint],
-        'osinthunter' => %i[osinthunter],
-        'sniffnet' => %i[sniffnet],
-        'remoteadmin' => %i[remoteadmin],
-        'xss' => %i[xss],
-        'stego' => %i[stego],
-        'hash' => %i[hash],
-        'wireless' => %i[wireless],
-        'baseline' => %i[baseline],
-        'tests' => %i[tests phishing_campaigns mitm_audits],
-        'nmap' => %i[nmap],
-        'auxiliary' => %i[auxiliary],
-        'payload' => %i[payloads],
-        'terminal' => %i[terminal],
-        'tool_runs' => %i[tool_runs],
-        'deep' => %i[deep recon attack],
-        'threat' => %i[threat destroy],
-        'cve' => %i[cve],
-        'honeypot' => %i[honeypot],
-        'exploit' => %i[tests],
-        'impact' => %i[impact impact_notice],
-        'dr' => %i[dr],
-        'nessus' => %i[],
-        'tools' => %i[tools proxy],
-        'pentest' => %i[pentest],
-        'logs' => %i[logs]
-      }
-      keys = @sections.flat_map { |s| map[s] || [] }.uniq
-      out = keys.each_with_object({}) { |k, h| h[k] = sanitize(base[k]) }
-
-      # OSINT/SIEM kayıtları yalnızca ilgili bölüm seçiliyse JSON'a girer.
-      if @data[:evidence].is_a?(Hash)
-        selected_evidence = @sections.each_with_object({}) do |section, acc|
-          next unless %w[osint siem webposture exploit dns_hygiene vulnerabilities services files pcap
-                         dns_enum firewall risk mitre cloud nessus threat authz phishing mitm].include?(section)
-          acc[section] = sanitize(evidence_for(section))
-        end
-        out[:evidence] = selected_evidence unless selected_evidence.empty?
+    def section_scoped_data(section)
+      case section
+      when 'summary'
+        { summary: scoped_summary_public }
+      when 'methodology', 'network'
+        compact_section_data(
+          network: @data[:network], interface: @data[:interface], gateway: @data[:gateway]
+        )
+      when 'devices' then { devices: @data[:devices] }
+      when 'ports' then { ports: port_rows }
+      when 'dns' then { dns: @data[:dns] }
+      when 'traceroute' then { traceroute: @data[:traceroute] }
+      when 'ping' then { ping: @data[:ping] }
+      when 'web' then { http: @data[:http] }
+      when 'vulnerabilities'
+        { vulnerabilities: @data[:vulnerabilities], vuln_verifications: @data[:vuln_verifications] }
+      when 'findings'
+        { findings: @data[:findings], prevention_plan: prevention_plan_data }
+      when 'security' then { security: @data[:security] }
+      when 'compliance'
+        { compliance: @data[:compliance], compliance_tasks: @data[:compliance_tasks],
+          prevention_plan: prevention_plan_data }
+      when 'authz' then { authz: @data[:authz], mfa: @data[:mfa] }
+      when 'malware'
+        { malware: @data[:malware], malware_tasks: @data[:malware_tasks],
+          malware_reputations: @data[:malware_reputations] }
+      when 'siem' then { siem: @data[:siem] }
+      when 'assets' then { assets: @data[:assets] }
+      when 'osint' then { osint: @data[:osint] }
+      when 'osinthunter' then { osinthunter: @data[:osinthunter] }
+      when 'sniffnet' then { sniffnet: @data[:sniffnet] }
+      when 'remoteadmin' then { remoteadmin: @data[:remoteadmin] }
+      when 'xss' then { xss: @data[:xss] }
+      when 'stego' then { stego: @data[:stego] }
+      when 'hash' then { hash: @data[:hash] }
+      when 'wireless' then { wireless: @data[:wireless] }
+      when 'baseline' then { baseline: @data[:baseline] }
+      when 'tests'
+        { tests: @data[:tests], phishing_campaigns: @data[:phishing_campaigns],
+          mitm_audits: @data[:mitm_audits] }
+      when 'nmap' then { nmap: @data[:nmap] }
+      when 'auxiliary' then { auxiliary: @data[:auxiliary] }
+      when 'payload' then { payloads: @data[:payloads] }
+      when 'terminal' then { terminal: @data[:terminal] }
+      when 'tool_runs' then { tool_runs: @data[:tool_runs] }
+      when 'deep' then { deep: @data[:deep], recon: @data[:recon], attack: @data[:attack] }
+      when 'threat' then { threat: @data[:threat], destroy: @data[:destroy] }
+      when 'cve' then { cve: @data[:cve] }
+      when 'honeypot' then { honeypot: @data[:honeypot] }
+      when 'exploit'
+        { tests: { exploit: Array(@data.dig(:tests, :exploit)) } }
+      when 'impact' then { impact: @data[:impact], impact_notice: @data[:impact_notice] }
+      when 'dr' then { dr: @data[:dr] }
+      when 'tools' then { tools: @data[:tools], proxy: @data[:proxy] }
+      when 'pentest' then { pentest: @data[:pentest] }
+      when 'logs' then { logs: @data[:logs] }
+      else {}
       end
+    end
+
+    def compact_section_data(hash)
+      hash.reject { |_k, v| v.nil? }
+    end
+
+    def merge_scoped_value(existing, value)
+      if existing.is_a?(Hash) && value.is_a?(Hash)
+        existing.merge(value) { |_k, a, b| merge_scoped_value(a, b) }
+      else
+        value
+      end
+    end
+
+    # JSON çıktısı yalnızca seçilen bölümlere ait veriyi ve bu bölümlerin
+    # kanıt kayıtlarını içerir; seçilmeyen bölümlerin global STATE alanları
+    # (alerts, tüm tests, tüm evidence vb.) dışarı sızmaz.
+    def filtered_data
+      out = {}
+      @sections.each do |section|
+        section_scoped_data(section).each do |key, value|
+          out[key] = merge_scoped_value(out[key], value)
+        end
+      end
+      out = out.each_with_object({}) { |(k, v), acc| acc[k] = sanitize(v) }
+
+      selected_evidence = {}
+      @sections.each do |section|
+        rows = evidence_for(section)
+        selected_evidence[section] = sanitize(rows) unless rows.empty?
+      end
+      out[:evidence] = selected_evidence unless selected_evidence.empty?
       out
     end
 
@@ -2428,13 +3667,19 @@ phishing, kalıcılık ve veri sızdırma yoktur.</p>)
         Array(@data.dig(:tests, :portscan)).each do |r|
           Array(r[:open_ports]).each do |p|
             next unless p.is_a?(Hash)
-            rows << { target: r[:target], port: p[:port], service: p[:service], state: p[:state] || 'open', source: 'tcp_connect' }
+            rows << { target: r[:target], port: p[:port], service: p[:service], state: p[:state] || 'open',
+                      source: 'tcp_connect', recorded_at: r[:completed_at] || r[:start_time] || r[:timestamp],
+                      parameters: { target: r[:target], port: p[:port], service: p[:service],
+                                    source: 'tcp_connect' }.compact }
           end
         end
         Array(@data.dig(:assets, :assets)).each do |a|
           Array(a[:open_ports]).each do |p|
             next unless p.is_a?(Hash)
-            rows << { target: a[:ip], port: p[:port], service: p[:service], state: p[:state] || 'open', source: 'asset' }
+            rows << { target: a[:ip], port: p[:port], service: p[:service], state: p[:state] || 'open',
+                      source: 'asset', recorded_at: a[:last_seen],
+                      parameters: { target: a[:ip], port: p[:port], service: p[:service],
+                                    source: 'asset' }.compact }
           end
         end
         rows.uniq { |r| [r[:target], r[:port]] }

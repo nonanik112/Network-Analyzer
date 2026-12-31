@@ -240,13 +240,17 @@ module NetworkAnalyzer
 
       def tool_status
         tools = TOOLS.each_with_object({}) do |(name, meta), out|
-          path = NetworkAnalyzer::ExecutableFinder.find(name)
-          version = path ? tool_version(path, meta[:args]) : nil
+          info = NetworkAnalyzer::ExecutableFinder.probe(name)
+          path = info[:available] ? info[:path] : nil
+          version = info[:available] ? (info[:version_line] || info[:version]) : nil
           out[name] = {
-            available: !path.nil?,
+            available: info[:available] == true,
+            verified: info[:verified] == true,
             path: path,
             version: version,
-            note: path ? meta[:note] : 'Kurulu değil (PATH/ExecutableFinder)'
+            reason: info[:reason],
+            probe_args: info[:probe_args],
+            note: info[:available] ? meta[:note] : 'Kurulu değil veya çalıştırılarak doğrulanamadı (PATH/ExecutableFinder)'
           }
         end
         {
@@ -396,17 +400,6 @@ module NetworkAnalyzer
         false
       rescue StandardError
         true
-      end
-
-      def tool_version(path, args)
-        out = nil
-        Timeout.timeout(3) do
-          out, = Open3.capture2e(path, *Array(args))
-        end
-        text = out.to_s.lines.first.to_s.strip
-        text.empty? ? 'bilinmiyor' : text[0, 120]
-      rescue StandardError
-        nil
       end
 
       def process_alive?(pid)

@@ -28,6 +28,9 @@ shannon_js = read_utf8('public/js/shannon.js')
 nessus_js = read_utf8('public/js/nessus_import.js')
 installer_js = read_utf8('public/js/installer.js')
 security_js = read_utf8('public/js/security_tools.js')
+app_js = read_utf8('public/js/app.js')
+pentest_js = read_utf8('public/js/pentest.js')
+file_js = read_utf8('public/js/file_analysis.js')
 guide = read_utf8('KULLANIM_KILAVUZU.md')
 readme = read_utf8('README.md')
 ci = read_utf8('.github/workflows/ci.yml')
@@ -49,6 +52,11 @@ assert('shannon_js_hooks', shannon_js.include?('window.startShannon') &&
 assert('nessus_js_hooks', nessus_js.include?('window.importNessusFile') &&
        nessus_js.include?('window.loadNessusImports'))
 assert('installer_js_hooks', installer_js.include?('installer-copy') && installer_js.include?('copyText'))
+assert('terminal_single_owner',
+       app_js.include?('/terminal') && app_js.include?('window.connectTerminal') &&
+       app_js.include?('initTerminalInput') &&
+       !pentest_js.include?('/terminal') && !pentest_js.include?('initTerminal') &&
+       !pentest_js.include?('termWS'))
 
 # ── Yeni sekmeler: Bilgi Toplama, Saldırı, 2FA/MFA, DestroyList TI, Ters Proxy, Tatbikat, Kılavuz
 new_keys = {
@@ -184,6 +192,47 @@ assert('osint_ui_posture_authorized', index.include?("authorized: !!(consentEl &
 dashboard_src = read_utf8('lib/network_analyzer/dashboard_server.rb')
 assert('osint_client_view_not_evidence', !dashboard_src.include?("request.path == '/api/osint/client-view'"))
 assert('evidence_source_from_path', dashboard_src.include?("source: request.path.delete_prefix('/api/')"))
+assert('flood_reachability_uses_test_protocol',
+       dashboard_src.include?("require_relative 'flood_reachability'") &&
+       dashboard_src.include?('baseline = flood_reachability(target, remote_ip, type, port') &&
+       dashboard_src.include?('after = flood_reachability(target, remote_ip, type, port') &&
+       !dashboard_src.include?('dns_domain: dns_domain.to_s.strip') &&
+       dashboard_src.include?("dns_domain = flood_type == 'dns_flood' ? body['dns_domain'].to_s.strip : nil"))
+assert('flood_dns_domain_not_hardcoded',
+       !index.include?('id="flood-dns-domain" placeholder="example.com" value="example.com"') &&
+       index.include?('id="flood-dns-domain" placeholder="ornek.com"') &&
+       app_js.include?("if(type==='dns_flood') {") &&
+       app_js.include?('payload.dns_domain='))
+assert('aux_and_flood_consent_checkboxes',
+       %w[aux-consent aux-authorized flood-consent flood-authorized].all? do |id|
+         index.include?(%(id="#{id}"))
+       end)
+assert('aux_and_flood_consent_payloads',
+       app_js.include?("const consent = !!$('aux-consent')?.checked") &&
+       app_js.include?("const authorized = !!$('aux-authorized')?.checked") &&
+       app_js.include?("body:{target,consent,authorized,options:{scan_type:module,...opts}}") &&
+       app_js.include?("const consent   = !!$('flood-consent')?.checked") &&
+       app_js.include?("const authorized = !!$('flood-authorized')?.checked") &&
+       app_js.include?('const payload={target,type,duration,intensity,port,consent,authorized};'))
+msf_route_src = dashboard_src[/post '\/api\/msf'.*?\n    end/m].to_s
+legacy_aux_route_src = dashboard_src[/post '\/api\/metasploit\/auxiliary'.*?\n    end/m].to_s
+flood_route_src = dashboard_src[/post '\/api\/flood\/start'.*?\n    end/m].to_s
+assert('aux_and_flood_routes_consent_gated',
+       [msf_route_src, legacy_aux_route_src, flood_route_src].all? do |src|
+         src.include?('explicit_consent?(body)') &&
+           src.include?('AuthzScope.authorized?') &&
+           src.include?('consent_required') &&
+           src.include?('target_out_of_scope') &&
+           src.include?('audit_action')
+       end &&
+       !msf_route_src.empty? && msf_route_src.index('explicit_consent?(body)') < msf_route_src.index('Thread.new') &&
+       !legacy_aux_route_src.empty? && legacy_aux_route_src.index('explicit_consent?(body)') < legacy_aux_route_src.index('Thread.new') &&
+       !flood_route_src.empty? && flood_route_src.index('explicit_consent?(body)') < flood_route_src.index('job_id = SecureRandom.hex'))
+assert('aux_syn_flood_defense_in_depth',
+       dashboard_src.include?('def self.auxiliary_authorization') &&
+       dashboard_src[/def self\.run_auxiliary.*?\n    end/m].to_s.include?('auxiliary_authorization') &&
+       dashboard_src[/def self\.syn_flood.*?\n    end/m].to_s.include?('auxiliary_authorization') &&
+       dashboard_src[/def self\.syn_flood.*?\n    end/m].to_s.include?("consent.nil? && authorized.nil?"))
 assert('detection_ingest_propagates_status',
        dashboard_src.include?('{ status: result[:status] || matched[:status], sigma: matched, ingest: result }'))
 
@@ -580,11 +629,235 @@ assert('ci_defense_syntax',
          .all? { |f| ci.include?(f) })
 assert('report_sections_still_53_defense', NetworkAnalyzer::ReportBuilder::SECTIONS.size == 53)
 
+# ── Prompt 1: Monitor skoru yalnızca gerçek tarama sonrası ─────────────
+assert('monitor_default_not_evaluated',
+       index.include?('id="sec-score">henüz değerlendirilmedi') &&
+       index[/id="sec-bar"[^>]*width:0%/].to_s.length.positive? &&
+       index.include?('id="sec-threat-label"') &&
+       %w[sec-grade sec-confirmed-count sec-potential-count sec-grade-cap sec-source-time]
+         .all? { |id| index.include?("id=\"#{id}\"") })
+assert('monitor_js_evaluated_gate',
+       app_js.include?('data.evaluated === true') &&
+       app_js.include?('henüz değerlendirilmedi'))
+assert('monitor_summary_ui_wired',
+       app_js.include?('data.grade') && app_js.include?('data.numeric_grade') &&
+       app_js.include?('data.grade_cap_reason') &&
+       app_js.include?('data.confirmed_count') && app_js.include?('data.potential_count') &&
+       app_js.include?('data.score_source') && app_js.include?('data.score_at') &&
+       app_js.include?("sabitlendi:") && app_js.include?('monitorCapReason') &&
+       app_js.include?('confirmed bulgu nedeniyle'))
+assert('metrics_summary_fields_exposed',
+       dashboard_src[/get '\/api\/metrics'.*?confirmed_count: evaluated \? summary\[:confirmed_count\]/m].to_s.length > 10 &&
+       dashboard_src.include?('potential_count: evaluated ? summary[:potential_count]') &&
+       dashboard_src.include?('grade_cap_reason: evaluated ? summary[:grade_cap_reason]') &&
+       dashboard_src.include?('score_source:  evaluated ? score_source : nil') &&
+       dashboard_src.include?('score_at:      evaluated ? score_at : nil') &&
+       dashboard_src.include?('STATE[:score_context] = {') &&
+       dashboard_src.include?("source: 'vuln'") &&
+       dashboard_src.include?("source: 'alerts'") &&
+       dashboard_src.include?("source: 'security_scan'"))
+assert('metrics_evaluated_gate',
+       dashboard_src.include?('def self.mark_evaluation_completed!') &&
+       dashboard_src.include?('def self.evaluation_state') &&
+       dashboard_src[/get '\/api\/metrics'.*?evaluated:     evaluated/m].to_s.length > 10 &&
+       dashboard_src[/threat_score:\s+evaluated\s+\?/].to_s.length > 10 &&
+       dashboard_src.include?('threat_score: nil, evaluated: false'))
+assert('evaluation_sources_marked',
+       dashboard_src.scan('mark_evaluation_completed!').length >= 4 &&
+       dashboard_src.include?('mark_evaluation_completed!(:nmap)') &&
+       dashboard_src.include?('mark_evaluation_completed!(:portscan)') &&
+       dashboard_src.include?('mark_evaluation_completed!(:vuln)'))
+
+# ── Prompt 2: pasif NVD/CPE + aktif AttackBase doğrulama ──────────────
+cve_src = read_utf8('lib/network_analyzer/cve_engine.rb')
+finding_src = read_utf8('lib/network_analyzer/finding_aggregator.rb')
+assert('cve_ui_controls',
+       %w[cve-status cve-product cve-version cve-consent cve-download-btn cve-import-btn cve-results
+          vuln-verify-action vuln-verify-target vuln-verify-consent vuln-verify-authorized
+          vuln-verify-result].all? { |id| index.include?("id=\"#{id}\"") } &&
+       index.include?('Aktif Doğrulama (AttackBase'))
+assert('cve_ui_hooks',
+       app_js.include?('window.importCveFeed') && app_js.include?('window.matchCve') &&
+       app_js.include?('/api/cve/import') && app_js.include?('window.runVulnVerify') &&
+       app_js.include?('window.loadVulnVerifications') &&
+       app_js.include?('/api/vuln/verify') && app_js.include?('/api/vuln/verifications'))
+assert('cve_passive_engine',
+       cve_src.include?('import_json!') && cve_src.include?('download_feed!') &&
+       cve_src.include?('banner_to_cpe') && cve_src.include?('match_service') &&
+       cve_src.include?("confidence: 'potential'") && cve_src.include?('cpe_ranges') &&
+       cve_src.include?('require \'sqlite3\''))
+assert('cve_import_route_gated',
+       dashboard_src.include?("post '/api/cve/import'") &&
+       dashboard_src[/post '\/api\/cve\/import'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/cve\/import'.*?download_feed!/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/cve\/import'.*?audit_action/m].to_s.length > 10)
+assert('vuln_active_verify_reuses_attack_base',
+       dashboard_src.include?('VULN_VERIFY_ACTIONS = %w[') &&
+       %w[admin_surface_probe http_methods_audit security_header_audit tls_configuration_audit]
+         .all? { |a| dashboard_src.include?(a) } &&
+       dashboard_src[/post '\/api\/vuln\/verify'.*?AttackBase\.run/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/vuln\/verify'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/vuln\/verify'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/vuln\/verify'.*?audit_action/m].to_s.length > 10 &&
+       dashboard_src.include?("confidence: 'confirmed'") &&
+       finding_src.include?('from_vuln_verifications') &&
+       finding_src.include?("source: f[:source] || 'attack_base'"))
+
+# ── Prompt 3: statik analiz + IOC itibarı (asla "temiz" değil) ────────
+file_src = read_utf8('lib/network_analyzer/file_analyzer.rb')
+malware_src = read_utf8('lib/network_analyzer/malware_ioc_scanner.rb')
+assert('malware_static_ui_controls',
+       %w[file-paths file-yara-rules file-strings file-reputation file-online file-result
+          malware-query-indicator malware-query-kind malware-query-online malware-query-btn
+          malware-query-result].all? { |id| index.include?("id=\"#{id}\"") })
+assert('malware_static_js_hooks',
+       file_js.include?('query_reputation') && file_js.include?('online') &&
+       file_js.include?('/api/file/analyze') &&
+       app_js.include?('window.queryMalwareIoc') && app_js.include?('window.loadMalwareReputation') &&
+       app_js.include?('/api/malware/query') && app_js.include?('/api/malware/reputation'))
+assert('file_static_analysis_fields',
+       %w[trailing_data extract_registry_keys analyze_image parse_elf_imports parse_pe_imports
+          ioc_candidates].all? { |f| file_src.include?(f) } &&
+       file_src.include?('parse_elf_sections') && file_src.include?('exif'))
+assert('ioc_never_clean_and_hash_only',
+       malware_src.include?('never_clean: true') && malware_src.include?('query_indicator') &&
+       malware_src.include?("'query' => 'get_info'") && malware_src.include?('Auth-Key') &&
+       !malware_src.include?('multipart') && malware_src.include?("confidence: 'unknown'"))
+assert('malware_query_route_gated',
+       dashboard_src.include?("post '/api/malware/query'") &&
+       dashboard_src.include?("get '/api/malware/reputation'") &&
+       dashboard_src[/post '\/api\/malware\/query'.*?query_indicator/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/malware\/query'.*?never_clean: true/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/malware\/query'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/malware\/query'.*?audit_action/m].to_s.length > 10)
+assert('malware_docs_and_readme',
+       File.file?(File.join(ROOT, 'docs/malware_analysis.md')) &&
+       read_utf8('docs/malware_analysis.md').include?('never_clean') &&
+       read_utf8('docs/malware_analysis.md').include?('confidence: "unknown"') &&
+       readme.include?('docs/malware_analysis.md'))
+
+# ── Prompt 5: CAPEv2 dinamik analiz + IOC yeniden kullanımı ────────────
+cape_src = read_utf8('lib/network_analyzer/cape_client.rb')
+assert('cape_ui_controls',
+       %w[cape-status cape-path cape-query-ioc cape-consent cape-authorized cape-btn
+          cape-stop-btn cape-result cape-timeline].all? { |id| index.include?("id=\"#{id}\"") })
+assert('cape_js_hooks',
+       %w[window.loadCapeStatus window.loadCapeTasks window.startCapeAnalysis
+          window.stopCapeAnalysis pollCape renderCapeTimeline].all? { |h| app_js.include?(h) } &&
+       %w[/api/cape/status /api/cape/tasks /api/cape/submit /api/cape/cancel/].all? { |r| app_js.include?(r) })
+assert('cape_client_endpoints',
+       cape_src.include?('/tasks/create/file') && cape_src.include?('/tasks/status/') &&
+       cape_src.include?('/tasks/report/') &&
+       %w[signatures domains hosts processes dropped timeline].all? { |f| cape_src.include?(f) } &&
+       cape_src.include?('cape_tasks') && cape_src.include?('cape_timeline') &&
+       cape_src.include?('query_indicator') && cape_src.include?('cape_not_configured'))
+assert('cape_routes_gated',
+       %w[/api/cape/status /api/cape/tasks /api/cape/submit /api/cape/cancel/].all? { |r| dashboard_src.include?(r) } &&
+       dashboard_src[/post '\/api\/cape\/submit'.*?explicit_consent\?\(body\)/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/cape\/submit'.*?AuthzScope\.authorized\?/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/cape\/submit'.*?audit_action/m].to_s.length > 10 &&
+       dashboard_src[/post '\/api\/cape\/submit'.*?CapeClient\.analyze_file/m].to_s.length > 10)
+assert('cape_docs_and_readme',
+       File.file?(File.join(ROOT, 'docs/cape_integration.md')) &&
+       read_utf8('docs/cape_integration.md').include?('/tasks/create/file') &&
+       read_utf8('docs/cape_integration.md').include?('/tasks/report/') &&
+       read_utf8('docs/cape_integration.md').include?('cape_not_configured') &&
+       readme.include?('docs/cape_integration.md'))
+
+# ── Yeni testler / Rake / CI / kılavuz kablolaması ────────────────────
+assert('run_unit_tests_new_layers',
+       %w[cve_engine_test.rb malware_ioc_scanner_test.rb cape_client_test.rb]
+         .all? { |f| read_utf8('test/run_unit_tests.rb').include?(f) })
+assert('rakefile_new_layers',
+       %w[test_cve_engine test_malware_ioc test_cape].all? { |t| read_utf8('Rakefile').include?(t) })
+assert('ci_new_layer_syntax',
+       %w[cve_engine.rb malware_ioc_scanner.rb cape_client.rb file_analyzer.rb finding_aggregator.rb]
+         .all? { |f| ci.include?(f) })
+assert('guide_new_layers',
+       guide.include?('Pasif NVD/CPE') && guide.include?('Aktif Doğrulama') &&
+       guide.include?('Statik Analiz ve İtibar') && guide.include?('CAPEv2 Dinamik Analiz') &&
+       guide.include?('CAPEv2 Kurulum Rehberi') &&
+       guide.include?('/api/cve/import') && guide.include?('/api/vuln/verify') &&
+       guide.include?('/api/malware/query') && guide.include?('/api/cape/submit'))
+assert('readme_new_layers',
+       readme.include?('sqlite3') && readme.include?('CAPEv2') &&
+       readme.include?('Pasif NVD/CPE') && readme.include?('Statik Analiz') &&
+       readme.include?('docs/malware_analysis.md') && readme.include?('docs/cape_integration.md'))
+assert('sqlite3_required_dependency',
+       read_utf8('Gemfile').include?("gem 'sqlite3'") &&
+         !read_utf8('Gemfile')[/group :optional do.*?^end/m].to_s.include?('sqlite3'))
+assert('cve_driver_warning_surface',
+       cve_src.include?('SQLITE_LOAD_ERROR') && cve_src.include?('sqlite_driver_error') &&
+         cve_src.include?('sqlite_warning') && cve_src.include?('warning_code') &&
+         cve_src.include?('sqlite3_unavailable') &&
+         dashboard_src.include?('cve_warning_code') &&
+         dashboard_src.include?('unavailable_sqlite3_driver') &&
+         read_utf8('views/index.erb').include?('sec-cve-warning') &&
+         app_js.include?('sec-cve-warning') && app_js.include?('cve_warning') &&
+         read_utf8('public/js/app.js').include?('cve_warning_code') &&
+         guide.include?('sqlite3_unavailable') && readme.include?('sqlite3_unavailable'))
+assert('report_sections_still_53_new_layers', NetworkAnalyzer::ReportBuilder::SECTIONS.size == 53)
+
 # CI listesindeki test dosyaları mevcut mu?
 run_file = read_utf8('test/run_unit_tests.rb')
 listed = run_file.scan(%r{test/[a-z0-9_]+_test\.rb}).uniq
 missing = listed.reject { |rel| File.file?(File.join(ROOT, rel)) }
 assert('ci_test_files_exist', missing.empty?, "missing=#{missing.inspect}")
+
+# Prompt D: confidence tabanlı Monitor Security Score ağırlıkları
+monitor_score_src = read_utf8('lib/network_analyzer/monitor_score.rb')
+monitor_doc = read_utf8('docs/monitor_score.md')
+assert('monitor_score_module_wired',
+       %w[test/monitor_score_test.rb].all? { |f| run_file.include?(f) } &&
+       read_utf8('Rakefile').include?('test_monitor_score') &&
+       ci.include?('monitor_score.rb') &&
+       dashboard_src.include?("require_relative 'monitor_score'") &&
+       dashboard_src.include?('MonitorScore.vulnerability_summary') &&
+       dashboard_src.include?('MonitorScore.confirmed_findings_for') &&
+       dashboard_src.include?('MonitorScore.merge_confirmed_findings') &&
+       monitor_score_src.include?('def confirmed_findings_for') &&
+       monitor_score_src.include?('def control_identity') &&
+       monitor_score_src.include?('def merge_confirmed_findings') &&
+       monitor_score_src.include?('def grade_cap_for') &&
+       monitor_score_src.include?('def grade_cap_reason_for') &&
+       monitor_score_src.include?('confirmed_count: confirmed_count') &&
+       monitor_score_src.include?('potential_count: list.length - confirmed_count') &&
+       dashboard_src.include?('numeric_grade: scored_vulns[:numeric_grade]') &&
+       dashboard_src.include?('grade_cap: scored_vulns[:grade_cap]') &&
+       dashboard_src.include?('grade_cap_reason: scored_vulns[:grade_cap_reason]') &&
+       dashboard_src.include?('confirmed_count: scored_vulns[:confirmed_count]') &&
+       dashboard_src.include?('potential_count: scored_vulns[:potential_count]') &&
+       read_utf8('lib/network_analyzer/vulnerability_scanner.rb').include?("require_relative 'monitor_score'"))
+assert('monitor_score_weight_policy',
+       monitor_score_src.include?("'critical' => 40") &&
+       monitor_score_src.include?("'high' => 22") &&
+       monitor_score_src.include?("'medium' => 10") &&
+       monitor_score_src.include?("'low' => 4") &&
+       monitor_score_src.include?("'info' => 1") &&
+       monitor_score_src.include?('POTENTIAL_FACTOR = 0.25') &&
+       monitor_score_src.include?("raw.to_s.strip.downcase == 'confirmed' ? 'confirmed' : 'potential'") &&
+       read_utf8('lib/network_analyzer/vulnerability_scanner.rb').include?("confidence: 'potential'"))
+assert('monitor_score_doc_table',
+       monitor_doc.include?('| `confirmed`') &&
+       monitor_doc.include?('| `potential`') &&
+       monitor_doc.include?('5.5') && monitor_doc.include?('2.5') &&
+       monitor_doc.include?('0.25') &&
+       monitor_doc.include?('97.5') && monitor_doc.include?('1.5') &&
+       monitor_doc.include?('87.5') && monitor_doc.include?('90.0') &&
+       monitor_doc.include?('control') && monitor_doc.include?('CVE') &&
+       monitor_doc.include?('confirmed_finding_count') &&
+       monitor_doc.include?('results[:confirmed_finding_count]') &&
+       monitor_doc.include?('confirmed_replaced_count') &&
+       monitor_doc.include?('numeric_grade') &&
+       monitor_doc.include?('grade_cap_reason') &&
+       monitor_doc.include?('confirmed_count') &&
+       monitor_doc.include?('potential_count') &&
+       monitor_doc.include?('score_source') &&
+       monitor_doc.include?('score_at') &&
+       monitor_doc.include?('Monitor arayüzüne bağlama') &&
+       monitor_doc.include?('grade_cap') &&
+       monitor_doc.include?('En fazla **C**') &&
+       monitor_doc.include?('En fazla **B**'))
 
 puts "FAILS=#{$fails}"
 exit($fails.zero? ? 0 : 1)

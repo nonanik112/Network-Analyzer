@@ -36,6 +36,8 @@
     }
     var rulesEl = $('file-yara-rules');
     var stringsEl = $('file-strings');
+    var reputationEl = $('file-reputation');
+    var onlineEl = $('file-online');
     out.textContent = 'Dosyalar okunuyor ve hash/entropy/biçim analizi yapılıyor...';
     if (btn) btn.disabled = true;
     try {
@@ -45,7 +47,9 @@
         body: JSON.stringify({
           paths: list,
           yara_rules: (rulesEl && rulesEl.value ? rulesEl.value.trim() : ''),
-          include_strings: !!(stringsEl && stringsEl.checked)
+          include_strings: !!(stringsEl && stringsEl.checked),
+          query_reputation: !!(reputationEl && reputationEl.checked),
+          online: !!(onlineEl && onlineEl.checked)
         })
       });
       var data = await res.json().catch(function () { return { status: 'error', error: 'invalid_json', simulated: false }; });

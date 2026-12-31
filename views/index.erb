@@ -621,11 +621,20 @@
             <div class="p">
               <div class="pt"><span class="ico">⚠</span> Security Score</div>
               <div class="pb" style="text-align:center;padding:30px">
-                <div style="font-size:48px;font-weight:700;color:var(--g)" id="sec-score">100</div>
-                <div style="font-size:14px;color:var(--td);margin-top:10px">Threat Level</div>
-                <div class="prog-w" style="margin-top:20px">
-                  <div class="prog-f" id="sec-bar" style="width:100%;background:var(--g)"></div>
+                <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
+                  <div style="font-size:20px;font-weight:600;color:var(--td);min-height:36px;display:flex;align-items:center;justify-content:center" id="sec-score">henüz değerlendirilmedi</div>
+                  <span id="sec-grade" class="tag tgw" style="display:none;font-size:12px">Grade --</span>
+                  <span id="sec-counts" style="display:none;font-family:var(--mono);font-size:10px;color:var(--td)">
+                    Confirmed: <b id="sec-confirmed-count" style="color:var(--t)">0</b> · Potential: <b id="sec-potential-count" style="color:var(--t)">0</b>
+                  </span>
                 </div>
+                <div id="sec-grade-cap" style="display:none;font-family:var(--mono);font-size:10px;color:var(--w);margin-top:6px"></div>
+                <div style="font-size:14px;color:var(--td);margin-top:10px" id="sec-threat-label">Threat Level</div>
+                <div class="prog-w" style="margin-top:20px">
+                  <div class="prog-f" id="sec-bar" style="width:0%;background:var(--g)"></div>
+                </div>
+                <div id="sec-source-time" style="display:none;font-family:var(--mono);font-size:10px;color:var(--td);margin-top:10px"></div>
+                <div id="sec-cve-warning" style="display:none;font-family:var(--mono);font-size:10px;color:var(--w);margin-top:8px;line-height:1.5;text-align:left;padding:8px;border:1px solid var(--w);border-radius:6px"></div>
               </div>
             </div>
             
@@ -1630,6 +1639,12 @@
                   <input id="cve-version" type="text" placeholder="sürüm (7.2)">
                   <button class="btn bo" onclick="window.matchCve()">CVE Eşleştir</button>
                 </div>
+                <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px;align-items:center">
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="cve-consent"> Açık onay (consent + authorized)</label>
+                  <button class="btn bc" onclick="window.importCveFeed(true)" id="cve-download-btn">⬇ NVD Feed İndir / SQLite'a Aktar</button>
+                  <button class="btn bo" onclick="window.importCveFeed(false)" id="cve-import-btn">📂 Yerel Feed'i SQLite'a Aktar</button>
+                </div>
+                <div class="infobox" style="margin-top:8px">Pasif eşleşmeler <code>confidence: potential</code> taşır. Feed yoksa veya <code>sqlite3</code> sürücüsü yüklenemezse sahte CVE üretilmez; durum/uyarı açıkça gösterilir ve motor varsa JSON geri dönüşüyle çalışır. 0 bulgu tek başına “temiz” anlamına gelmez.</div>
                 <div id="cve-results" class="out" style="min-height:80px;margin-top:10px">CVE sonucu burada görünecek...</div>
               </div>
             </div>
@@ -1652,6 +1667,35 @@
                   <button class="btn br" onclick="window.stopDeepProbe()" id="deep-stop-btn" disabled>■ Stop</button>
                 </div>
                 <div id="deep-results" class="out" style="min-height:120px;margin-top:10px">Derin sonda sonucu burada görünecek...</div>
+              </div>
+            </div>
+
+            <div class="p s2">
+              <div class="pt"><span class="ico">🛡</span> Aktif Doğrulama (AttackBase — zararsız)</div>
+              <div class="pb">
+                <div class="infobox">Pasif CVE eşleşmeleri <code>confidence: potential</code> taşır. Bu panel aynı AttackBase doğrulama fonksiyonlarını yeniden kullanır; açık onay ve yetkili kapsamda gerçek yanıtla tamamlanan adımlar <code>confidence: confirmed</code> bulgu olur. Exploit, brute-force veya yazma isteği yapılmaz.</div>
+                <div class="row" style="flex-wrap:wrap;gap:8px">
+                  <select id="vuln-verify-action">
+                    <option value="admin_surface_probe">Yönetim Yüzeyi (zararsız port denemesi)</option>
+                    <option value="http_methods_audit">HTTP Metot İzin Denetimi (OPTIONS)</option>
+                    <option value="security_header_audit">Güvenlik Başlığı Denetimi (tek GET)</option>
+                    <option value="tls_configuration_audit">TLS Yapılandırma Denetimi</option>
+                  </select>
+                  <input id="vuln-verify-target" type="text" placeholder="127.0.0.1">
+                  <input id="vuln-verify-port" type="number" placeholder="port" style="max-width:90px">
+                  <input id="vuln-verify-path" type="text" placeholder="/ (yol)" style="max-width:120px">
+                </div>
+                <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+                  <input id="vuln-verify-ports" type="text" placeholder="ek portlar (isteğe bağlı: 22,80,443)" style="min-width:190px">
+                  <input id="vuln-verify-scheme" type="text" placeholder="http/https" style="max-width:110px">
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="vuln-verify-consent"> Açık onay (consent)</label>
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="vuln-verify-authorized"> Yetkili hedef (authorized)</label>
+                </div>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn bc" onclick="window.runVulnVerify()" id="vuln-verify-btn">🛡 Doğrula</button>
+                  <button class="btn bo" onclick="window.loadVulnVerifications()">↻ Doğrulama Kayıtları</button>
+                </div>
+                <pre id="vuln-verify-result" class="out" style="min-height:180px;max-height:380px;overflow:auto;margin-top:10px">Doğrulama sonucu burada görünecek...</pre>
               </div>
             </div>
 
@@ -1779,6 +1823,11 @@
                   <label>Module Options (JSON)</label>
                   <textarea id="aux-opts" placeholder='{"ports":[22,80,443], "threads":10}'></textarea>
                 </div>
+                <div class="row" style="gap:16px;margin-top:8px">
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="aux-consent"> Açık onay (consent)</label>
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="aux-authorized"> Yetkili hedef (authorized)</label>
+                </div>
+                <div style="font-size:10px;color:var(--td);margin-top:4px">Aux modülleri (SYN Flood dahil) yalnızca consent=true + authorized=true + AuthzScope kapsamında çalışır.</div>
                 <button class="btn bc" onclick="window.runAuxiliary()" id="aux-btn">🔧 Run Module</button>
                 <button class="btn bo" onclick="window.stopAuxiliary()" id="aux-stop-btn" disabled>■ Stop</button>
               </div>
@@ -1950,10 +1999,15 @@
                 <div class="field"><label>Target Port</label><input type="number" id="flood-port" value="80" min="1" max="65535"></div>
                 <div class="field" id="flood-domain-field">
                   <label>DNS Domain (DNS Flood için)</label>
-                  <input type="text" id="flood-dns-domain" placeholder="example.com" value="example.com">
+                  <input type="text" id="flood-dns-domain" placeholder="ornek.com">
                   <div style="font-size:10px;color:var(--td);margin-top:4px">Rastgele alt alan adıyla gerçek DNS A sorguları gönderilir; yanıt okunmaz, yalnızca gönderilen paket sayılır.</div>
                 </div>
                 
+                <div class="row" style="gap:16px;margin-top:8px">
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="flood-consent"> Açık onay (consent)</label>
+                  <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="flood-authorized"> Yetkili hedef (authorized)</label>
+                </div>
+                <div style="font-size:10px;color:var(--td);margin-top:4px">Flood başlatmak için consent=true + authorized=true + flood kapsamı zorunludur.</div>
                 <div class="row">
                   <button class="btn br" onclick="window.startFlood()" id="flood-btn">💥 Start Flood</button>
                   <button class="btn bo" onclick="window.stopFlood()" id="flood-stop" disabled>■ Stop</button>
@@ -2257,41 +2311,6 @@
                 <div class="field"><label>HTTP durum dağılımı / CPU-bellek / metrikler</label><div id="load-summary" class="out" style="min-height:160px;max-height:220px;overflow:auto">--</div></div>
               </div>
               <div class="field"><label>Sonuç / Aşamalar</label><pre id="load-result" class="out" style="min-height:140px;max-height:320px;overflow:auto">--</pre></div>
-            </div>
-          </div>
-          <div class="tool-layout">
-            <div>
-              <div class="g2">
-                <div class="p">
-                  <div class="pt"><span class="ico">▲</span> Load Test</div>
-                  <div class="pb">
-                    <div class="warnbox">⚠ Only test your own servers!</div>
-                    <div class="field"><label>Target URL</label><input type="text" id="stress-url" placeholder="http://192.168.1.1"></div>
-                    <div class="g2">
-                      <div class="field"><label>Duration (sec)</label><input type="number" id="stress-duration" value="10" min="1" max="30"></div>
-                      <div class="field"><label>Threads</label><input type="number" id="stress-threads" value="5" min="1" max="20"></div>
-                    </div>
-                    <button class="btn bw" onclick="window.doStressTest()" id="stress-btn">▲ Start Test</button>
-                    <button class="btn bo" onclick="window.stopStressTest()" id="stress-stop-btn" disabled>■ Stop</button>
-                  </div>
-                </div>
-                <div class="p">
-                  <div class="pt"><span class="ico">📊</span> Results</div>
-                  <div class="pb">
-                    <div class="stats" style="grid-template-columns:1fr 1fr">
-                      <div class="sc"><div class="v" id="stress-rps">0</div><div class="k">Req/sec</div></div>
-                      <div class="sc"><div class="v ok" id="stress-avg">0</div><div class="k">Avg ms</div></div>
-                      <div class="sc"><div class="v" id="stress-total">0</div><div class="k">Total</div></div>
-                      <div class="sc"><div class="v" id="stress-errors" style="color:var(--r)">0</div><div class="k">Errors</div></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <!-- RIGHT CONSOLE -->
-            <div class="console-panel p">
-              <div class="pt"><span class="ico">▶</span> Stress Output <button class="console-clear-btn" onclick="consoleClear('stress-console')">CLEAR</button></div>
-              <div class="console-body" id="stress-console"><div class="con-empty">Load test output will appear here...</div></div>
             </div>
           </div>
         </div>
@@ -3649,9 +3668,9 @@ function exSteps(){
             </div>
           </div>
           <div class="p" style="margin-top:14px">
-            <div class="pt"><span class="ico">📄</span> Dosya Analizi (Hash / Entropy / PE / ELF / PDF / YARA)</div>
+            <div class="pt"><span class="ico">📄</span> Dosya Analizi (Hash / Entropy / PE-ELF Import / Görsel Meta / YARA)</div>
             <div class="pb">
-              <div class="infobox">Dosyalar yalnızca okunur; SHA256/SHA1/MD5, entropi, tür, PE/ELF başlıkları, PDF/Office/ZIP göstergeleri gerçek içerikten türetilir. YARA yalnızca sistemde kurulu <code>yara</code> binary'si ve gerçek kural dosyasıyla çalışır; yoksa fail-closed.</div>
+              <div class="infobox">Dosyalar yalnızca okunur; SHA256/SHA1/MD5, entropi, magic tür, PE/ELF import + bölüm entropisi, string/URL/IP/registry anahtarı IOC adayları, PNG/JPEG/GIF meta/EXIF ve EOF sonrası ek veri gerçek içerikten türetilir. Hash yerel <code>config/malware_iocs.json</code> ve (çevrimiçi seçiliyse) abuse.ch MalwareBazaar <code>query=get_info</code> ile sorgulanır; eşleşme yoksa <code>confidence: unknown</code> olur, asla "temiz" denmez. Dosya içeriği yüklenmez veya saklanmaz. YARA yalnızca kurulu <code>yara</code> binary'si ve gerçek kural dosyasıyla çalışır; yoksa fail-closed.</div>
               <div class="field">
                 <label>Analiz Edilecek Dosya Yolları (satır başına bir, en fazla 20)</label>
                 <textarea id="file-paths" style="width:100%;min-height:80px;font-family:var(--mono);font-size:11px;background:#0d1117;color:#c9d1d9;border:1px solid var(--b);border-radius:4px;padding:6px" placeholder="C:\Users\MSI\Downloads\sample.exe&#10;C:\Windows\System32\notepad.exe"></textarea>
@@ -3659,10 +3678,52 @@ function exSteps(){
               <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
                 <input id="file-yara-rules" type="text" placeholder="YARA kural dosyası/klasörü (isteğe bağlı)" style="flex:1;min-width:220px">
                 <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="file-strings" checked> String/URL/IP çıkar</label>
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="file-reputation" checked> IOC itibarı</label>
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="file-online" checked> Çevrimiçi (hash)</label>
                 <button class="btn bc" onclick="window.fileAnalyze()" id="file-btn">🔎 Analiz Et</button>
                 <button class="btn bo" onclick="window.fileStatus()">⚙ Durum</button>
               </div>
               <pre id="file-result" class="out" style="min-height:240px;max-height:460px;overflow:auto;margin-top:10px">Analiz sonucu burada görünecek...</pre>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">🧪</span> IOC İtibar Sorgusu (hash / alan adı / IP / URL)</div>
+            <div class="pb">
+              <div class="infobox">Yerel <code>config/malware_iocs.json</code> ve hash değerleri için abuse.ch MalwareBazaar <code>query=get_info</code> sorgusu kullanılır. Eşleşme bulunursa <code>confidence: confirmed</code> / <code>verdict: malicious</code> döner; eşleşme yoksa sonuç <code>confidence: unknown</code> olur; asla "temiz" denmez. Dosya içeriği yüklenmez veya saklanmaz; yalnızca gösterge değeri sorulur.</div>
+              <div class="row" style="flex-wrap:wrap;gap:8px">
+                <input id="malware-query-indicator" type="text" placeholder="sha256 / alan adı / IP / URL" style="flex:1;min-width:240px">
+                <select id="malware-query-kind">
+                  <option value="">otomatik</option>
+                  <option value="sha256">sha256</option>
+                  <option value="domain">domain</option>
+                  <option value="ip">ip</option>
+                  <option value="url">url</option>
+                </select>
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="malware-query-online" checked> Çevrimiçi (hash)</label>
+                <button class="btn bc" onclick="window.queryMalwareIoc()" id="malware-query-btn">🔎 Sorgula</button>
+                <button class="btn bo" onclick="window.loadMalwareReputation()">↻ Son Sorgular</button>
+              </div>
+              <pre id="malware-query-result" class="out" style="min-height:160px;max-height:360px;overflow:auto;margin-top:10px">Sorgu sonucu burada görünecek...</pre>
+            </div>
+          </div>
+          <div class="p" style="margin-top:14px">
+            <div class="pt"><span class="ico">🧫</span> Dinamik Analiz (CAPEv2 — izole sandbox)</div>
+            <div class="pb">
+              <div class="infobox">Yalnızca yapılandırılmış CAPEv2 sunucusuna (<code>CAPE_URL</code> / <code>NETANALYZER_CAPE_URL</code>) örnek gönderir; sunucu yoksa fail-closed <code>unavailable</code> döner. Açık onay ve yetkili kapsam zorunludur. Rapor imzaları, ağ alan adları/host'ları, süreçler ve bırakılan dosyalar SQLite'a yazılır; zaman çizelgesi gösterilir. Bulunan hash ve alan adları aynı IOC itibar sorgusuna verilir. Dosya içeriği bu uygulamada saklanmaz.</div>
+              <pre id="cape-status" class="out" style="min-height:70px">Kontrol ediliyor...</pre>
+              <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+                <input id="cape-path" type="text" placeholder="analiz edilecek dosya yolu" style="flex:1;min-width:260px">
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="cape-query-ioc" checked> IOC itibar sorgusu</label>
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="cape-consent"> Açık onay (consent)</label>
+                <label style="font-size:11px;color:var(--td)"><input type="checkbox" id="cape-authorized"> Yetkili hedef (authorized)</label>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <button class="btn bc" onclick="window.startCapeAnalysis()" id="cape-btn">🧫 Dinamik Analize Gönder</button>
+                <button class="btn br" onclick="window.stopCapeAnalysis()" id="cape-stop-btn" disabled>■ İptal</button>
+                <button class="btn bo" onclick="window.loadCapeTasks()">↻ Kayıtlı Analizler</button>
+              </div>
+              <pre id="cape-result" class="out" style="min-height:240px;max-height:420px;overflow:auto;margin-top:10px">Dinamik analiz sonucu burada görünecek...</pre>
+              <div id="cape-timeline" class="out" style="min-height:120px;margin-top:10px">Zaman çizelgesi burada görünecek...</div>
             </div>
           </div>
         </div>
@@ -3940,8 +4001,15 @@ function exSteps(){
             .report-preset b{display:block;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
             .report-preset span{display:block;font-size:10px;color:var(--td);margin-top:2px;letter-spacing:0;text-transform:none}
             .report-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+            .report-split-note{grid-column:1/-1;border:1px solid var(--b);border-left:3px solid var(--c);border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.55;color:var(--t);background:var(--bg3)}
             .report-group{border:1px solid var(--b);border-radius:8px;padding:10px 12px;background:var(--bg3)}
-            .report-group h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--td);margin-bottom:8px}
+            .report-group.passive{border-color:#0d9488}
+            .report-group.active{border-color:#b91c1c}
+            .report-group h4{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--td);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+            .report-group-kind{font-size:9px;letter-spacing:.06em;border-radius:999px;padding:1px 6px;border:1px solid currentColor}
+            .report-group-kind.passive{color:#0d9488}
+            .report-group-kind.active{color:#b91c1c}
+            .report-group-note{font-size:10px;line-height:1.5;color:var(--td);margin:0 0 8px}
             .report-check{display:flex!important;align-items:center;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;text-transform:none;letter-spacing:0;margin:0;color:var(--t)}
             .report-check input[type="checkbox"]{width:auto!important;margin:0;accent-color:var(--c);flex:0 0 auto}
 .report-sec-label{flex:1 1 auto}
@@ -3955,8 +4023,10 @@ function exSteps(){
             <div class="pt"><span class="ico">📄</span> Rapor Oluştur — Kapsam Seçimi</div>
             <div class="pb">
               <div class="infobox" style="margin-bottom:10px">
-                Rapor yalnızca <b>seçilen bölümlerdeki gerçek yerel verileri</b> içerir. Boş bölümler
-                “kayıt yok” olarak yazılır; sahte bulgu üretilmez. Dış servise veri gönderilmez.
+                Rapor yalnızca <b>seçilen bölümlerdeki gerçek yerel verileri</b> içerir. Seçilen bölümlerden
+                gerçek kaydı olmayanlar varsayılan olarak rapora eklenmez; sahte bulgu üretilmez ve dış servise
+                veri gönderilmez. Pasif keşif/doğrulama ile aktif saldırı/yük testleri müşteri raporunda ayrı
+                üst başlıklarda sınıflandırılır.
               </div>
               <label style="display:block;margin-bottom:6px">Hazır kapsam şablonu</label>
               <div id="report-presets" class="report-presets"></div>
@@ -3969,6 +4039,7 @@ function exSteps(){
                     <option value="html">HTML (yazdırılabilir)</option>
                     <option value="pdf">PDF (yerel headless tarayıcı)</option>
                     <option value="json">JSON (makine okunur)</option>
+                    <option value="terminal">Terminal (düz metin)</option>
                   </select>
                 </div>
               </div>
@@ -4853,9 +4924,9 @@ function exSteps(){
         <button id="defense-global-emergency-stop" class="btn br" onclick="window.loadHarnessEmergencyStop && window.loadHarnessEmergencyStop()" title="Tüm çalışan yük testlerini öncelikli olarak durdurur" style="position:fixed;right:18px;bottom:18px;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.35)">ACİL DURDUR</button>
        <script src="/js/worldmap.js"></script>
 <script src="/js/osintmap.js"></script>
-<script src="/js/app.js?v=4"></script>
-        <script src="/js/pentest.js?v=4"></script>
-        <script src="/js/report.js?v=6"></script>
+<script src="/js/app.js?v=5"></script>
+        <script src="/js/pentest.js?v=5"></script>
+        <script src="/js/report.js?v=7"></script>
         <script src="/js/baseline.js?v=1"></script>
         <script src="/js/security_tools.js?v=1"></script>
 <script src="/js/installer.js?v=1"></script>

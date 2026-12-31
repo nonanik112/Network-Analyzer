@@ -96,8 +96,9 @@ module NetworkAnalyzer
     def capture_packets
       return if @capture_disabled
 
-      cmd = "tcpdump -i #{@interface} -n -l -tt -e 2>/dev/null"
-      Open3.popen3(cmd) do |_, stdout, _, _|
+      tcpdump = ExecutableFinder.verified_path('tcpdump')
+      return unless tcpdump
+      Open3.popen3(tcpdump, '-i', @interface.to_s, '-n', '-l', '-tt', '-e') do |_, stdout, _, _|
         stdout.each_line do |line|
           break if @stop
           parse_line(line.chomp)

@@ -509,7 +509,7 @@ module NetworkAnalyzer
       end
 
       def executable(name)
-        NetworkAnalyzer::ExecutableFinder.find(name)
+        NetworkAnalyzer::ExecutableFinder.verified_path(name)
       rescue
         nil
       end

@@ -29,7 +29,7 @@ Kontrol edilenler:
 | Kontrol | Anlamı |
 |---|---|
 | Ruby çalışma zamanı | Sürüm >= 3.0 mı? |
-| Ruby gem bağımlılıkları | `sinatra`, `sinatra-contrib`, `faye-websocket`, `thin`, `puma`, `rackup`, `thor`, `colorize`, `terminal-table`, `net-ssh`, `async`, `drb`, `fiddle` kurulu mu? Eksikse `bundle install` önerilir |
+| Ruby gem bağımlılıkları | `sinatra`, `sinatra-contrib`, `faye-websocket`, `thin`, `puma`, `rackup`, `thor`, `colorize`, `terminal-table`, `net-ssh`, `async`, `drb`, `fiddle`, `sqlite3` kurulu mu? Eksikse `bundle install` önerilir |
 | Canlı paket yakalama | `tshark` (Npcap), `tcpdump` veya Windows `pktmon` + yönetici yetkisi gerçekten var mı? Yoksa çevrimdışı PCAP analizi yine çalışır |
 | PDF rapor motoru | Headless Edge/Chrome/Chromium veya `wkhtmltopdf` bulundu mu? |
 | Harici araçlar | 36 araçlık katalogdan bu makinede (WSL hariç) kaçı kurulu? Eksikler Kurulum sekmesinde tek tek gösterilir |

@@ -28,6 +28,12 @@ jobs:
           ruby -c lib/network_analyzer/tool_installer.rb
           ruby -c lib/network_analyzer/executable_finder.rb
           ruby -c lib/network_analyzer/dashboard_server.rb
+          ruby -c lib/network_analyzer/cve_engine.rb
+          ruby -c lib/network_analyzer/file_analyzer.rb
+          ruby -c lib/network_analyzer/malware_ioc_scanner.rb
+          ruby -c lib/network_analyzer/cape_client.rb
+          ruby -c lib/network_analyzer/monitor_score.rb
+          ruby -c lib/network_analyzer/finding_aggregator.rb
           ruby -c lib/network_analyzer/tool_installer.rb
           ruby -c lib/network_analyzer/system_preflight.rb
           ruby -c lib/network_analyzer/recon_base.rb

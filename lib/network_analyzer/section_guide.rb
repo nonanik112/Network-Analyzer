@@ -229,10 +229,10 @@ module NetworkAnalyzer
       },
       {
         key: 'stress', label: 'Stress', group: 'Saldırı / Test',
-        purpose: 'HTTP yük testi ile yanıt süresi/hata oranı ölçümü.',
-        steps: ['URL, istek sayısı ve eşzamanlılık girin.', 'Onay/kapsam yetkisini sağlayın.', 'Testi başlatın/iptal edin.'],
-        requirements: ['AuthzScope flood + consent + authorized.'],
-        safety: 'Yetkili dayanıklılık testi; onaysız yıkıcı kullanım engellenir.'
+        purpose: 'Kontrollü yük testi (Ramp / LoadHarness) ile kademeli HTTP GET gecikmesi, durum dağılımı ve bağlantı hatası ölçümü.',
+        steps: ['Hedef URL, kademe listesi (örn. 10,25,50), kademe süresi ve isteğe bağlı metrik URL\'si girin.', 'Onay (consent) ve yetki (authorized) kutularını işaretleyin.', 'Ön kontrol yapıp başlatın; gerekirse durdurun veya ACİL DURDUR kullanın.'],
+        requirements: ['AuthzScope loadtest + consent + authorized + config/load_test_allowlist.json hedefi.'],
+        safety: 'Yalnızca allowlist hedeflerine sert üst sınırlarla gerçek HTTP testi; sınırsız DDoS değildir. Eski Load Test widget/uçları kaldırıldı (410). Sıfır istek veya HTTP yanıtı yoksa failed döner, Tamamlandı denmez ve kanıta girmez.'
       },
       {
         key: 'terminal', label: 'Terminal', group: 'Saldırı / Test',

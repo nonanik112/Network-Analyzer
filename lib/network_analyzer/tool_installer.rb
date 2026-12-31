@@ -351,14 +351,15 @@ module NetworkAnalyzer
         unless WINDOWS
           return @wsl_probe = { available: false, usable: false, distros: [], message: 'WSL yalnızca Windows\'ta bulunur.' }
         end
-        wsl_exe = ExecutableFinder.find('wsl')
+        wsl_info = ExecutableFinder.probe('wsl')
+        wsl_exe = wsl_info[:available] ? wsl_info[:path] : nil
         unless wsl_exe
-          return @wsl_probe = { available: false, usable: false, distros: [], message: 'wsl.exe bulunamadı.' }
+          return @wsl_probe = { available: false, usable: false, distros: [], message: 'wsl.exe bulunamadı veya çalıştırılarak doğrulanamadı.', reason: wsl_info[:reason] }
         end
         require 'timeout'
         distros = []
         begin
-          out, _err, st = Timeout.timeout(5) { Open3.capture3('wsl', '-l', '-q') }
+          out, _err, st = Timeout.timeout(5) { Open3.capture3(wsl_exe, '-l', '-q') }
           if status_ok?(st)
             distros = decode_wsl(out).lines.map(&:strip).reject(&:empty?)
           end
@@ -368,7 +369,7 @@ module NetworkAnalyzer
         usable = false
         message = nil
         begin
-          out, _err, st = Timeout.timeout(8) { Open3.capture3('wsl', '-e', 'sh', '-c', 'echo __WSL_OK__') }
+          out, _err, st = Timeout.timeout(8) { Open3.capture3(wsl_exe, '-e', 'sh', '-c', 'echo __WSL_OK__') }
           decoded = decode_wsl(out)
           usable = status_ok?(st) && decoded.include?('__WSL_OK__')
           unless usable
@@ -383,9 +384,9 @@ module NetworkAnalyzer
         sudo_nopass = false
         if usable
           begin
-            _o, _e, st = Timeout.timeout(6) { Open3.capture3('wsl', '-e', 'bash', '-lc', 'command -v apt-get >/dev/null 2>&1') }
+            _o, _e, st = Timeout.timeout(6) { Open3.capture3(wsl_exe, '-e', 'bash', '-lc', 'command -v apt-get >/dev/null 2>&1') }
             apt = status_ok?(st)
-            _o2, _e2, st2 = Timeout.timeout(6) { Open3.capture3('wsl', '-e', 'sudo', '-n', 'true') }
+            _o2, _e2, st2 = Timeout.timeout(6) { Open3.capture3(wsl_exe, '-e', 'sudo', '-n', 'true') }
             sudo_nopass = status_ok?(st2)
           rescue StandardError
             apt = false
@@ -394,23 +395,62 @@ module NetworkAnalyzer
         end
         @wsl_probe = {
           available: true, usable: usable, distros: distros, message: message,
-          apt: apt, sudo_nopass: sudo_nopass
+          apt: apt, sudo_nopass: sudo_nopass, verified: wsl_info[:verified] == true,
+          path: wsl_exe, version: wsl_info[:version]
         }
       end
 
       # ── Kurulu tespiti ───────────────────────────────────────────────
-      # Tek WSL çağrısıyla birden çok aracı WSL içinde arar.
+      # WSL içinde adayı bulmakla kalmaz, araç özel probe argümanıyla
+      # gerçekten çalıştırır; yalnızca command -v sonucuna güvenmez.
+      def wsl_verify_script(tool_list)
+        lines = []
+        lines << '_nz_verify() {'
+        lines << '  _nz_tool="$1"; _nz_alias="$2"; _nz_allow="$3"; shift 3'
+        lines << '  _nz_path=$(command -v -- "$_nz_alias" 2>/dev/null) || return 1'
+        lines << '  [ -n "$_nz_path" ] || return 1'
+        lines << '  _nz_out=$("$_nz_path" "$@" 2>&1); _nz_rc=$?'
+        lines << '  [ -n "$_nz_out" ] || return 1'
+        lines << "  printf '%s' \"\$_nz_out\" | grep -qiE 'not found|not recognized|no such file|permission denied|access denied|exec format|cannot execute|command not found|is not compatible' && return 1"
+        lines << '  if [ "$_nz_rc" -ne 0 ] && [ "$_nz_allow" != "1" ]; then return 1; fi'
+        lines << '  printf "%s\t%s\n" "$_nz_tool" "$_nz_path"'
+        lines << '  return 0'
+        lines << '}'
+        tool_list.each do |tool, meta|
+          name = tool.to_s
+          aliases = Array(meta ? meta[:bins] : [name]).map(&:to_s).reject(&:empty?).uniq
+          aliases = [name] if aliases.empty?
+          lines << '_nz_found=0'
+          aliases.each do |al|
+            plan = ExecutableFinder.probe_plan_for(al)
+            allow = plan[:allow_nonzero] ? '1' : '0'
+            attempts = Array(plan[:attempts])
+            attempts = [['--version']] if attempts.empty?
+            attempts.each do |args|
+              arg_text = Array(args).map(&:to_s)
+              next if arg_text.any? { |a| a.include?("\n") || a.include?("\0") }
+              cmd = ['if [ "$_nz_found" = "0" ]; then', '_nz_verify',
+                     Shellwords.escape(name), Shellwords.escape(al), allow,
+                     *arg_text.map { |a| Shellwords.escape(a) },
+                     '&& _nz_found=1; fi'].join(' ')
+              lines << cmd
+            end
+          end
+        end
+        lines.join("\n")
+      end
+
+      # Tek WSL çağrısıyla birden çok aracı WSL içinde doğrulanmış olarak arar.
       def wsl_find_many(tool_list)
         return {} unless tool_list.any?
         probe = wsl_probe
         return {} unless probe[:usable]
-        parts = tool_list.map do |tool, meta|
-          aliases = Array(meta ? meta[:bins] : [tool])
-          list = aliases.map { |a| Shellwords.escape(a.to_s) }.join(' ')
-          %(for n in #{list}; do p=$(command -v "$n" 2>/dev/null) && [ -n "$p" ] && { printf '%s\\t%s\\n' #{Shellwords.escape(tool.to_s)} "$p"; break; }; done)
-        end
+        wsl_info = ExecutableFinder.probe('wsl')
+        wsl_exe = wsl_info[:available] ? wsl_info[:path] : nil
+        return {} unless wsl_exe
+        script = wsl_verify_script(tool_list)
         require 'timeout'
-        out, _err, st = Timeout.timeout(15) { Open3.capture3('wsl', '-e', 'bash', '-lc', parts.join('; ')) }
+        out, _err, st = Timeout.timeout(25) { Open3.capture3(wsl_exe, '-e', 'bash', '-lc', script) }
         return {} unless status_ok?(st)
         decode_wsl(out).lines.each_with_object({}) do |line, acc|
           name, path = line.chomp.split("\t", 2)
@@ -420,32 +460,38 @@ module NetworkAnalyzer
         {}
       end
 
-      # { 'nmap' => { installed: true, path: '...' }, ... }
+      # { 'nmap' => { installed: true, path: '...', verified: true }, ... }
       def installed_map(tools)
         names = Array(tools).map(&:to_s).uniq
         result = {}
         missing = []
         names.each do |name|
           meta = CATALOG[name]
-          aliases = Array(meta ? meta[:bins] : [name])
-          path = ExecutableFinder.find(*aliases)
-          if path
-            result[name] = { installed: true, path: path, source: 'local' }
+          aliases = Array(meta ? meta[:bins] : [name]).map(&:to_s).reject(&:empty?)
+          aliases = [name] if aliases.empty?
+          info = ExecutableFinder.probe(*aliases)
+          if info[:available]
+            result[name] = {
+              installed: true, path: info[:path], source: 'local',
+              verified: true, version: info[:version], reason: nil
+            }
           else
+            result[name] = {
+              installed: false, path: nil, source: nil,
+              verified: false, version: nil, reason: info[:reason]
+            }
             missing << name
           end
         end
         if WINDOWS && missing.any?
           wsl_found = wsl_find_many(missing.map { |n| [n, CATALOG[n]] })
           missing.each do |name|
-            if wsl_found[name]
-              result[name] = { installed: true, path: "WSL: #{wsl_found[name]}", source: 'wsl' }
-            else
-              result[name] = { installed: false, path: nil, source: nil }
-            end
+            next unless wsl_found[name]
+            result[name] = {
+              installed: true, path: "WSL: #{wsl_found[name]}", source: 'wsl',
+              verified: true, version: nil, reason: nil
+            }
           end
-        else
-          missing.each { |name| result[name] = { installed: false, path: nil, source: nil } }
         end
         result
       end
@@ -476,6 +522,9 @@ module NetworkAnalyzer
             tool: tool,
             label: meta[:label] || tool,
             installed: info[:installed],
+            verified: info[:installed] == true,
+            version: info[:version],
+            reason: info[:reason],
             executable: info[:path],
             command: plan[:command],
             manager: plan[:manager],
@@ -609,8 +658,10 @@ module NetworkAnalyzer
         end
 
         if wsl[:sudo_nopass]
-          { manager: 'wsl-apt', command: display, argv: ['wsl', '-e', 'bash', '-lc', inner_auto],
-            runnable: true, requires_admin: true, alternatives: alternatives, messages: messages }
+          wsl_exe = wsl[:path] || ExecutableFinder.verified_path('wsl')
+          argv = wsl_exe ? [wsl_exe, '-e', 'bash', '-lc', inner_auto] : nil
+          { manager: 'wsl-apt', command: display, argv: argv,
+            runnable: !argv.nil?, requires_admin: true, alternatives: alternatives, messages: messages }
         else
           messages << "WSL içinde sudo parola istiyor. Ubuntu terminalinde şu komutu çalıştırın: #{inner}"
           { manager: 'wsl-apt', command: display, argv: nil, runnable: false,

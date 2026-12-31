@@ -34,3 +34,7 @@ group :optional do
 end
 gem "rackup", "~> 2.3"
 gem "puma", "~> 7.2"
+# NVD CVE yerel SQLite deposu ve CAPEv2 rapor kalıcılığı için kullanılır.
+# Sürücü yüklenemezse ilgili modüller JSON/fail-closed geri dönüşü ve açık
+# kullanıcı uyarısıyla çalışmaya devam eder.
+gem 'sqlite3', '~> 2.0'

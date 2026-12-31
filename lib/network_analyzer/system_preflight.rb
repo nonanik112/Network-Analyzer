@@ -17,7 +17,7 @@ module NetworkAnalyzer
     # Dashboard + CLI için gerçek çalışma zamanı bağımlılıkları (Gemfile ile uyumlu).
     REQUIRED_GEMS = %w[
       sinatra sinatra-contrib faye-websocket thin puma rackup
-      thor colorize terminal-table net-ssh async drb fiddle
+      thor colorize terminal-table net-ssh async drb fiddle sqlite3
     ].freeze
     OPTIONAL_CAPTURE_GEMS = %w[packetfu pcaprub].freeze
 
@@ -107,10 +107,10 @@ module NetworkAnalyzer
 
       def capture_status(elevated)
         tools = {
-          'tshark' => ExecutableFinder.find('tshark'),
-          'dumpcap' => ExecutableFinder.find('dumpcap'),
-          'tcpdump' => ExecutableFinder.find('tcpdump', extra: ['/usr/sbin/tcpdump', '/usr/bin/tcpdump', '/opt/homebrew/sbin/tcpdump']),
-          'pktmon' => WINDOWS ? ExecutableFinder.find('pktmon') : nil
+          'tshark' => ExecutableFinder.verified_path('tshark'),
+          'dumpcap' => ExecutableFinder.verified_path('dumpcap'),
+          'tcpdump' => ExecutableFinder.verified_path('tcpdump', extra: ['/usr/sbin/tcpdump', '/usr/bin/tcpdump', '/opt/homebrew/sbin/tcpdump']),
+          'pktmon' => WINDOWS ? ExecutableFinder.verified_path('pktmon') : nil
         }
         npcap = WINDOWS ? npcap_present? : nil
         os = os_key
@@ -218,7 +218,7 @@ module NetworkAnalyzer
         missing = []
         ToolInstaller::CATALOG.each do |id, meta|
           bins = Array(meta[:bins]).map(&:to_s)
-          (ExecutableFinder.find(*bins) ? installed : missing) << id
+          (ExecutableFinder.probe(*bins)[:available] ? installed : missing) << id
         end
         {
           'installed' => installed.length,

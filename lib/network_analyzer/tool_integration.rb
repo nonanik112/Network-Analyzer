@@ -19,36 +19,54 @@ module NetworkAnalyzer
       'testssl.sh'=> { args: '--version', parser: :testssl }
     }.freeze
 
+    TOOL_ALIASES = {
+      'testssl.sh' => %w[testssl.sh testssl],
+      'testssl' => %w[testssl.sh testssl]
+    }.freeze
+
     class << self
-      # İşletim sisteminden bağımsız ortak bulucu. PATH, <TOOL>_PATH /
-      # NETANALYZER_<TOOL>_PATH, Windows App Paths kaydı ve bilinen
-      # kurulum dizinlerini tarar. Yalnızca gerçek dosya döner.
+      def tool_aliases(name)
+        TOOL_ALIASES[name.to_s] || [name.to_s]
+      end
+
+      # Doğrulanmış yol: PATH / env / App Paths / bilinen dizinler taranır,
+      # bulunan aday doğrudan çalıştırılıp sürüm probe'u ile doğrulanır.
       def which(name)
-        NetworkAnalyzer::ExecutableFinder.find(name)
+        NetworkAnalyzer::ExecutableFinder.verified_path(*tool_aliases(name))
       end
 
       # Birden çok olası ad (örn. testssl.sh / testssl).
       def which_any(*names)
-        NetworkAnalyzer::ExecutableFinder.find(*names)
+        aliases = names.flatten.compact.flat_map { |n| tool_aliases(n) }.uniq
+        NetworkAnalyzer::ExecutableFinder.verified_path(*aliases)
       end
 
+      def probe(name)
+        NetworkAnalyzer::ExecutableFinder.probe(*tool_aliases(name))
+      end
 
       def status
         NetworkAnalyzer::ExecutableFinder.clear_cache!
         TOOLS.keys.to_h do |name|
-          path = which(name)
-          [name, { available: !path.nil?, path: path, version: path ? version_of(name, path) : nil }]
+          info = probe(name)
+          [name, {
+            available: info[:available] == true,
+            path: info[:path],
+            version: info[:version_line] || info[:version],
+            verified: info[:verified] == true,
+            reason: info[:reason],
+            probe_args: info[:probe_args]
+          }]
         end.merge(
-          note: 'Yalnızca sistemde gerçekten kurulu binary çalıştırılır; eksik araç için sahte çıktı üretilmez.'
+          note: 'Yalnızca sistemde gerçekten kurulu ve çalıştırılarak doğrulanmış binary kullanılır; eksik araç için sahte çıktı üretilmez.'
         )
       end
 
       def version_of(name, path)
-        args = TOOLS[name][:args]
-        # Ruby 4.0 Open3.capture3 timeout: anahtarını kabul etmez; Timeout kullan.
-        text, st = Timeout.timeout(6) { Open3.capture2e("\"#{path}\" #{args}") }
-        line = text.to_s.lines.first.to_s.strip[0, 160]
-        st.success? || !line.empty? ? line : nil
+        return nil if path.to_s.strip.empty?
+        info = NetworkAnalyzer::ExecutableFinder.probe_path(path)
+        return nil unless info[:available]
+        info[:version_line] || info[:version]
       rescue
         nil
       end
@@ -59,8 +77,9 @@ module NetworkAnalyzer
         return unavailable('nmap', target) unless path
         clean_flags = sanitize_flags(flags)
         return error_result('nmap', target, 'unsafe_scan_flags') unless clean_flags
-        cmd = "\"#{path}\" #{clean_flags} -oX - #{Shellwords.escape(target.to_s)}"
-        stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        argv = [path, *clean_flags.split(/\s+/), '-oX', '-', target.to_s]
+        cmd = "\"#{path}\" #{clean_flags} -oX - #{target}"
+        stdout, stderr, parsed = run_command(argv, timeout: timeout, cancelled: cancelled)
         if parsed[:cancelled]
           return { available: true, tool: 'nmap', target: target, command: cmd,
                    status: 'cancelled', cancelled: true, scan_flags: clean_flags,
@@ -86,11 +105,12 @@ module NetworkAnalyzer
       def nuclei(target, templates: nil, severity: nil, timeout: 180, cancelled: nil)
         path = which('nuclei')
         return unavailable('nuclei', target) unless path
-        args = ['-target', Shellwords.escape(target), '-json']
-        args += ['-t', Shellwords.escape(templates)] unless templates.to_s.empty?
-        args += ['-severity', Shellwords.escape(severity)] unless severity.to_s.empty?
+        args = ['-target', target.to_s, '-json']
+        args += ['-t', templates.to_s] unless templates.to_s.empty?
+        args += ['-severity', severity.to_s] unless severity.to_s.empty?
+        argv = [path, *args]
         cmd = "\"#{path}\" #{args.join(' ')}"
-        stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        stdout, stderr, parsed = run_command(argv, timeout: timeout, cancelled: cancelled)
         return timeout_result('nuclei', target, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('nuclei', target), stdout, stderr) unless parsed[:ok]
         findings = stdout.to_s.lines.filter_map do |line|
@@ -120,8 +140,9 @@ module NetworkAnalyzer
       def masscan(target, ports: '1-1000', rate: 1000, timeout: 120, cancelled: nil)
         path = which('masscan')
         return unavailable('masscan', target) unless path
-        cmd = "\"#{path}\" #{Shellwords.escape(target)} -p#{Shellwords.escape(ports.to_s)} --rate #{rate.to_i} -oJ -"
-        stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        argv = [path, target.to_s, "-p#{ports}", '--rate', rate.to_i.to_s, '-oJ', '-']
+        cmd = "\"#{path}\" #{target} -p#{ports} --rate #{rate.to_i} -oJ -"
+        stdout, stderr, parsed = run_command(argv, timeout: timeout, cancelled: cancelled)
         return timeout_result('masscan', target, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('masscan', target), stdout, stderr) unless parsed[:ok]
         begin
@@ -139,8 +160,9 @@ module NetworkAnalyzer
       def testssl(host, port: 443, timeout: 180, cancelled: nil)
         path = which_any('testssl.sh', 'testssl')
         return unavailable('testssl.sh', host) unless path
-        cmd = "\"#{path}\" --json-pretty --ports #{port.to_i} #{Shellwords.escape(host)}"
-        stdout, stderr, parsed = run_command(cmd, timeout: timeout, cancelled: cancelled)
+        argv = [path, '--json-pretty', '--ports', port.to_i.to_s, host.to_s]
+        cmd = "\"#{path}\" --json-pretty --ports #{port.to_i} #{host}"
+        stdout, stderr, parsed = run_command(argv, timeout: timeout, cancelled: cancelled)
         return timeout_result('testssl.sh', host, cmd, stderr, timeout) if parsed[:timeout]
         return merge_error(unavailable('testssl.sh', host), stdout, stderr) unless parsed[:ok]
         begin
@@ -159,12 +181,14 @@ module NetworkAnalyzer
       # Süreç çıktısını okuyup süre aşımında süreci (alt süreçleriyle)
       # sonlandırır. popen3'ün blok biçimi Timeout ile kesildiğinde
       # Process.wait2 içinde asılı kalabildiği için blok kullanılmaz.
-      def run_command(cmd, timeout:, cancelled: nil)
+      def run_command(argv, timeout:, cancelled: nil)
+        argv = Array(argv).map(&:to_s)
         out = +''
         err = +''
         timed_out = false
         was_cancelled = false
-        stdin, stdout, stderr, wait = Open3.popen3(cmd)
+        spawn_opts = Gem.win_platform? ? {} : { pgroup: true }
+        stdin, stdout, stderr, wait = Open3.popen3(*argv, **spawn_opts)
         begin
           stdin.close rescue nil
           t_out = Thread.new do
@@ -218,11 +242,19 @@ module NetworkAnalyzer
         pid = pid.to_i
         return if pid <= 0
         if Gem.win_platform?
-          system("taskkill /T /F /PID #{pid} > NUL 2>&1")
+          system('taskkill', '/T', '/F', '/PID', pid.to_s, out: File::NULL, err: File::NULL)
         else
-          Process.kill('TERM', pid) rescue nil
+          begin
+            Process.kill('TERM', -pid)
+          rescue StandardError
+            Process.kill('TERM', pid) rescue nil
+          end
           sleep 0.3
-          Process.kill('KILL', pid) rescue nil
+          begin
+            Process.kill('KILL', -pid)
+          rescue StandardError
+            Process.kill('KILL', pid) rescue nil
+          end
         end
       rescue
         nil

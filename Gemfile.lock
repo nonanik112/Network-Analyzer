@@ -166,6 +166,8 @@ GEM
       rack-protection (= 4.2.1)
       sinatra (= 4.2.1)
       tilt (~> 2.0)
+    sqlite3 (2.11.0-x86_64-linux-gnu)
+    sqlite3 (2.9.6-x64-mingw-ucrt)
     terminal-table (4.0.0)
       unicode-display_width (>= 1.1.1, < 4)
     thin (2.0.1)
@@ -205,6 +207,7 @@ DEPENDENCIES
   rumale (~> 0.26)
   sinatra
   sinatra-contrib
+  sqlite3 (~> 2.0)
   terminal-table
   thin
   thor
@@ -270,6 +273,8 @@ CHECKSUMS
   rumale-tree (0.29.0) sha256=90073c651eaed9618737f3b511acc3e5330fd383b662c36aedb84a89c8e896ff
   sinatra (4.2.1) sha256=b7aeb9b11d046b552972ade834f1f9be98b185fa8444480688e3627625377080
   sinatra-contrib (4.2.1) sha256=10d091c944d268aa910c618ea40a3c3ebe0533e6e32990d84af92235a3d26b4a
+  sqlite3 (2.11.0-x86_64-linux-gnu) sha256=4f38857684e582f7c9c1558666b9edcf953c6ada7539c9d349bcc9605fd4755b
+  sqlite3 (2.9.6-x64-mingw-ucrt) sha256=1f2b88f417fd0a8c1d5ef19c7e817d8b9c61bee6e33b6b36255fb6e40148e6f8
   terminal-table (4.0.0) sha256=f504793203f8251b2ea7c7068333053f0beeea26093ec9962e62ea79f94301d2
   thin (2.0.1) sha256=5bbde5648377f5c3864b5da7cd89a23b5c2d8d8bb9435719f6db49644bcdade9
   thor (1.5.0) sha256=e3a9e55fe857e44859ce104a84675ab6e8cd59c650a49106a05f55f136425e73

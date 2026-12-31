@@ -18,6 +18,7 @@ require 'ipaddr'
 require 'resolv'
 require 'net/http'
 require 'openssl'
+require 'socket'
 require 'securerandom'
 
 module NetworkAnalyzer
@@ -389,10 +390,75 @@ module NetworkAnalyzer
         { status: 'stop_requested', run_id: id.to_s, snapshot: r.snapshot, simulated: false }
       end
 
-      def emergency_stop
-        list = @runners_mutex.synchronize { @runners.values.select { |r| r.running? || r.status == 'queued' } }
+      # Tüm çalışan/kuyruktaki runner'ları iptal eder, sınırlı süre gerçek
+      # ipliklerin durmasını bekler ve gerekirse kalanları force-kill eder.
+      def emergency_stop(wait_sec = 1.0)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        list = @runners_mutex.synchronize do
+          @runners.values.select { |r| r.running? || r.status == 'queued' }
+        end
+        handles = {}
+        list.each { |r| handles[r.id] = r.emergency_stop_handles }
         list.each { |r| r.cancel!('emergency_stop') }
-        { status: 'stop_requested', stopped: list.map(&:id), count: list.length, simulated: false }
+        list.each do |r|
+          h = handles[r.id] || {}
+          next unless h[:run_thread].nil? && h[:workers].empty? && h[:metrics_thread].nil?
+          r.force_finish_cancelled!('emergency_stop') unless r.finished?
+        end
+
+        deadline = started + wait_sec.to_f
+        loop do
+          done = list.all? do |r|
+            snap = r.liveness_after_stop
+            snap[:finished] && !snap[:run_alive] &&
+              snap[:workers_alive].zero? && !snap[:metrics_alive]
+          end
+          break if done
+          remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          break if remaining <= 0
+          sleep [remaining, 0.02].min
+        end
+
+        list.each do |r|
+          snap = r.liveness_after_stop
+          need_force = !snap[:finished] || snap[:run_alive] ||
+                       snap[:workers_alive].positive? || snap[:metrics_alive]
+          r.force_terminate_threads!(0.2) if need_force
+        end
+        list.each do |r|
+          r.force_finish_cancelled!('emergency_stop') unless r.finished?
+        end
+
+        total_threads = 0
+        details = list.map do |r|
+          h = handles[r.id] || {}
+          after = r.liveness_after_stop
+          captured_workers = Array(h[:workers]).select { |t| t.respond_to?(:alive?) }
+          worker_stopped = captured_workers.count { |t| !t.alive? }
+          runner_stopped = h[:run_thread] && !h[:run_thread].alive? ? 1 : 0
+          metrics_stopped = h[:metrics_thread] && !h[:metrics_thread].alive? ? 1 : 0
+          stopped_threads = worker_stopped + runner_stopped + metrics_stopped
+          total_threads += stopped_threads
+          {
+            run_id: r.id, status: after[:status],
+            stopped_threads: stopped_threads,
+            worker_threads: worker_stopped,
+            runner_thread: runner_stopped,
+            metrics_thread: metrics_stopped,
+            still_alive: after[:run_alive] || after[:workers_alive].positive? || after[:metrics_alive] ||
+                         captured_workers.any?(&:alive?)
+          }
+        end
+        remaining = details.count { |d| d[:still_alive] }
+        {
+          status: remaining.zero? ? 'stopped' : 'stop_timeout',
+          stopped: list.map(&:id),
+          count: total_threads,
+          remaining: remaining,
+          elapsed_sec: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3),
+          runners: details,
+          simulated: false
+        }
       end
 
       def runners_snapshot
@@ -522,6 +588,18 @@ module NetworkAnalyzer
         end
       end
 
+      # Windows'ta Net::HTTP'in varsayılan TCPSocket.open(open_timeout:) bağlantısı
+      # Thread#kill ile kesilemez. Socket.tcp nonblocking bağlantı kullanır ve
+      # acil durdurma sırasında işçi ipliği anında sonlanabilir.
+      class InterruptibleHTTP < Net::HTTP
+        private
+
+        def timeouted_connect(conn_addr, conn_port)
+          Socket.tcp(conn_addr, conn_port, @local_host, @local_port,
+                     connect_timeout: @open_timeout)
+        end
+      end
+
       class Runner
         attr_reader :id, :status, :preflight
 
@@ -540,6 +618,10 @@ module NetworkAnalyzer
           @stages = []
           @timeline = []
           @live_stage = nil
+          @run_thread = nil
+          @worker_threads = []
+          @metrics_thread = nil
+          @stopped_worker_threads = 0
           @metrics_samples = []
           @metrics_mutex = Mutex.new
           @protection_detected = false
@@ -575,8 +657,10 @@ module NetworkAnalyzer
             @status = 'running'
             @started_mono = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             @started_at = Time.now.utc.iso8601
+            @run_thread = Thread.current
           end
           metrics_thread = start_metrics_poller if @metrics_cfg[:enabled] || @metrics_fetcher
+          @mutex.synchronize { @metrics_thread = metrics_thread } if metrics_thread
           begin
             @preflight[:stages].each_with_index do |stage_cfg, idx|
               break if cancelled?
@@ -631,16 +715,25 @@ module NetworkAnalyzer
                 @live_stage = nil
               end
             end
-            final_status = if cancelled?
-                             'cancelled'
-                           else
-                             'completed'
-                           end
-            finish_result(final_status)
+            totals = current_totals
+            if cancelled?
+              finish_result('cancelled')
+            elsif totals[:total_requests].to_i.zero?
+              finish_result('failed',
+                            'Hiç HTTP isteği denenemedi (toplam 0 istek); test tamamlanmış sayılmaz.',
+                            'no_requests_attempted')
+            elsif totals[:responses].to_i.zero?
+              finish_result('failed',
+                            "Hiçbir HTTP yanıtı alınamadı (#{totals[:connection_errors].to_i} bağlantı hatası); test tamamlanmış sayılmaz.",
+                            'no_http_responses')
+            else
+              finish_result('completed')
+            end
           rescue => e
             finish_result('error', "#{e.class}: #{e.message.to_s[0, 240]}")
           ensure
             stop_metrics_poller(metrics_thread)
+            @mutex.synchronize { @metrics_thread = nil if @metrics_thread.equal?(metrics_thread) }
           end
         end
 
@@ -670,10 +763,14 @@ module NetworkAnalyzer
               protection_detected: @protection_detected,
               protection_markers: @protection_markers.uniq.first(20),
               stopped_reason: @stop_reason || (@protection_detected ? 'waf_or_captcha_detected' : nil),
+              reason: @finished ? @result[:reason] : nil,
+              error: @finished ? @result[:error] : nil,
+              note: @finished ? @result[:note] : nil,
               cancelled: @cancel,
               simulated: false,
+              safety_note: SAFETY_NOTE,
               source: 'controlled_load_harness'
-            }
+            }.compact
           end
         end
 
@@ -684,82 +781,191 @@ module NetworkAnalyzer
         end
 
         def run_stage(stage)
-          @mutex.synchronize { @stage_abort = false }
-          workers = Array.new(stage[:concurrency]) do
-            Thread.new do
-              http = nil
-              begin
-                loop do
-                  break if cancelled?
-                  break if @mutex.synchronize { @stage_abort }
-                  break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= stage[:started_mono] + stage[:duration_sec]
-                  break unless @rate_limiter.acquire(-> { cancelled? || @mutex.synchronize { @stage_abort } })
-
-                  unless http
-                    begin
-                      http = build_http
-                      http.start
-                    rescue => e
-                      http = nil
-                      record_request(stage, nil, 0.0, "#{e.class}: #{e.message.to_s[0, 120]}", { waf: false, challenge: false, markers: [] })
-                      next
-                    end
-                  end
-                  t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          @mutex.synchronize do
+            @stage_abort = false
+            stage[:sealed] = false
+          end
+          # İşçi oluşturma + kayıt aynı kilit altında: acil durdurma anındaki
+          # anlık görüntü hiçbir canlı işçiyi kaçırmaz ve iptalden sonra yeni
+          # işçi başlamaz.
+          workers = @mutex.synchronize do
+            if @cancel || @stage_abort
+              []
+            else
+              created = Array.new(stage[:concurrency]) do
+                Thread.new do
+                  http = nil
                   begin
-                    status_code, headers, body, connected = perform_request(http)
-                    latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0).round(2)
-                    protection = detect_protection(body, headers, status_code)
-                    record_request(stage, status_code, latency_ms, nil, protection)
-                  rescue => e
-                    latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0).round(2)
+                    loop do
+                      break unless worker_active?(stage)
+                      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= stage[:started_mono] + stage[:duration_sec]
+                      break unless @rate_limiter.acquire(-> { !worker_active?(stage) })
+
+                      unless http
+                        begin
+                          http = build_http
+                          http.start
+                        rescue => e
+                          http = nil
+                          record_request(stage, nil, 0.0, "#{e.class}: #{e.message.to_s[0, 120]}", { waf: false, challenge: false, markers: [] })
+                          next
+                        end
+                        # Bağlantı kurulurken acil durdurma geldiyse istek gönderme.
+                        break unless worker_active?(stage)
+                      end
+                      break unless worker_active?(stage)
+                      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+                      begin
+                        status_code, headers, body, connected = perform_request(http)
+                        latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0).round(2)
+                        protection = detect_protection(body, headers, status_code)
+                        record_request(stage, status_code, latency_ms, nil, protection)
+                      rescue => e
+                        latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0).round(2)
+                        begin
+                          http.finish if http&.started?
+                        rescue
+                          nil
+                        end
+                        http = nil
+                        record_request(stage, nil, latency_ms, "#{e.class}: #{e.message.to_s[0, 120]}", { waf: false, challenge: false, markers: [] })
+                      end
+                    end
+                  ensure
                     begin
                       http.finish if http&.started?
                     rescue
                       nil
                     end
-                    http = nil
-                    record_request(stage, nil, latency_ms, "#{e.class}: #{e.message.to_s[0, 120]}", { waf: false, challenge: false, markers: [] })
                   end
-                  break if @mutex.synchronize { @stage_abort }
-                end
-              ensure
-                begin
-                  http.finish if http&.started?
-                rescue
-                  nil
                 end
               end
+              @worker_threads.concat(created)
+              created
             end
           end
           deadline = stage[:started_mono] + stage[:duration_sec]
-          workers.each do |t|
-            remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
-            t.join([remaining + 1.5, 0.2].max)
-          end
-          # Acil durdurma veya WAF tespitinde kalan işçileri kısa süre sonra kes.
-          unless workers.all? { |t| !t.alive? }
-            workers.each { |t| t.join(0.5) }
-            workers.each { |t| t.kill if t.alive? }
-            workers.each { |t| t.join(0.2) }
+          drain_deadline = nil
+          loop do
+            alive = workers.select(&:alive?)
+            break if alive.empty?
+            if cancelled? || @mutex.synchronize { @stage_abort }
+              @mutex.synchronize { stage[:sealed] = true }
+              terminate_workers(workers, 0.3)
+              break
+            end
+            now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            if now >= deadline
+              drain_deadline ||= now + 1.5
+              if now >= drain_deadline
+                @mutex.synchronize { stage[:sealed] = true }
+                terminate_workers(workers, 0.3)
+                break
+              end
+            end
+            wait_until = now >= deadline ? drain_deadline : deadline
+            sleep([[wait_until - now, 0.05].min, 0.005].max)
           end
           @mutex.synchronize do
+            @worker_threads -= workers
+            stage[:sealed] = true
             stage[:ended_at] = Time.now.utc.iso8601
             stage[:status] = if stage[:waf_detected] || stage[:challenge_detected]
                                'protection_detected'
                              elsif @cancel
                                'cancelled'
+                             elsif stage[:total_requests].to_i.zero? || stage[:responses].to_i.zero?
+                               'failed'
                              else
                                'completed'
                              end
-            stage[:stopped_early] = stage[:status] != 'completed'
+            stage[:stopped_early] = %w[protection_detected cancelled].include?(stage[:status])
             stage[:stop_reason] ||= @stop_reason if @cancel
           end
         end
 
+        def worker_active?(stage)
+          @mutex.synchronize { !@cancel && !@stage_abort && !stage[:sealed] }
+        end
+
+        # İşçileri topluca sonlandır; toplam bekleme süresi tek bir üst sınırla
+        # kısıtlanır, böylece yüzlerce işçi olsa da acil durdurma gecikmez.
+        def terminate_workers(workers, grace = 0.3)
+          alive = workers.select(&:alive?)
+          return if alive.empty?
+          @mutex.synchronize { @stopped_worker_threads += alive.length }
+          alive.each { |t| t.kill if t.alive? }
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + grace.to_f
+          alive.each do |t|
+            remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            break if remaining <= 0
+            t.join(remaining)
+          end
+        end
+
+        # Acil durdurma için canlı iş parçacığı anlık görüntüsü.
+        def emergency_stop_handles
+          @mutex.synchronize do
+            {
+              run_thread: (@run_thread if @run_thread && @run_thread.alive?),
+              workers: @worker_threads.select(&:alive?),
+              metrics_thread: (@metrics_thread if @metrics_thread && @metrics_thread.alive?),
+              stopped_workers_before: @stopped_worker_threads
+            }
+          end
+        end
+
+        def liveness_after_stop
+          @mutex.synchronize do
+            {
+              finished: @finished,
+              status: @finished ? @result[:status] : @status,
+              run_alive: !!(@run_thread && @run_thread.alive?),
+              workers_alive: @worker_threads.count { |t| t.alive? },
+              metrics_alive: !!(@metrics_thread && @metrics_thread.alive?),
+              stopped_workers: @stopped_worker_threads
+            }
+          end
+        end
+
+        # Süre dolduysa kalan işçi/runner ipliklerini sınırlı sürede sonlandır.
+        def force_terminate_threads!(grace = 0.2)
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + grace.to_f
+          threads = []
+          workers_to_kill = []
+          @mutex.synchronize do
+            threads << @run_thread if @run_thread && @run_thread.alive? && @run_thread != Thread.current
+            workers_to_kill = @worker_threads.select(&:alive?)
+            threads.concat(workers_to_kill)
+            threads << @metrics_thread if @metrics_thread && @metrics_thread.alive? && @metrics_thread != Thread.current
+          end
+          unless workers_to_kill.empty?
+            @mutex.synchronize { @stopped_worker_threads += workers_to_kill.length }
+          end
+          threads.uniq.each { |t| t.kill if t.alive? }
+          threads.uniq.each do |t|
+            remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            break if remaining <= 0
+            t.join(remaining) if t.alive?
+          end
+        end
+
+        def force_finish_cancelled!(reason = 'emergency_stop')
+          already = @mutex.synchronize do
+            @cancel = true
+            @stop_reason ||= reason
+            @finished
+          end
+          return @result if already
+          finish_result('cancelled')
+        end
+
+        public :emergency_stop_handles, :liveness_after_stop,
+               :force_terminate_threads!, :force_finish_cancelled!
+
         def build_http
           uri = URI.parse(@preflight[:target_url])
-          http = Net::HTTP.new(uri.host, uri.port)
+          http = InterruptibleHTTP.new(uri.host, uri.port)
           http.use_ssl = uri.scheme == 'https'
           if http.use_ssl?
             # Yük testi hedefi yetkili/allowlist sınırlıdır; sertifika denetimi MITM modülünün işidir.
@@ -811,6 +1017,7 @@ module NetworkAnalyzer
           now_mono = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           second = [(now_mono - stage[:started_mono]).floor, 0].max
           @mutex.synchronize do
+            return false if @cancel || stage[:sealed]
             stage[:total_requests] += 1
             if status_code
               stage[:responses] += 1
@@ -946,11 +1153,12 @@ module NetworkAnalyzer
           totals
         end
 
-        def finish_result(final_status, error = nil)
+        def finish_result(final_status, error = nil, reason = nil)
           @mutex.synchronize do
             @finished_at = Time.now.utc.iso8601
             @finished = true
             @status = final_status
+            note = protection_detected_note(final_status, reason)
             @result = {
               status: final_status,
               run_id: @id,
@@ -975,20 +1183,27 @@ module NetworkAnalyzer
               stopped_reason: @stop_reason || (@protection_detected ? 'waf_or_captcha_detected' : nil),
               warnings: @warnings,
               error: error,
+              reason: reason,
               simulated: false,
               source: 'controlled_load_harness',
               safety_note: SAFETY_NOTE,
-              note: protection_detected_note
+              note: note
             }.compact
           end
           @result
         end
 
-        def protection_detected_note
+        def protection_detected_note(final_status = nil, reason = nil)
           if @protection_detected
             'Bir veya daha fazla aşamada WAF/CAPTCHA/challenge yanıtı gerçek HTTP yanıtından algılandı; aşama işaretlendi ve test güvenli biçimde durduruldu.'
-          elsif @cancel
+          elsif final_status == 'cancelled' || @cancel
             'Test operatör tarafından durduruldu; kısmi gerçek ölçümler korunur.'
+          elsif final_status == 'failed' && reason == 'no_requests_attempted'
+            'Hiçbir HTTP isteği denenemedi (toplam 0 istek); test tamamlanmış sayılmadı ve sonuç/kanıt üretilmedi.'
+          elsif final_status == 'failed'
+            'Bağlantı denemeleri başarısız oldu ve hiçbir HTTP yanıtı alınamadı; test tamamlanmış sayılmadı, sahte sonuç üretilmedi.'
+          elsif final_status == 'error'
+            'Test çalışması hata ile sonlandı; tamamlanmış sayılmadı, sahte sonuç üretilmedi.'
           else
             'Tüm aşamalar gerçek HTTP istekleriyle tamamlandı.'
           end
@@ -1040,15 +1255,22 @@ module NetworkAnalyzer
                 @metrics_samples << sample
                 @metrics_samples.shift while @metrics_samples.length > 600
               end
-              sleep 1.0
+              waited = 0.0
+              while waited < 1.0
+                break if cancelled? || @mutex.synchronize { @finished }
+                sleep 0.05
+                waited += 0.05
+              end
             end
           end
         end
 
         def stop_metrics_poller(thread)
           return unless thread
-          thread.join(1.2)
-          thread.kill if thread.alive?
+          thread.join(0.3)
+          return unless thread.alive?
+          thread.kill
+          thread.join(0.1)
         end
       end
     end

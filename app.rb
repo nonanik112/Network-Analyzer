@@ -14,6 +14,7 @@ require 'json'
 require 'open3'
 require 'fileutils'
 require 'securerandom'
+require_relative 'lib/network_analyzer/executable_finder'
 
 Faye::WebSocket.load_adapter('thin')
 
@@ -217,8 +218,8 @@ class PentestApp < Sinatra::Base
   end
 
   def tool_installed?(tool)
-    cmd = RUBY_PLATFORM =~ /win32|mingw|mswin/ ? "where #{tool} > NUL 2>&1" : "which #{tool} > /dev/null 2>&1"
-    system(cmd)
+    names = tool.to_s == 'testssl.sh' ? %w[testssl.sh testssl] : [tool.to_s]
+    NetworkAnalyzer::ExecutableFinder.available?(*names)
   end
 
   def attempt_elevation(ws, ws_id)
@@ -247,19 +248,23 @@ class PentestApp < Sinatra::Base
   def install_tool(ws, tool)
     broadcast_to(ws, { event: 'log', level: 'info', message: "🔄 #{tool} kuruluyor..." })
     audit_log('tool_install_start', { tool: tool })
-    if RUBY_PLATFORM =~ /win32|mingw|mswin/
-      cmd = "wsl sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq #{tool} 2>/dev/null"
-    else
-      cmd = "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq #{tool} 2>/dev/null"
-    end
-    success = system(cmd)
-    if success
+    argv = if RUBY_PLATFORM =~ /win32|mingw|mswin/
+             wsl = NetworkAnalyzer::ExecutableFinder.verified_path('wsl')
+             wsl ? [wsl, 'sudo', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', tool.to_s] : nil
+           else
+             ['sudo', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', tool.to_s]
+           end
+    system(*argv, out: File::NULL, err: File::NULL) if argv
+    NetworkAnalyzer::ExecutableFinder.clear_cache!
+    installed = tool_installed?(tool)
+    if installed
       audit_log('tool_install_ok', { tool: tool })
       broadcast_all({ event: 'tool_status', tool: tool, installed: true })
-      broadcast_all({ event: 'log', level: 'success', message: "✓ #{tool} başarıyla kuruldu." })
+      broadcast_all({ event: 'log', level: 'success', message: "✓ #{tool} başarıyla kuruldu ve doğrulandı." })
     else
       audit_log('tool_install_fail', { tool: tool })
-      broadcast_to(ws, { event: 'log', level: 'error', message: "✗ #{tool} kurulamadı. sudo apt-get install #{tool}" })
+      broadcast_all({ event: 'tool_status', tool: tool, installed: false })
+      broadcast_to(ws, { event: 'log', level: 'error', message: "✗ #{tool} kurulamadı veya doğrulanamadı. sudo apt-get install #{tool}" })
     end
   end
 

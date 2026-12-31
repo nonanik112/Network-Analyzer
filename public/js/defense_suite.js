@@ -319,8 +319,11 @@
       ' · Run: ' + (snap.run_id || activeLoadRunId || '-') +
       '\nHedef: ' + (snap.target_url || '-') +
       '\nGeçen süre: ' + (snap.elapsed_sec != null ? snap.elapsed_sec + ' sn' : '-') +
+      (snap.reason ? '\nNeden: ' + snap.reason : '') +
+      (snap.error ? '\nHata: ' + snap.error : '') +
       (snap.protection_detected ? '\nWAF/CAPTCHA/challenge tespit edildi: ' + (snap.protection_markers || []).join(', ') : '') +
-      (snap.stopped_reason ? '\nDurdurma nedeni: ' + snap.stopped_reason : ''));
+      (snap.stopped_reason ? '\nDurdurma nedeni: ' + snap.stopped_reason : '') +
+      (snap.note ? '\nNot: ' + snap.note : ''));
     setText('flood-load-status', 'Yük testi durumu: ' + (snap.status || '-') + ' · Run: ' + (snap.run_id || activeLoadRunId || '-'));
 
     var summary = '<div class="g3" style="margin-bottom:8px">' +
@@ -349,6 +352,7 @@
       status: snap.status, run_id: snap.run_id, target_url: snap.target_url,
       totals: snap.totals, warnings: snap.warnings, protection_detected: snap.protection_detected,
       protection_markers: snap.protection_markers, stopped_reason: snap.stopped_reason,
+      reason: snap.reason, error: snap.error,
       stages: stages, metrics_supported: metrics.enabled, metrics_samples: msamples.length,
       note: snap.note || snap.safety_note
     }));
@@ -564,8 +568,12 @@
     try {
       var j = await postJSON('/api/loadtest/emergency-stop', {});
       stopLoadPoll();
-      setText('load-status', 'ACİL DURDURMA: ' + (j.status || '-') + ' · durdurulan: ' + (j.stopped != null ? j.stopped : '-'));
-      setText('flood-load-status', 'ACİL DURDURMA: ' + (j.status || '-') + ' · durdurulan: ' + (j.stopped != null ? j.stopped : '-'));
+      var status = (j && j.status) ? j.status : '-';
+      var stoppedCount = (j && j.count != null) ? j.count : 0;
+      var line = 'ACİL DURDURMA: ' + status + ' · durdurulan: ' + stoppedCount;
+      if (j && j.remaining != null && Number(j.remaining) > 0) line += ' · kalan: ' + j.remaining;
+      setText('load-status', line);
+      setText('flood-load-status', line);
     } catch (e) {
       setText('load-status', 'Acil durdurma isteği hatası: ' + e.message);
       setText('flood-load-status', 'Acil durdurma isteği hatası: ' + e.message);

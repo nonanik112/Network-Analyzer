@@ -9,6 +9,7 @@ require 'fileutils'
 require 'open3'
 require 'time'
 require 'socket'
+require_relative 'executable_finder'
 
 module NetworkAnalyzer
   module AuthzScope
@@ -107,19 +108,21 @@ module NetworkAnalyzer
             prefix = row['PrefixLength'].to_i
             map[row['IPAddress'].to_s] = prefix if prefix.between?(1, 32)
           end
-        elsif system('which', 'ip', out: File::NULL, err: File::NULL)
-          out, status = Open3.capture2('ip', '-4', '-o', 'addr', 'show')
+        elsif (ip_info = NetworkAnalyzer::ExecutableFinder.probe('ip'))[:available]
+          out, status = Open3.capture2(ip_info[:path], '-4', '-o', 'addr', 'show')
           return {} unless status.success?
           out.scan(%r{inet\s+(\d+\.\d+\.\d+\.\d+)/(\d+)}).each_with_object({}) do |(ip, prefix), map|
             map[ip] = prefix.to_i if prefix.to_i.between?(1, 32)
           end
-        else
-          out, status = Open3.capture2('ifconfig')
+        elsif (ifc_info = NetworkAnalyzer::ExecutableFinder.probe('ifconfig'))[:available]
+          out, status = Open3.capture2(ifc_info[:path])
           return {} unless status.success?
           out.scan(/inet\s+(\d+\.\d+\.\d+\.\d+)\s+netmask\s+(0x[0-9a-f]+)/i).each_with_object({}) do |(ip, hex), map|
             prefix = hex.to_i(16).to_s(2).count('1')
             map[ip] = prefix if prefix.between?(1, 32)
           end
+        else
+          {}
         end
       rescue
         {}
